@@ -10,6 +10,29 @@ local function copilot_visible()
     return package.loaded['copilot.suggestion'] ~= nil and require 'copilot.suggestion'.is_visible()
 end
 
+-- WORKAROUND: laser の preview ウィンドウは conceallevel が 0 のままなので、markdown の
+-- ドキュメント (LSP のホバーや `:` のヘルプ) でコードブロックの ``` がそのまま見える。
+-- Neovim の LSP の浮動ウィンドウ (vim.lsp.util.open_floating_preview) と同じく 2 にする。
+-- laser の内部 (laser.ui.preview_window) に手を入れているので、laser 側で conceallevel を
+-- 設定するようになったら消す。
+do
+    local preview_window = require 'laser.ui.preview_window'
+    local new = preview_window.new
+    preview_window.new = function (...)
+        local preview = new(...)
+        local place = preview.place
+        preview.place = function ()
+            local placed = place()
+            local win = preview.win()
+            if placed and win and vim.api.nvim_win_is_valid(win) then
+                vim.wo[win].conceallevel = 2
+            end
+            return placed
+        end
+        return preview
+    end
+end
+
 local group = vim.api.nvim_create_augroup('my-laser', { clear = true })
 local function complete_insert()
     laser.complete {

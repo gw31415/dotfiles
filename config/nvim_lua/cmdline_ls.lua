@@ -92,6 +92,17 @@ local function help_text(tag)
 	if #out == 0 then
 		return nil
 	end
+	-- ヘルプは tabstop=8 で揃えてあるが、preview (markdown) は tabstop が違うので空白に展開する
+	for k, line in ipairs(out) do
+		local expanded = ''
+		for text, tab in line:gmatch '([^\t]*)(\t?)' do
+			expanded = expanded .. text
+			if tab ~= '' then
+				expanded = expanded .. (' '):rep(8 - vim.fn.strdisplaywidth(expanded) % 8)
+			end
+		end
+		out[k] = expanded
+	end
 	return table.concat(out, '\n')
 end
 
@@ -127,8 +138,8 @@ local function resolve(item)
 	for _, tag in ipairs(data.tags or {}) do
 		local text = help_text(tag)
 		if text then
-			-- markdown のコードブロックにすると preview に ``` がそのまま出るので素のテキストで返す
-			item.documentation = { kind = 'plaintext', value = text }
+			-- help のコードブロックにして、preview (markdown) の中で vimdoc としてハイライトさせる
+			item.documentation = { kind = 'markdown', value = '```help\n' .. text .. '\n```' }
 			return item
 		end
 	end
