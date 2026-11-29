@@ -20,13 +20,21 @@ vim.api.nvim_create_autocmd({ 'InsertEnter', 'TextChangedI' }, {
     group = group,
     callback = complete_insert
 })
--- `:` は kakehashi 経由の vimls で補完する
-vim.api.nvim_create_autocmd({ 'CmdlineEnter', 'CmdlineChanged' }, {
-    group = group,
-    pattern = ':',
-    callback = function ()
+-- `:` は kakehashi 経由の vimls で補完する。
+-- 空のコマンドラインでは要求しない: vimls は空行を式の位置とみなして関数一覧を返し、
+-- laser はその結果を同じ単語の入力中ずっと使い回すため、`:se` などで関数
+-- (browse() 等) が出てしまう。最初の1文字を打った時点で要求すればコマンド一覧が返る。
+local function complete_cmdline()
+    if vim.fn.getcmdline() == '' then
+        laser.close()
+    else
         laser.complete { language_id = 'vim' }
     end
+end
+vim.api.nvim_create_autocmd('CmdlineChanged', {
+    group = group,
+    pattern = ':',
+    callback = complete_cmdline
 })
 
 local function fallback(key)
@@ -78,7 +86,7 @@ vim.api.nvim_create_autocmd('LspAttach', {
     group = group,
     callback = function (args)
         if vim.api.nvim_buf_get_name(args.buf):match '^untitled://laser%-cmdline/vim$' and vim.fn.getcmdtype() == ':' then
-            laser.complete { language_id = 'vim' }
+            complete_cmdline()
         end
     end
 })
@@ -87,6 +95,6 @@ vim.api.nvim_create_autocmd('LspAttach', {
 if vim.fn.mode() == 'i' then
     complete_insert()
 elseif vim.fn.getcmdtype() == ':' then
-    laser.complete { language_id = 'vim' }
+    complete_cmdline()
 end
 '''
