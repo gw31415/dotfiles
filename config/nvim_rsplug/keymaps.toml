@@ -165,11 +165,7 @@ for _, key in ipairs { '<space>', '<cr>' } do
 		return vim.fn['ambicmdlesser#expand'](vim.keycode(key), { matcher = matcher })
 	end, { expr = true, replace_keycodes = false })
 end
--- <Tab> は laser (cmp.toml) の補完確定と取り合うため、ここではマッピングしない。
--- laser の補完メニューが出ていないときに cmp.toml の <Tab> から呼ばれる。
-vim.g.ambicmdlesser_tab = function()
-	return vim.fn['ambicmdlesser#expand'](vim.keycode '<tab>', { matcher = matcher }) .. vim.keycode '<bs>'
-end
+-- <Tab> は標準の cmdline 補完 (cmp.toml) に任せる
 '''
 
 [[plugins]]

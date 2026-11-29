@@ -1,6 +1,6 @@
 [[plugins]]
 repo = "atusy/laser.nvim"
-on_event = ["InsertEnter", "CmdlineEnter"]
+on_event = "InsertEnter"
 lua_after = '''
 local laser = require 'laser'
 
@@ -20,41 +20,7 @@ vim.api.nvim_create_autocmd({ 'InsertEnter', 'TextChangedI' }, {
     group = group,
     callback = complete_insert
 })
--- `:` は kakehashi 経由の vimls で補完する。
--- 空のコマンドラインでは要求しない: vimls は空行を式の位置とみなして関数一覧を返し、
--- laser はその結果を同じ単語の入力中ずっと使い回すため、`:se` などで関数
--- (browse() 等) が出てしまう。最初の1文字を打った時点で要求すればコマンド一覧が返る。
-local function complete_cmdline()
-    if vim.fn.getcmdline() == '' then
-        laser.close()
-    else
-        laser.complete { language_id = 'vim' }
-    end
-end
-vim.api.nvim_create_autocmd('CmdlineChanged', {
-    group = group,
-    pattern = ':',
-    callback = complete_cmdline
-})
--- 要求はしないが、scratch バッファだけは `:` に入った時点で用意しておく。
--- 最初の1文字で作ると kakehashi → vimls の準備が間に合わず、その単語の補完が出ない。
-vim.api.nvim_create_autocmd('CmdlineEnter', {
-    group = group,
-    pattern = ':',
-    callback = function ()
-        require 'laser.cmdline'.ensure_buffer 'vim'
-    end
-})
-
 local function fallback(key)
-    -- `:` の <Tab> は vim-ambicmdlesser の展開も兼ねる (keymaps.toml)。
-    -- 向こうで <Tab> をマッピングすると、読み込まれた時点で laser の <Tab> が上書きされる。
-    -- 返るキーは expr マッピングの結果と同じ扱い (t なし) で流す。
-    if key == '<Tab>' and vim.fn.getcmdtype() == ':' and vim.g.ambicmdlesser_tab then
-        vim.api.nvim_feedkeys(vim.g.ambicmdlesser_tab(), 'in', false)
-        return
-    end
-    -- t: 'wildchar' などをタイプしたキーとして扱わせる
     vim.api.nvim_feedkeys(vim.keycode(key), 'int', false)
 end
 local function map(modes, key, action)
@@ -72,46 +38,54 @@ local function when_visible(f)
 end
 
 -- super-tab 相当: 補完を確定 → Copilot を受け入れ → スニペットを進める → <Tab>
-map({ 'i', 'c' }, '<Tab>', function ()
+map('i', '<Tab>', function ()
     if laser.visible() then
         if laser.get_selected() == nil then
             laser.select(1, { insert = false })
         end
         return laser.confirm()
-    elseif vim.fn.mode() == 'i' and copilot_visible() then
+    elseif copilot_visible() then
         require 'copilot.suggestion'.accept()
-    elseif vim.fn.mode() == 'i' and vim.snippet.active { direction = 1 } then
+    elseif vim.snippet.active { direction = 1 } then
         vim.snippet.jump(1)
     else
         return false
     end
 end)
-map({ 'i', 'c' }, '<C-n>', when_visible(function () laser.select(1) end))
-map({ 'i', 'c' }, '<C-p>', when_visible(function () laser.select(-1) end))
-map({ 'i', 'c' }, '<Down>', when_visible(function () laser.select(1) end))
-map({ 'i', 'c' }, '<Up>', when_visible(function () laser.select(-1) end))
-map({ 'i', 'c' }, '<C-e>', when_visible(laser.cancel))
+map('i', '<C-n>', when_visible(function () laser.select(1) end))
+map('i', '<C-p>', when_visible(function () laser.select(-1) end))
+map('i', '<Down>', when_visible(function () laser.select(1) end))
+map('i', '<Up>', when_visible(function () laser.select(-1) end))
+map('i', '<C-e>', when_visible(laser.cancel))
 map('i', '<C-f>', when_visible(function () laser.scroll_preview(4) end))
 map('i', '<C-b>', when_visible(function () laser.scroll_preview(-4) end))
 vim.keymap.set('i', '<C-Space>', complete_insert, { desc = 'laser: complete' })
 
--- WORKAROUND: laser は初回の `:` で初めて scratch バッファを作るため、kakehashi が
--- まだアタッチしておらず、その `:` の間は補完が出ない (アタッチ後に再リクエストしない)。
--- アタッチした時点でまだ `:` にいれば補完を出し直す。laser 側で対処されたら消す。
-vim.api.nvim_create_autocmd('LspAttach', {
-    group = group,
-    callback = function (args)
-        if vim.api.nvim_buf_get_name(args.buf):match '^untitled://laser%-cmdline/vim$' and vim.fn.getcmdtype() == ':' then
-            complete_cmdline()
-        end
-    end
-})
-
--- このプラグインは InsertEnter / CmdlineEnter で読まれるので、そのイベント分をここで補う
+-- このプラグインは InsertEnter で読まれるので、そのイベント分をここで補う
 if vim.fn.mode() == 'i' then
     complete_insert()
-elseif vim.fn.getcmdtype() == ':' then
-    require 'laser.cmdline'.ensure_buffer 'vim'
-    complete_cmdline()
 end
+'''
+
+# `:` の補完は Neovim 標準の cmdline 補完 (getcompletion と同じ候補) を自動で出す。
+# laser + vimls ではユーザー定義コマンドも、引数位置でコマンドごとの候補 (ファイル、
+# オプション値、ハイライト名など) も出せないため。
+[[plugins]]
+lua_start = '''
+vim.opt.wildmode = { 'noselect:lastused', 'full' }
+vim.opt.wildoptions = { 'pum', 'fuzzy' }
+vim.api.nvim_create_autocmd('CmdlineChanged', {
+    group = vim.api.nvim_create_augroup('my-cmdline-autocomplete', { clear = true }),
+    pattern = ':',
+    callback = function ()
+        vim.fn.wildtrigger()
+    end
+})
+-- 補完メニューが出ていても <Up>/<Down> は履歴をたどる
+vim.keymap.set('c', '<Up>', function ()
+    return vim.fn.wildmenumode() == 1 and '<C-e><Up>' or '<Up>'
+end, { expr = true })
+vim.keymap.set('c', '<Down>', function ()
+    return vim.fn.wildmenumode() == 1 and '<C-e><Down>' or '<Down>'
+end, { expr = true })
 '''
