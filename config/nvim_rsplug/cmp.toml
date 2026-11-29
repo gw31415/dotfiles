@@ -47,8 +47,14 @@ vim.api.nvim_create_autocmd('CmdlineEnter', {
 })
 
 local function fallback(key)
+    local keys = vim.keycode(key)
+    -- `:` の <Tab> は vim-ambicmdlesser の展開も兼ねる (keymaps.toml)。
+    -- 向こうで <Tab> をマッピングすると、読み込まれた時点で laser の <Tab> が上書きされる。
+    if key == '<Tab>' and vim.fn.getcmdtype() == ':' and vim.g.ambicmdlesser_tab then
+        keys = vim.g.ambicmdlesser_tab()
+    end
     -- t: 'wildchar' などをタイプしたキーとして扱わせる
-    vim.api.nvim_feedkeys(vim.keycode(key), 'int', false)
+    vim.api.nvim_feedkeys(keys, 'int', false)
 end
 local function map(modes, key, action)
     vim.keymap.set(modes, key, function ()
