@@ -20,32 +20,18 @@ vim.api.nvim_create_autocmd({ 'InsertEnter', 'TextChangedI' }, {
     group = group,
     callback = complete_insert
 })
--- `:` の候補は Neovim 標準のコマンドライン補完 (getcompletion) から取る。
--- laser は LSP しか扱わないので、それを返す Neovim 内の LSP サーバ (lua/cmdline_ls.lua) を
--- scratch バッファに付け、`:` ではそのサーバだけを使う。kakehashi 経由の vimls は
--- ユーザー定義コマンドも引数ごとの候補も返さず、空行では関数一覧を返すため使わない。
--- 空のコマンドラインでは全コマンドが並ぶだけなので要求しない。
+-- `:` は laser の help (laser-cmdline) どおり、`vim` filetype の LSP サーバで補完する。
+-- サーバは Neovim 標準のコマンドライン補完 (getcompletion) を返す Neovim 内の LSP サーバ
+-- (lua/cmdline_ls.lua)。kakehashi 経由の vimls はユーザー定義コマンドも引数ごとの候補も
+-- 返さないので、`:` では clients でこのサーバだけに絞る。
 require 'cmdline_ls'.setup()
 local function complete_cmdline()
-    if vim.fn.getcmdline() == '' then
-        laser.close()
-    else
-        laser.complete { language_id = 'vim', clients = { 'cmdline' } }
-    end
+    laser.complete { language_id = 'vim', clients = { 'cmdline' } }
 end
-vim.api.nvim_create_autocmd('CmdlineChanged', {
+vim.api.nvim_create_autocmd({ 'CmdlineEnter', 'CmdlineChanged' }, {
     group = group,
     pattern = ':',
     callback = complete_cmdline
-})
--- 要求はしないが、scratch バッファだけは `:` に入った時点で用意しておく。
--- 最初の1文字で作るとサーバのアタッチが間に合わず、その単語の補完が出ない。
-vim.api.nvim_create_autocmd('CmdlineEnter', {
-    group = group,
-    pattern = ':',
-    callback = function ()
-        require 'laser.cmdline'.ensure_buffer 'vim'
-    end
 })
 
 local function fallback(key)
@@ -97,24 +83,10 @@ map('i', '<C-f>', when_visible(function () laser.scroll_preview(4) end))
 map('i', '<C-b>', when_visible(function () laser.scroll_preview(-4) end))
 vim.keymap.set('i', '<C-Space>', complete_insert, { desc = 'laser: complete' })
 
--- WORKAROUND: laser は初回の `:` で初めて scratch バッファを作るため、サーバが
--- まだアタッチしておらず、その `:` の間は補完が出ない (アタッチ後に再リクエストしない)。
--- アタッチした時点でまだ `:` にいれば補完を出し直す。laser 側で対処されたら消す。
-vim.api.nvim_create_autocmd('LspAttach', {
-    group = group,
-    callback = function (args)
-        local client = vim.lsp.get_client_by_id(args.data.client_id)
-        if client and client.name == 'cmdline' and vim.fn.getcmdtype() == ':' then
-            complete_cmdline()
-        end
-    end
-})
-
 -- このプラグインは InsertEnter / CmdlineEnter で読まれるので、そのイベント分をここで補う
 if vim.fn.mode() == 'i' then
     complete_insert()
 elseif vim.fn.getcmdtype() == ':' then
-    require 'laser.cmdline'.ensure_buffer 'vim'
     complete_cmdline()
 end
 '''
