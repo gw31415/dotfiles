@@ -36,6 +36,15 @@ vim.api.nvim_create_autocmd('CmdlineChanged', {
     pattern = ':',
     callback = complete_cmdline
 })
+-- 要求はしないが、scratch バッファだけは `:` に入った時点で用意しておく。
+-- 最初の1文字で作ると kakehashi → vimls の準備が間に合わず、その単語の補完が出ない。
+vim.api.nvim_create_autocmd('CmdlineEnter', {
+    group = group,
+    pattern = ':',
+    callback = function ()
+        require 'laser.cmdline'.ensure_buffer 'vim'
+    end
+})
 
 local function fallback(key)
     -- t: 'wildchar' などをタイプしたキーとして扱わせる
@@ -95,6 +104,7 @@ vim.api.nvim_create_autocmd('LspAttach', {
 if vim.fn.mode() == 'i' then
     complete_insert()
 elseif vim.fn.getcmdtype() == ':' then
+    require 'laser.cmdline'.ensure_buffer 'vim'
     complete_cmdline()
 end
 '''
