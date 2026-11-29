@@ -3,7 +3,7 @@
 ## 設定ファイルの置き場所
 
 - `config.toml`: macOS と OCI の両方で使うもの。
-- `config.macos.toml`: Mac でしか動かない・使わないもの (GUI、Homebrew/cask/mas、CoreAudio、zsh、TeX、tunnel-client 等)。
+- `config.macos.toml`: Mac でしか動かない・使わないもの (GUI、Homebrew/cask/mas、CoreAudio、zsh、TeX 等)。
 - `config.oci.toml`: OCI サーバーでだけ必要なもの。サーバーの system service (dev-session-mcp、cloudflared、/usr/local/bin/tunnel-client) はこの repo の管理外。
 - arm64 Linux 向けの配布が無いだけのツールは `config.toml` に置き、`os = ["macos", "linux/x64"]` で絞る。
 - module 内の項目には `os = "macos"` を付けない (module の選択で既に絞られている)。

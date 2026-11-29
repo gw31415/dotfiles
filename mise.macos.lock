@@ -2,11 +2,6 @@
 
 lockfile_version = 4
 
-[[tools."cargo:https://github.com/nakasyou/local-mcp"]]
-version = "HEAD"
-backend = "cargo:https://github.com/nakasyou/local-mcp"
-specifiers = ["latest"]
-
 [[tools."gem:terminal-notifier"]]
 version = "3.1.0"
 backend = "gem:terminal-notifier"
@@ -26,23 +21,6 @@ url_api = "https://api.github.com/repos/gw31415/audiorouter/releases/assets/4634
 checksum = "sha256:6b65d48111ad49cde6e36168abca4fcf1d4ed69ecfd27068af36e4a88541f9d8"
 url = "https://github.com/gw31415/audiorouter/releases/download/v0.2.0/audiorouter-aarch64-apple-darwin.tar.gz"
 url_api = "https://api.github.com/repos/gw31415/audiorouter/releases/assets/463497449"
-
-[[tools."github:openai/tunnel-client"]]
-version = "0.0.21"
-backend = "github:openai/tunnel-client"
-specifiers = ["latest"]
-
-[tools."github:openai/tunnel-client"."platforms.linux-arm64"]
-checksum = "sha256:78a5202e0737199208a0c3e8f7c123805634546b0a587b83303b973b7f56aca6"
-url = "https://github.com/openai/tunnel-client/releases/download/v0.0.21/tunnel-client-v0.0.21-linux-arm64.zip"
-url_api = "https://api.github.com/repos/openai/tunnel-client/releases/assets/748378032"
-provenance = "github-attestations"
-
-[tools."github:openai/tunnel-client"."platforms.macos-arm64"]
-checksum = "sha256:353a535d2513f599f9fe7897606e89b3248611453b30203ebddfb6e62fd4f58b"
-url = "https://github.com/openai/tunnel-client/releases/download/v0.0.21/tunnel-client-v0.0.21-darwin-arm64.zip"
-url_api = "https://api.github.com/repos/openai/tunnel-client/releases/assets/748378033"
-provenance = "github-attestations"
 
 [[tools.ollama]]
 version = "0.40.16"

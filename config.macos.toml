@@ -8,13 +8,6 @@
 ollama = "latest"
 # CoreAudio のルーティング (BlackHole 2ch と組み合わせて使う)。
 "github:gw31415/audiorouter" = "latest"
-# OpenAI MCP control-plane へのトンネル。下の [bootstrap.macos.launchd.agents] が
-# mise shim 経由で `tunnel-client run --profile local-mcp-stdio` を常駐させ、
-# トンネル先の local-mcp も PATH (mise shim) から起動する。
-# NOTE: OCI のトンネルは /etc/dev-session-mcp-tunnel の system service で、
-#       ここで導入するものとは別物。
-"github:openai/tunnel-client" = "latest"
-"cargo:https://github.com/nakasyou/local-mcp" = "latest"
 
 # Host packages do not create mise shims. The ARM Homebrew prefix keeps the
 # `mas` command available to bootstrap's Mac App Store package manager.
@@ -24,7 +17,6 @@ _.path = ["/opt/homebrew/bin"]
 [dotfiles]
 "~/.config/ghostty" = { source = "config/ghostty", mode = "symlink" }
 "~/.config/audiorouter" = { source = "config/audiorouter", mode = "symlink" }
-"~/.config/tunnel-client" = { source = "config/tunnel-client", mode = "symlink" }
 # ログインシェルは Homebrew の fish。zsh は予備として設定だけ置く。OCI には zsh が無い。
 "~/.zprofile" = { source = "files/zprofile", mode = "symlink" }
 "~/.zshenv" = { source = "files/zshenv", mode = "symlink" }
@@ -337,27 +329,3 @@ keep_alive = true
 throttle_interval = 30
 stdout_path = "~/Library/Logs/rsplug-watch.log"
 stderr_path = "~/Library/Logs/rsplug-watch.log"
-
-# ローカル MCP サーバー (local-mcp) を OpenAI の制御プレーンへ常駐トンネルする。
-# プロファイル local-mcp-stdio は api_key を env:CONTROL_PLANE_API_KEY で参照するため、
-# 起動時に ~/.env を source する (シークレットを設定ファイルに書かない)。
-# local-mcp は tunnel-client から PATH 経由で起動されるため mise shims を通す。
-[bootstrap.macos.launchd.agents.tunnel-client]
-program = "/bin/bash"
-args = [
-  "-c",
-  """
-  set -eo pipefail
-  if [[ -f "$HOME/.env" ]]; then
-    set -a
-    source "$HOME/.env"
-    set +a
-  fi
-  export PATH="$HOME/.local/share/mise/shims:$PATH"
-  exec "$HOME/.local/share/mise/shims/tunnel-client" run --profile local-mcp-stdio
-  """,
-]
-run_at_load = true
-keep_alive = true
-stdout_path = "~/Library/Logs/tunnel-client/tunnel-client.log"
-stderr_path = "~/Library/Logs/tunnel-client/tunnel-client.error.log"

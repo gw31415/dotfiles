@@ -2,7 +2,7 @@
 #
 # 現時点で OCI 専用に足すツール・dotfile は無く、共通設定 (config.toml) だけで足りる。
 # この module は「OCI では何を入れないか」を明示する置き場でもある:
-#   - macOS module のもの (GUI アプリ・zsh・TeX・CoreAudio・tunnel-client 等) は読み込まない。
+#   - macOS module のもの (GUI アプリ・zsh・TeX・CoreAudio 等) は読み込まない。
 #   - ログインシェルは fish (下の [bootstrap.user])。
 #   - 次のサーバー常駐はこの dotfiles の管理外 (root 権限の system service):
 #       dev-session-mcp (/opt/dev-session-mcp, dev-session-mcp-*.service)
