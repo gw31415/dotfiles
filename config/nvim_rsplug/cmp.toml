@@ -26,7 +26,13 @@ vim.api.nvim_create_autocmd({ 'InsertEnter', 'TextChangedI' }, {
 -- 返さないので、`:` では clients でこのサーバだけに絞る。
 require 'cmdline_ls'.setup()
 local function complete_cmdline()
-    laser.complete { language_id = 'vim', clients = { 'cmdline' } }
+    -- 先頭の候補を選んでおき、そのヘルプを preview に出す (cmdline_ls が resolve で返す)
+    laser.complete {
+        language_id = 'vim',
+        clients = { 'cmdline' },
+        -- ヘルプは 78 桁で書かれているので折り返さない幅にする
+        menu = { auto_select = true, preview = { max_width = 80 } },
+    }
     -- WORKAROUND: cmdheight=0 だと、laser がメニューを描き直すときの
     -- nvim__redraw({ flush = true }) がコマンドラインのカーソルを古い位置のまま描く
     -- (`:write` を全部消すと `:` の後ろに1マス空いて見える)。laser の redraw に
