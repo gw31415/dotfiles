@@ -27,6 +27,15 @@ vim.api.nvim_create_autocmd({ 'InsertEnter', 'TextChangedI' }, {
 require 'cmdline_ls'.setup()
 local function complete_cmdline()
     laser.complete { language_id = 'vim', clients = { 'cmdline' } }
+    -- WORKAROUND: cmdheight=0 だと、laser がメニューを描き直すときの
+    -- nvim__redraw({ flush = true }) がコマンドラインのカーソルを古い位置のまま描く
+    -- (`:write` を全部消すと `:` の後ろに1マス空いて見える)。laser の redraw に
+    -- cursor = true が入れば不要になるので、そのときに消す。
+    vim.schedule(function ()
+        if vim.fn.getcmdtype() ~= '' then
+            vim.api.nvim__redraw { cursor = true, flush = true }
+        end
+    end)
 end
 vim.api.nvim_create_autocmd({ 'CmdlineEnter', 'CmdlineChanged' }, {
     group = group,
