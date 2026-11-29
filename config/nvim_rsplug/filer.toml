@@ -10,8 +10,6 @@ require 'fyler'.setup {
 	use_as_default_explorer = true,
 	integrations = { icon = 'mini_icons' },
 	ui = { indent_guides = true },
-	-- 既定の winblend=20 だと背後の文字が透けてツリーが読めないので、フロートは不透明にする
-	kind_presets = { floating = { win_opts = { winblend = 0 } } },
 	mappings = {
 		n = {
 			-- システムデフォルトアプリで開く
