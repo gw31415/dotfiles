@@ -18,6 +18,13 @@ searchPaths = [".", "~/Library/Application Support/kakehashi", "~/.local/share/k
 [languages._.bridge._self]
 enabled = true
 
+# Rust のマクロ引数 (token_tree) は rust 自身への injection として抜き出されるため、
+# そのまま bridge すると `("Hello, world!")` のような断片が仮想文書として
+# rust-analyzer に渡り、"expected an item" と "unlinked-file" が出る。
+# ホスト文書は _self で丸ごと渡しているので、rust→rust の injection は bridge しない。
+[languages.rust.bridge.rust]
+enabled = false
+
 # --- language servers -------------------------------------------------------
 
 [languageServers.basedpyright]
