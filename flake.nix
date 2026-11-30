@@ -28,10 +28,12 @@
         "aarch64-linux"
         "x86_64-linux"
       ];
-      mkPkgs = system: import nixpkgs {
-        inherit system;
-        config.allowUnfree = true;
-      };
+      mkPkgs =
+        system:
+        import nixpkgs {
+          inherit system;
+          config.allowUnfree = true;
+        };
     in
     {
       packages = builtins.listToAttrs (

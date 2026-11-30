@@ -1,2 +1,8 @@
 # .ignore は kakehashi format 専用の除外なので、検索ではここで打ち消す (.ignore より優先される)。
 !/config/fish_completions/
+!/config/fish/pez-lock.toml
+!/locks/
+!/files/SKK-JISYO.L
+!/files/kana-rule.conf
+!*.lock
+!conf.d

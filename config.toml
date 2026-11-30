@@ -54,7 +54,7 @@ fd = "latest"
 "github:tetzng/pez" = "latest"
 
 # --- LSP / Formatter ---
-# (clangd / nil は mise に無いため別途導入)
+# (clangd は mise に無いため別途導入。nil は nix/darwin.nix・nix/shared.nix で導入)
 "github:atusy/kakehashi" = "latest"
 "aqua:astral-sh/ty" = "latest"
 "npm:basedpyright" = "latest"

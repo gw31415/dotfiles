@@ -4,17 +4,14 @@ repo = "navarasu/onedark.nvim"
 lua_after = '''
 -- 'background' (端末から自動検出) に合わせて dark / light を切り替える。背景は常に透過。
 local function apply_onedark()
-	require 'onedark'.setup {
-		transparent = true,
-		style = vim.o.background == 'light' and 'light' or 'dark',
-	}
-	vim.cmd.colorscheme 'onedark'
+    require 'onedark'.setup { transparent = true, style = vim.o.background == 'light' and 'light' or 'dark' }
+    vim.cmd.colorscheme 'onedark'
 end
 apply_onedark()
 vim.api.nvim_create_autocmd('OptionSet', {
-	pattern = 'background',
-	nested = true,
-	callback = apply_onedark,
+    pattern = 'background',
+    nested = true,
+    callback = apply_onedark
 })
 '''
 
@@ -25,26 +22,26 @@ on_cmd = "ConformInfo"
 lua_after = '''
 require 'conform'.setup {}
 vim.api.nvim_create_autocmd('LspAttach', {
-	callback = function (args)
-		local bufopts = { silent = true, buffer = args.buf }
-		vim.opt_local.formatexpr = 'v:lua.require"conform".formatexpr()'
+    callback = function (args)
+        local bufopts = { silent = true, buffer = args.buf }
+        vim.opt_local.formatexpr = 'v:lua.require"conform".formatexpr()'
 
-		vim.keymap.set('n', 'K', function ()
-			local winid = require 'ufo'.peekFoldedLinesUnderCursor()
-			if not winid then vim.lsp.buf.hover() end
-		end, bufopts
-		)
-		vim.keymap.set('n', 'gra', function ()
-			require
-				 'actions-preview'
-				.code_actions()
-		end, bufopts
-		)
-		vim.keymap.set('n', 'gqal', function ()
-			require 'conform'.format { async = true, lsp_format = 'fallback' }
-		end, bufopts
-		)
-	end
+        vim.keymap.set('n', 'K', function ()
+            local winid = require 'ufo'.peekFoldedLinesUnderCursor()
+            if not winid then vim.lsp.buf.hover() end
+        end, bufopts
+        )
+        vim.keymap.set('n', 'gra', function ()
+            require
+                 'actions-preview'
+                .code_actions()
+        end, bufopts
+        )
+        vim.keymap.set('n', 'gqal', function ()
+            require 'conform'.format { async = true, lsp_format = 'fallback' }
+        end, bufopts
+        )
+    end
 })
 '''
 

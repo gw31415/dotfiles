@@ -61,19 +61,16 @@ end
 local client_options = {
     _ = {
         filters = {
-            { kind = 'matcher',   callback = filter.fuzzy_matcher() },
-            { kind = 'sorter',    callback = filter.by_score },
-            { kind = 'converter', callback = icon_converter },
-        },
-    },
+            { kind = 'matcher', callback = filter.fuzzy_matcher() },
+            { kind = 'sorter', callback = filter.by_score },
+            { kind = 'converter', callback = icon_converter }
+        }
+    }
 }
 
 local group = vim.api.nvim_create_augroup('my-laser', { clear = true })
 local function complete_insert()
-    laser.complete {
-        clientOptions = client_options,
-        menu = { auto_select = true, preview = true }
-    }
+    laser.complete { clientOptions = client_options, menu = { auto_select = true, preview = true } }
 end
 vim.api.nvim_create_autocmd({ 'InsertEnter', 'TextChangedI' }, {
     group = group,
@@ -91,7 +88,7 @@ local function complete_cmdline()
         clients = { 'cmdline' },
         clientOptions = client_options,
         -- ヘルプは 78 桁で書かれているので折り返さない幅にする
-        menu = { auto_select = true, preview = { max_width = 80 } },
+        menu = { auto_select = true, preview = { max_width = 80 } }
     }
     -- WORKAROUND: cmdheight=0 だと、laser がメニューを描き直すときの
     -- nvim__redraw({ flush = true }) がコマンドラインのカーソルを古い位置のまま描く
@@ -149,7 +146,8 @@ local function map(modes, key, action)
             if action() == false then
                 fallback(key, orig)
             end
-        end, { desc = 'laser: ' .. key })
+        end, { desc = 'laser: ' .. key }
+        )
     end
 end
 local function when_visible(f)

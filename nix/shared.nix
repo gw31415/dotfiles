@@ -26,5 +26,7 @@ pkgs.buildEnv {
     zlib
     # Nix 言語専用の formatter。kakehashi/nil の command から参照する。
     nixfmt
+    # Nix の language server。kakehashi が .nix の整形・診断に起動する (mise に配布が無い)。
+    nil
   ];
 }

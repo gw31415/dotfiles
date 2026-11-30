@@ -4,9 +4,9 @@ on_map = { nx = '_' }
 lua_after = '''
 require 'substitute'.setup()
 
-vim.keymap.set('n', '_', function() require 'substitute'.operator() end, { desc = 'Replace' })
-vim.keymap.set('x', '_', function() require 'substitute'.visual() end, { desc = 'Replace selection' })
-vim.keymap.set('n', '__', function() require 'substitute'.line() end, { desc = 'Replace line' })
+vim.keymap.set('n', '_', function () require 'substitute'.operator() end, { desc = 'Replace' })
+vim.keymap.set('x', '_', function () require 'substitute'.visual() end, { desc = 'Replace selection' })
+vim.keymap.set('n', '__', function () require 'substitute'.line() end, { desc = 'Replace line' })
 '''
 
 [[plugins]]
@@ -60,7 +60,12 @@ lua_after = "vim.keymap.set('n', '<c-w>e', '<cmd>WinResizerStartResize<cr>', { s
 repo = "ysmb-wtsg/in-and-out.nvim"
 on_map = { i = "<C-CR>" }
 lua_after = '''
-vim.keymap.set('i', '<C-CR>', function() require 'in-and-out'.in_and_out() end, { desc = 'Toggle in and out of bracket' })
+vim.keymap.set(
+    'i', '<C-CR>', function () require 'in-and-out'.in_and_out() end,
+    {
+        desc = 'Toggle in and out of bracket'
+    }
+)
 '''
 
 [[plugins]]
@@ -87,20 +92,21 @@ lua_after = '''
 vim.g['partedit#suffix_pattern'] = '\\v\\s*$'
 vim.g['partedit#opener'] = 'bo sp'
 
-vim.keymap.set('n', 'cx', function()
-	local context = vim.fn['context_filetype#get']()
-	if vim.fn.max(vim.fn.flatten(context.range)) == 0 then
-		vim.cmd [[
+vim.keymap.set('n', 'cx', function ()
+    local context = vim.fn['context_filetype#get']()
+    if vim.fn.max(vim.fn.flatten(context.range)) == 0 then
+        vim.cmd [[
 			echohl WarningMsg
 			echomsg 'Context is not found'
 			echohl NONE
 		]]
-	else
-		vim.fn['partedit#start'](context.range[1][1], context.range[2][1], { filetype = context.filetype })
-		vim.keymap.set('n', 'Q', 'ZZ', { buffer = true, nowait = true, desc = 'Quit the Partedit' })
-		vim.keymap.set('n', '<C-6>', 'ZZ', { buffer = true, nowait = true, desc = 'Quit the Partedit' })
-	end
-end, { desc = 'Edit the context part' })
+    else
+        vim.fn['partedit#start'](context.range[1][1], context.range[2][1], { filetype = context.filetype })
+        vim.keymap.set('n', 'Q', 'ZZ', { buffer = true, nowait = true, desc = 'Quit the Partedit' })
+        vim.keymap.set('n', '<C-6>', 'ZZ', { buffer = true, nowait = true, desc = 'Quit the Partedit' })
+    end
+end, { desc = 'Edit the context part' }
+)
 '''
 
 [[plugins]]
@@ -124,8 +130,10 @@ on_func = "operator#stay_cursor#wrapper"
 depends = "vim-operator-user"
 on_map = { nx = "gq" }
 lua_after = '''
-vim.keymap.set({ 'n', 'x' }, 'gq', function() return vim.fn['operator#stay_cursor#wrapper'] 'gq' end,
-	{ expr = true, noremap = false })
+vim.keymap.set(
+    { 'n', 'x' }, 'gq', function () return vim.fn['operator#stay_cursor#wrapper'] 'gq' end,
+    { expr = true, noremap = false }
+)
 '''
 
 [[plugins]]
@@ -133,42 +141,43 @@ repo = "gw31415/vim-ambicmdlesser"
 on_map = { c = ["<space>", "<cr>"] }
 lua_after = '''
 local function starts_with_lowercase(s)
-	local b = s:byte(1)
-	return b ~= nil and b >= string.byte 'a' and b <= string.byte 'z'
+    local b = s:byte(1)
+    return b ~= nil and b >= string.byte 'a' and b <= string.byte 'z'
 end
 
----@param cmds string[]
+---@param cmds  string[]
 ---@param query string
 ---@return string?
 local function matcher(cmds, query)
-	-- 1. システム定義コマンドの可能性がある場合、大小文字区別で前方一致するものがある場合は nil
-	if starts_with_lowercase(query) then
-		for _, cmd in ipairs(cmds) do
-			if cmd:sub(1, #query) == query then
-				return nil
-			end
-		end
-	end
+    -- 1. システム定義コマンドの可能性がある場合、大小文字区別で前方一致するものがある場合は nil
+    if starts_with_lowercase(query) then
+        for _, cmd in ipairs(cmds) do
+            if cmd:sub(1, #query) == query then
+                return nil
+            end
+        end
+    end
 
-	-- 2. 大小文字区別なしで前方一致する最初のアイテムを返す
-	local lower_query = query:lower()
-	for _, cmd in ipairs(cmds) do
-		if cmd:sub(1, #query):lower() == lower_query then
-			return cmd
-		end
-	end
+    -- 2. 大小文字区別なしで前方一致する最初のアイテムを返す
+    local lower_query = query:lower()
+    for _, cmd in ipairs(cmds) do
+        if cmd:sub(1, #query):lower() == lower_query then
+            return cmd
+        end
+    end
 
-	return nil
+    return nil
 end
 for _, key in ipairs { '<space>', '<cr>' } do
-	vim.keymap.set('c', key, function()
-		return vim.fn['ambicmdlesser#expand'](vim.keycode(key), { matcher = matcher })
-	end, { expr = true, replace_keycodes = false })
+    vim.keymap.set('c', key, function ()
+        return vim.fn['ambicmdlesser#expand'](vim.keycode(key), { matcher = matcher })
+    end, { expr = true, replace_keycodes = false }
+    )
 end
 -- <Tab> は laser (cmp.toml) の補完確定と取り合うため、ここではマッピングしない。
 -- laser の補完メニューが出ていないときに cmp.toml の <Tab> から呼ばれる。
-vim.g.ambicmdlesser_tab = function()
-	return vim.fn['ambicmdlesser#expand'](vim.keycode '<tab>', { matcher = matcher }) .. vim.keycode '<bs>'
+vim.g.ambicmdlesser_tab = function ()
+    return vim.fn['ambicmdlesser#expand'](vim.keycode '<tab>', { matcher = matcher }) .. vim.keycode '<bs>'
 end
 '''
 
@@ -190,8 +199,10 @@ vim.cmd 'highlight link BimoveCursor Visual'
 vim.cmd 'highlight link BimoveLow Visual'
 
 vim.keymap.set('n', 'M', '<Plug>(bimove-enter)<Plug>(bimove)', { noremap = true, desc = 'Enter BiMove mode' })
-vim.keymap.set('n', '<Plug>(bimove)H', '<Plug>(bimove-high)<Plug>(bimove)',
-	{ noremap = true, desc = 'Move selection up' })
-vim.keymap.set('n', '<Plug>(bimove)L', '<Plug>(bimove-low)<Plug>(bimove)',
-	{ noremap = true, desc = 'Move selection down' })
+vim.keymap.set(
+    'n', '<Plug>(bimove)H', '<Plug>(bimove-high)<Plug>(bimove)', { noremap = true, desc = 'Move selection up' }
+)
+vim.keymap.set(
+    'n', '<Plug>(bimove)L', '<Plug>(bimove-low)<Plug>(bimove)', { noremap = true, desc = 'Move selection down' }
+)
 '''
