@@ -1,0 +1,5 @@
+# ripgrep・fd・kakehashi format など ignore crate 系ツールが読む除外設定 (git には影響しない)。
+# 各ツールが生成した fish 補完 (docker・gcloud・flutter など) は手を入れず再生成で更新するため、
+# `kakehashi format .` の整形対象から外す (kakehashi は設定ファイルでパスを除外できない)。
+# 副作用として、このリポジトリ内の rg・fd・fzf の検索結果にも出なくなる。
+/config/fish_completions/
