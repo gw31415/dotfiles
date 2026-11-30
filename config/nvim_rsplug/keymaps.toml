@@ -14,7 +14,7 @@ repo = "jiaoshijie/undotree"
 on_map = { n = '<Leader>u' }
 lua_after = '''
 require 'undotree'.setup { keymaps = { ['<Esc>'] = 'quit' } }
-vim.keymap.set('n', '<Leader>u', function() require 'undotree'.toggle() end, { desc = 'Toggle undotree' })
+vim.keymap.set('n', '<Leader>u', function () require 'undotree'.toggle() end, { desc = 'Toggle undotree' })
 '''
 
 [[plugins]]
@@ -36,11 +36,11 @@ on_map = { n = [
 ] }
 lua_after = """
 require 'nvim-surround'.setup {
-	surrounds = {
-		["3"] = {
-			add = { "'''", "'''" },
-		},
-	}
+    surrounds = {
+        ["3"] = {
+            add = { "'''", "'''" }
+        }
+    }
 }
 """
 

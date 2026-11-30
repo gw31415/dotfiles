@@ -77,21 +77,21 @@ _.path = ["/opt/homebrew/bin"]
 "brew-cask:vorssaint" = "latest"
 "brew-cask:zed" = "latest"
 "brew-cask:zoom" = "latest"
-"mas:1365531024" = "latest" # 1Blocker
-"mas:640199958" = "latest" # Developer
+"mas:1365531024" = "latest"                  # 1Blocker
+"mas:640199958" = "latest"                   # Developer
 # "mas:937984704" = "latest" # Amphetamine → Vorssaint or dopa で代用できる
-"mas:361285480" = "latest" # Keynote
-"mas:539883307" = "latest" # LINE
-"mas:634148309" = "latest" # Logic Pro
+"mas:361285480" = "latest"  # Keynote
+"mas:539883307" = "latest"  # LINE
+"mas:634148309" = "latest"  # Logic Pro
 "mas:6444915884" = "latest" # Ice Cubes for Mastodon
-"mas:462058435" = "latest" # Microsoft Excel
-"mas:462062816" = "latest" # Microsoft PowerPoint
-"mas:462054704" = "latest" # Microsoft Word
-"mas:361304891" = "latest" # Numbers
-"mas:361309726" = "latest" # Pages
+"mas:462058435" = "latest"  # Microsoft Excel
+"mas:462062816" = "latest"  # Microsoft PowerPoint
+"mas:462054704" = "latest"  # Microsoft Word
+"mas:361304891" = "latest"  # Numbers
+"mas:361309726" = "latest"  # Pages
 "mas:1519867270" = "latest" # Refined GitHub
-"mas:497799835" = "latest" # Xcode
-"mas:415166115" = "latest" # タイピスト
+"mas:497799835" = "latest"  # Xcode
+"mas:415166115" = "latest"  # タイピスト
 "mas:1598123076" = "latest" # 宛名印刷
 
 # ログインシェル。`/etc/shells` への登録と chsh を mise bootstrap が行う。
@@ -109,8 +109,8 @@ login_shell = "/opt/homebrew/bin/fish"
 # 止めるので、stdin を閉じて EOF を渡し、10 秒で打ち切る。
 [bootstrap.hooks.post-packages]
 run = [
-  "mise exec -- mise bootstrap packages apply --manager mas",
-  """
+    "mise exec -- mise bootstrap packages apply --manager mas",
+    """
   if [ -x /opt/homebrew/bin/pinentry-touchid ]; then
     PATH=/opt/homebrew/bin:$PATH /opt/homebrew/bin/pinentry-touchid -fix </dev/null >/dev/null 2>&1 &
     pid=$!
@@ -283,13 +283,11 @@ value = false
 # macOS 26.4 以降は既定アプリを変えるたびに確認ダイアログが出る (同じ値の再設定では出ない)。
 # ng.app は手動でビルドして入れるので、無い Mac では何もしない。
 [bootstrap.hooks.post-defaults]
-run = [
-  """
+run = ["""
   if [ -d "$HOME/Applications/ng.app" ]; then
     /opt/homebrew/bin/utiluti manage --include-unmanaged
   fi
-  """,
-]
+  """]
 
 ########################################
 # LaunchAgents (旧 nix-darwin の launchd.user.agents)
@@ -302,8 +300,8 @@ run = [
 [bootstrap.macos.launchd.agents.denops-shared-server]
 program = "/bin/bash"
 args = [
-  "-c",
-  """
+    "-c",
+    """
   repo="$HOME/.cache/rsplug/repos/github.com/vim-denops/denops.vim"
   exec "$HOME/.local/share/mise/shims/deno" run -A --no-lock -q --unstable-kv \
     "$repo/worktrees/$(cat "$repo/latest-snapshot")/denops/@denops-private/cli.ts" \
@@ -321,7 +319,11 @@ stderr_path = "~/Library/Logs/denops-shared-server.log"
 # launchd はシェルの環境を引き継がないので、ビルドで使う nvim・git を shims から渡す。
 [bootstrap.macos.launchd.agents.rsplug-watch]
 program = "{{ env.HOME }}/.local/share/mise/shims/rsplug"
-args = ["--watch", "-i", "{{ env.HOME }}/.config/mise/config/nvim_rsplug/*.toml"]
+args = [
+    "--watch",
+    "-i",
+    "{{ env.HOME }}/.config/mise/config/nvim_rsplug/*.toml",
+]
 environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/opt/homebrew/bin:/usr/bin:/bin" }
 working_directory = "~"
 run_at_load = true

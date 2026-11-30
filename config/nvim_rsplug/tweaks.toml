@@ -509,4 +509,3 @@ lua_after = "vim.lsp.enable 'kakehashi'"
 repo = "gw31415/emjpick.vim"
 on_cmd = "Emoji"
 lua_after = "vim.api.nvim_create_user_command('Emoji', 'call emjpick#insert()', {})"
-

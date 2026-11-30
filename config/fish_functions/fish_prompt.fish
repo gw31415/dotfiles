@@ -105,13 +105,13 @@ function __fish_prompt_simplegit
             set modified "~"
         end
     end
-    
+
     #
     # stash
     #
     set -l stash ""
     if command git rev-parse --verify refs/stash >/dev/null 2>/dev/null
-        set stash "S"
+        set stash S
     end
 
     #

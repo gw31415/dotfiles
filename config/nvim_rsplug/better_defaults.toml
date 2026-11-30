@@ -19,14 +19,14 @@ vim.keymap.set({ 'n', 'x' }, 'g<C-x>', '<Plug>(dial-g-decrement)', { desc = 'Dec
 
 local augend = require 'dial.augend'
 require 'dial.config'.augends:register_group {
-	default = {
-		augend.integer.alias.decimal,
-		augend.semver.alias.semver,
-		augend.integer.alias.hex,
-		augend.constant.alias.bool,
-		augend.date.alias['%Y/%m/%d'],
-		augend.date.alias['%Y-%m-%d'],
-	},
+    default = {
+        augend.integer.alias.decimal,
+        augend.semver.alias.semver,
+        augend.integer.alias.hex,
+        augend.constant.alias.bool,
+        augend.date.alias['%Y/%m/%d'],
+        augend.date.alias['%Y-%m-%d']
+    }
 }
 '''
 
@@ -35,19 +35,17 @@ repo = "gukz/ftFT.nvim"
 on_map = { n = ["f", "t", "F", "T"] }
 lua_after = '''
 local function set_ftft_hl()
-	local light = vim.o.background == 'light'
-	vim.api.nvim_set_hl(0, 'ftFT', {
-		ctermbg = light and 15 or 0,
-		ctermfg = light and 0 or 15,
-		bg = light and '#dcdcdc' or '#3b3f4c',
-		underline = true,
-	})
+    local light = vim.o.background == 'light'
+    vim.api.nvim_set_hl(0, 'ftFT', {
+        ctermbg = light and 15 or 0,
+        ctermfg = light and 0 or 15,
+        bg = light and '#dcdcdc' or '#3b3f4c',
+        underline = true
+    })
 end
 set_ftft_hl()
 vim.api.nvim_create_autocmd('ColorScheme', { callback = set_ftft_hl })
-require 'ftFT'.setup {
-	hl_group = 'ftFT',
-}
+require 'ftFT'.setup { hl_group = 'ftFT' }
 '''
 
 [[plugins]]
@@ -63,38 +61,38 @@ repo = "kevinhwang91/nvim-bqf"
 on_ft = "qf"
 lua_after = '''
 require 'bqf'.setup {
-	auto_enable = true,
-	auto_resize_height = true,
-	func_map = {
-		open = '<cr>',
-		openc = '',
-		drop = '<s-cr>',
-		tabdrop = '',
-		tab = '',
-		tabb = '',
-		tabc = '',
-		split = '',
-		vsplit = '',
-		prevfile = '',
-		nextfile = '',
-		prevhist = '',
-		nexthist = '',
-		lastleave = '',
-		stoggleup = '',
-		stoggledown = '',
-		stogglevm = '',
-		stogglebuf = '',
-		sclear = '',
-		pscrollup = '<C-b>',
-		pscrolldown = '<C-f>',
-		pscrollorig = '',
-		ptogglemode = '',
-		ptoggleitem = '',
-		ptoggleauto = '',
-		filter = '',
-		filterr = '',
-		fzffilter = '',
-	}
+    auto_enable = true,
+    auto_resize_height = true,
+    func_map = {
+        open = '<cr>',
+        openc = '',
+        drop = '<s-cr>',
+        tabdrop = '',
+        tab = '',
+        tabb = '',
+        tabc = '',
+        split = '',
+        vsplit = '',
+        prevfile = '',
+        nextfile = '',
+        prevhist = '',
+        nexthist = '',
+        lastleave = '',
+        stoggleup = '',
+        stoggledown = '',
+        stogglevm = '',
+        stogglebuf = '',
+        sclear = '',
+        pscrollup = '<C-b>',
+        pscrolldown = '<C-f>',
+        pscrollorig = '',
+        ptogglemode = '',
+        ptoggleitem = '',
+        ptoggleauto = '',
+        filter = '',
+        filterr = '',
+        fzffilter = ''
+    }
 }
 '''
 
@@ -103,17 +101,17 @@ repo = "stevearc/quicker.nvim"
 on_ft = "qf"
 lua_after = '''
 require 'quicker'.setup {
-	keys = {
-		{ '>', "<cmd>lua require('quicker').expand()<CR>",   desc = 'Expand quickfix content' },
-		{ '<', "<cmd>lua require('quicker').collapse()<CR>", desc = 'Collapse quickfix content' },
-	},
-	type_icons = {
-		E = "󰅚",
-		W = "",
-		I = "",
-		N = "󰛿",
-		H = "",
-	},
+    keys = {
+        { '>', "<cmd>lua require('quicker').expand()<CR>", desc = 'Expand quickfix content' },
+        { '<', "<cmd>lua require('quicker').collapse()<CR>", desc = 'Collapse quickfix content' }
+    },
+    type_icons = {
+        E = '󰅚',
+        W = '',
+        I = '',
+        N = '󰛿',
+        H = ''
+    }
 }
 '''
 
@@ -124,17 +122,17 @@ lua_after = '''
 ---@diagnostic disable: missing-return, missing-fields, assign-type-mismatch
 
 require 'cellwidths'.setup {
-	name = 'sfmono_square',
-	fallback = function(cw)
-		-- cw.load 'cica'
-		-- cw.add(0xE0B6, 1)
-		-- cw.add(0xE0B2, 1)
-		-- cw.add(0xE0B3, 1)
-		cw.load 'sfmono_square'
-		cw.add(0xf44a, 1)
-		cw.add(0xf44b, 1)
-		return cw
-	end,
+    name = 'sfmono_square',
+    fallback = function (cw)
+        -- cw.load 'cica'
+        -- cw.add(0xE0B6, 1)
+        -- cw.add(0xE0B2, 1)
+        -- cw.add(0xE0B3, 1)
+        cw.load 'sfmono_square'
+        cw.add(0xf44a, 1)
+        cw.add(0xf44b, 1)
+        return cw
+    end
 }
 '''
 
@@ -144,9 +142,9 @@ on_event = ["BufReadPost", "BufNewFile", "BufAdd"]
 on_cmd = "IndentOMatic"
 lua_after = '''
 require 'indent-o-matic'.setup {
-	standard_widths = { 2, 4 },
-	-- Avoid calling Tree-sitter when it's unavailable.
-	skip_multiline = false,
+    standard_widths = { 2, 4 },
+    -- Avoid calling Tree-sitter when it's unavailable.
+    skip_multiline = false
 }
 '''
 
@@ -158,50 +156,49 @@ require 'insx.preset.standard'.setup()
 local insx = require 'insx'
 
 insx.add(
-	"'",
-	insx.with({
-		enabled = function(ctx)
-			local before_borrowing = ctx.match [=[&\%#]=]
-			local in_type_parameters = false
+    "'",
+    insx.with({
+        enabled = function (ctx)
+            local before_borrowing = ctx.match [=[&\%#]=]
+            local in_type_parameters = false
 
-			local node = vim.treesitter.get_node { pos = { ctx.row(), ctx.col() } }
+            local node = vim.treesitter.get_node { pos = { ctx.row(), ctx.col() } }
 
-			if not node then
-				return true
-			end
+            if not node then
+                return true
+            end
 
-			while node do
-				-- print(node:type())
-				if
-					vim.tbl_contains({
-						'trait_bounds',
-						'type_arguments',
-						'type_parameters',
-						-- あんまりこれは関係なくて、tree-sitterの仕様上?
+            while node do
+                -- print(node:type())
+                if vim.tbl_contains({
+                    'trait_bounds',
+                    'type_arguments',
+                    'type_parameters',
+                    -- あんまりこれは関係なくて、tree-sitterの仕様上?
 						-- A: |,
 						-- のように,がないとtrait_bounds判定にならない
 						-- TODO:
-						'where_clause',
-					}, node:type())
-				then
-					in_type_parameters = true
-					break
-				end
-				node = node:parent()
-			end
+                    'where_clause'
+                }, node:type()) then
+                    in_type_parameters = true
+                    break
+                end
+                node = node:parent()
+            end
 
-			-- print(before_borrowing)
-			-- print(in_type_parameters)
+            -- print(before_borrowing)
+            -- print(in_type_parameters)
 
-			return in_type_parameters or before_borrowing
-		end,
-		action = function(ctx)
-			ctx.send "'"
-		end,
-		priority = 1000,
-	}, {
-		insx.with.filetype { 'rust' },
-	})
+            return in_type_parameters or before_borrowing
+        end,
+        action = function (ctx)
+            ctx.send "'"
+        end,
+        priority = 1000
+    },
+        {
+            insx.with.filetype { 'rust' }
+        })
 )
 '''
 
