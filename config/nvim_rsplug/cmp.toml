@@ -1,5 +1,6 @@
 [[plugins]]
 repo = "atusy/laser.nvim"
+depends = "mini.icons"
 on_event = ["InsertEnter", "CmdlineEnter"]
 lua_after = '''
 local laser = require 'laser'
@@ -33,9 +34,44 @@ do
     end
 end
 
+-- kind 列にアイコンを付ける。laser の help (laser-filters) の converter で candidate の
+-- kind を書き換え、アイコン部分に mini.icons の色を highlights で載せる。
+-- ファイル・フォルダの候補はファイルタイプ／ディレクトリのアイコン、それ以外は LSP kind のアイコン。
+-- アイコンは Nerd Font のグリフ (mini.icons の既定 style = 'glyph')。
+if not _G.MiniIcons then require 'mini.icons'.setup() end
+local filter = require 'laser.filter'
+local function icon_converter(candidate)
+    local kind = candidate.kind
+    if not kind or kind == '' then return candidate end
+    local item = candidate.user_data.laser.item
+    local label = (item.label or ''):gsub('/$', '')
+    local icon, hl
+    if kind == 'File' and label ~= '' then
+        icon, hl = MiniIcons.get('file', label)
+    elseif kind == 'Folder' and label ~= '' then
+        icon, hl = MiniIcons.get('directory', label)
+    else
+        icon, hl = MiniIcons.get('lsp', kind)
+    end
+    candidate.kind = icon .. ' ' .. kind
+    candidate.highlights = candidate.highlights or {}
+    table.insert(candidate.highlights, { type = 'kind', col = 1, width = #icon, hl_group = hl })
+    return candidate
+end
+local client_options = {
+    _ = {
+        filters = {
+            { kind = 'matcher',   callback = filter.fuzzy_matcher() },
+            { kind = 'sorter',    callback = filter.by_score },
+            { kind = 'converter', callback = icon_converter },
+        },
+    },
+}
+
 local group = vim.api.nvim_create_augroup('my-laser', { clear = true })
 local function complete_insert()
     laser.complete {
+        clientOptions = client_options,
         menu = { auto_select = true, preview = true }
     }
 end
@@ -53,6 +89,7 @@ local function complete_cmdline()
     laser.complete {
         language_id = 'vim',
         clients = { 'cmdline' },
+        clientOptions = client_options,
         -- ヘルプは 78 桁で書かれているので折り返さない幅にする
         menu = { auto_select = true, preview = { max_width = 80 } },
     }
