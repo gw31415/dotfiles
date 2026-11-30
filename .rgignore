@@ -1,0 +1,2 @@
+# .ignore は kakehashi format 専用の除外なので、検索ではここで打ち消す (.ignore より優先される)。
+!/config/fish_completions/
