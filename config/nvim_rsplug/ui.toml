@@ -76,6 +76,16 @@ local install_dir = vim.fn.stdpath 'data' .. '/treesitter'
 vim.opt.runtimepath:append(install_dir)
 require 'nvim-treesitter'.setup { install_dir = install_dir }
 
+-- 他プラグインが前提にするパーサは無ければ入れる
+-- (diff: actions-preview.nvim が delta 不在時のプレビューで vim.treesitter.start する)
+local required = { 'diff' }
+local missing = vim.tbl_filter(function (lang)
+    return not vim.list_contains(require 'nvim-treesitter'.get_installed(), lang)
+end, required)
+if #missing > 0 then
+    require 'nvim-treesitter'.install(missing)
+end
+
 vim.api.nvim_create_autocmd('FileType', {
     group = vim.api.nvim_create_augroup('vim-treesitter-start', {}),
     callback = function () pcall(vim.treesitter.start) end
