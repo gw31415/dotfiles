@@ -112,6 +112,12 @@ languages = ["go", "gomod", "gowork", "gotmpl"]
 cmd = ["fish-lsp", "start"]
 languages = ["fish"]
 
+# Markdown の ```bash / ```sh フェンスは Tree-sitter の文法名 bash に正規化される。
+# Neovim の filetype sh/bash のファイル自体も対象にする。
+[languageServers.bashls]
+cmd = ["bash-language-server", "start"]
+languages = ["bash", "sh"]
+
 [languageServers.sourcekit]
 cmd = ["sourcekit-lsp"]
 languages = ["swift", "objc"]

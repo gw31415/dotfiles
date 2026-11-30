@@ -62,6 +62,10 @@ fd = "latest"
 tree-sitter = "latest"
 "cargo:mergiraf" = "latest"
 "npm:fish-lsp" = "latest"
+# bash/sh (README 等のコードブロック含む)。shellcheck は診断、shfmt は整形に使われる
+"npm:bash-language-server" = "latest"
+"aqua:koalaman/shellcheck" = "latest"
+"aqua:mvdan/sh" = "latest"
 "npm:@tailwindcss/language-server" = "latest"
 # laser.nvim の `:` 補完 (kakehashi 経由の vimls) に使う
 "npm:vim-language-server" = "latest"
