@@ -4,7 +4,7 @@
 
 - `config.toml`: macOS と OCI の両方で使うもの。
 - `config.macos.toml`: Mac でしか動かない・使わないもの (GUI、Homebrew/cask/mas、CoreAudio、zsh、TeX 等)。
-- `config.oci.toml`: OCI サーバーでだけ必要なもの。サーバーの system service (dev-session-mcp、cloudflared、/usr/local/bin/tunnel-client) はこの repo の管理外。
+- `config.oci.toml`: OCI サーバーでだけ必要なもの。サーバーの system service (dev-session-mcp、cloudflared、tunnel-client、sidestore-reflector 等) は `mise bootstrap` では入れず、`config.oci.toml` 冒頭の作り直し手順と `oci/` の写し (unit・apt source 等、秘密を含まないもの) で戻す。サーバーの設定を変えたら両方を合わせる。この repo は public なので、秘密の値と非公開のソフトウェア (クローズドベータ等) の設定・手順は置かない。
 - arm64 Linux 向けの配布が無いだけのツールは `config.toml` に置き、`os = ["macos", "linux/x64"]` で絞る。
 - module 内の項目には `os = "macos"` を付けない (module の選択で既に絞られている)。
 - マシンごとの選択は git 管理外の `miserc.local.toml` (`env = ["macos"]` / `env = ["oci"]`)。コミットしない。

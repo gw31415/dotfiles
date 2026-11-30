@@ -11,7 +11,8 @@ Nix は「はみ出る部分」の薄い wrapper のみに縮小している。
 | ------------------- | -------------- | -------------------------------------------------------------------- |
 | `config.toml`       | 全マシン       | ランタイム・シェル・LSP・開発/日常 CLI、nvim/fish/git などの dotfiles |
 | `config.macos.toml` | Mac            | brew / cask / mas、zsh・TeX・audiorouter 等   |
-| `config.oci.toml`   | OCI サーバー   | OCI 専用の追加分 (現状なし)。サーバー常駐はこの repo の管理外と明記   |
+| `config.oci.toml`   | OCI サーバー   | OCI 専用の追加分と、サーバーを作り直す手順 (system service は手で戻す) |
+| `oci/`              | OCI サーバー   | 手順が参照する unit・apt source 等の写し (秘密は含まない)             |
 | `miserc.local.toml` | (git 管理外)   | そのマシンで読む module の選択                                        |
 | `mise.lock` / `mise.<env>.lock` | —  | 各 config ファイルに対応する lockfile                                 |
 | `flake.nix`, `nix/` | Mac (+任意で Linux) | nix-darwin の root 権限設定・フォント・Tailscale、Linux の任意共有層 |
@@ -23,7 +24,7 @@ Nix は「はみ出る部分」の薄い wrapper のみに縮小している。
 | fish plugin        | pez (`config/fish/pez.toml` + lock)  | 同左                                   |
 | ログインシェル     | fish (mise の aqua 版)               | fish (`/opt/homebrew/bin/fish`)          |
 | GUI / host package | —                                    | `[bootstrap.packages]` (macOS module)   |
-| 常駐サービス       | system service (repo 管理外)         | `[bootstrap.macos.launchd.agents]`     |
+| 常駐サービス       | system service (`config.oci.toml` の手順) | `[bootstrap.macos.launchd.agents]`     |
 | Nix                | 未使用 (任意: `.#shared`)            | root 権限設定・フォント・FUSE 系       |
 
 conda backend の使用は `conda:poppler` / `conda:librsvg` の2点のみ

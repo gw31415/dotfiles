@@ -1,16 +1,60 @@
 # OCI module。miserc.local.toml に `env = ["oci"]` を置いた OCI の Linux サーバーでだけ読み込む。
 #
-# 現時点で OCI 専用に足すツール・dotfile は無く、共通設定 (config.toml) だけで足りる。
+# OCI 専用に足すツール・dotfile は無く、共通設定 (config.toml) だけで足りる。
 # この module は「OCI では何を入れないか」を明示する置き場でもある:
 #   - macOS module のもの (GUI アプリ・zsh・TeX・CoreAudio 等) は読み込まない。
 #   - ログインシェルは fish (下の [bootstrap.user])。
-#   - 次のサーバー常駐はこの dotfiles の管理外 (root 権限の system service):
-#       dev-session-mcp (/opt/dev-session-mcp, dev-session-mcp-*.service)
-#       cloudflared-dev-session-mcp.service (apt の cloudflared)
-#       dev-session-mcp-tunnel.service (/usr/local/bin/tunnel-client)
 #
-# OCI だけで必要なものが出てきたら、ここに [tools] / [dotfiles] /
-# [bootstrap.linux.systemd.units] などを追加する。
+# ─── サーバーを作り直す手順 ──────────────────────────────────────────────
+# root 権限の system service は `mise bootstrap` では入れず、下の手順で手で戻す。
+# 秘密でないファイルの写しは oci/ にある。秘密の値はこの repo に置かない。
+# (★ = サーバーの外に控えが無いと戻せないもの)
+#
+# 0. 新しいインスタンス (Ubuntu, arm64)。ユーザーは ubuntu (uid 1001)。
+#    iptables はイメージ既定に加えて udp 61001-61999 (tsshd) を開ける:
+#      /etc/iptables/rules.v4 の `--dport 22` の次に
+#      `-A INPUT -p udp -m udp --dport 61001:61999 -j ACCEPT` を足し、
+#      OCI の Security List でも同じ範囲を開ける。
+# 1. dotfiles: README の手順 (mise を /usr/local/bin に入れ、--adopt、
+#    `env = ["oci"]`、`mise bootstrap`)。そのあと `sudo loginctl enable-linger ubuntu`
+#    (rsplug-watch の user unit をログアウト後も動かすため)。
+# 2. apt: oci/apt/*.sources を /etc/apt/sources.list.d/ に置き、鍵を取ってから
+#      sudo apt install cloudflared tailscale bubblewrap acl uidmap fish
+#    鍵: https://pkg.cloudflare.com/cloudflare-main.gpg → /usr/share/keyrings/cloudflare-main.gpg
+#        tailscale-archive-keyring は https://pkgs.tailscale.com/stable/ubuntu/ の手順どおり。
+#    tsshd は trzsz の PPA (https://launchpad.net/~trzsz/+archive/ubuntu/ppa)。
+# 3. Tailscale: `sudo tailscale up` でログインし直す (ノード名 oci-ama-private-work)。
+# 4. cgroup 委譲 (dev-session-mcp の sandbox 用):
+#      oci/systemd/user@.service.d と user.slice.d を /etc/systemd/system/ の同名ディレクトリへ。
+# 5. dev-session-mcp:
+#    - バイナリを /opt/dev-session-mcp/releases/<rev>/dev-session-mcp に置く (現行 ab7c5e27, 0.4.0)。
+#      rev を変えたら unit と libexec/dev-session-mcp-stdio の path も合わせる。
+#    - bwrap の固定版を /usr/local/libexec/dev-session-mcp/bwrap-0.9.0-1ubuntu0.3 に置く
+#      (root:ubuntu 0750)。profiles.json がこの path を指す。
+#    - oci/dev-session-mcp/profiles.json → /etc/dev-session-mcp/ (root:ubuntu, dir 0750, file 0640)。
+#      instructions.md (ホストの約束事) も同じ場所に置く。
+#    - oci/libexec/dev-session-mcp-stdio → /usr/local/libexec/ (0755)
+#    - oci/systemd/dev-session-mcp-http.service → /etc/systemd/system/
+#    - ★ Cloudflare Tunnel: ダッシュボード (remotely managed) で dev-session-mcp.amas.dev →
+#      http://127.0.0.1:8808 のトンネルの token を取り、/etc/cloudflared/dev-session-mcp.token
+#      (root 0600) に置く。unit は oci/systemd/cloudflared-dev-session-mcp.service。
+#    - ★ OpenAI Secure MCP Tunnel: tunnel-client を /usr/local/bin に置き、
+#      /etc/dev-session-mcp-tunnel/config.yaml (root:ubuntu 0640。tunnel_id と
+#      command /usr/local/libexec/dev-session-mcp-stdio、health 127.0.0.1:8080) と
+#      runtime-key (root 0600) を作る。unit は oci/systemd/dev-session-mcp-tunnel.service。
+#    - sudo systemctl daemon-reload
+#      sudo systemctl enable --now dev-session-mcp-http cloudflared-dev-session-mcp dev-session-mcp-tunnel
+# 6. sidestore-reflector: バイナリを /usr/local/bin に置き、
+#    oci/systemd/sidestore-reflector.service を入れて enable --now。
+#    tailnet には別ノード sidestore-reflector として参加する (状態は /var/lib/private/sidestore-reflector)。
+# 7. discord-secretary-bot (rustxng, wasm-compiler を含む): gw31415/discord-secretary-bot の
+#    README「本番と開発」と deploy/ (botctl install, rustxng-install, unit, AppArmor) に従う。
+#    ★ prod/dev の .env (root 0600) と data/bot.db はサーバーの外の控えから戻す。
+# 8. ★ 認証のやり直し: gh auth login (と gh auth setup-git)、Claude Code、Codex、Copilot、npm。
+#
+# ─── 置かないもの ─────────────────────────────────────────────────────
+# 公開できないサーバー設定はこの repo に置かない (手順も書かない)。
+# ─────────────────────────────────────────────────────────────────────
 
 # ログインシェル。fish は mise (aqua) 管理のため、版に依存しない latest の symlink を指す。
 # mise は path の存在を確かめずに chsh するので、先に `mise bootstrap tools` を済ませ、

@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+test "$#" -eq 0 || exit 64
+cd /home/ubuntu
+exec /usr/bin/env -i \
+  HOME=/home/ubuntu USER=ubuntu LOGNAME=ubuntu \
+  PATH=/home/ubuntu/.local/share/mise/shims:/home/ubuntu/.cargo/bin:/usr/local/bin:/usr/bin:/bin \
+  LANG=C.UTF-8 \
+  DEV_SESSION_MCP_STATE_DIR=/home/ubuntu/.local/state/dev-session-mcp-v3-84b3ac8 \
+  DEV_SESSION_MCP_FILE_ORIGINS= \
+  DEV_SESSION_MCP_PROFILES=/etc/dev-session-mcp/profiles.json \
+  /opt/dev-session-mcp/releases/ab7c5e27/dev-session-mcp stdio

@@ -1,0 +1,25 @@
+[Unit]
+Description=dev-session-mcp via OpenAI Secure MCP Tunnel
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+Group=ubuntu
+Environment=HOME=/home/ubuntu
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+LoadCredential=runtime-key:/etc/dev-session-mcp-tunnel/runtime-key
+ExecStart=/usr/local/bin/tunnel-client run --config /etc/dev-session-mcp-tunnel/config.yaml --control-plane.api-key=file:%d/runtime-key
+Restart=on-failure
+RestartSec=5
+UMask=0077
+# The private PTY holder must survive Tunnel/Rust child replacement. Stop jobs explicitly.
+KillMode=process
+StandardOutput=journal
+StandardError=journal
+# Allow ubuntu work sessions to use their full sudo privileges.
+NoNewPrivileges=false
+
+[Install]
+WantedBy=multi-user.target
