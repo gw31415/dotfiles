@@ -133,11 +133,6 @@ repo = "mattn/emmet-vim"
 on_ft = ["html", "jsx", "tsx", "astro", "typescriptreact", "javascriptreact"]
 
 [[plugins]]
-repo = "ixru/nvim-markdown"
-on_ft = "markdown"
-lua_before = "vim.g.vim_markdown_no_default_key_mappings = 1"
-
-[[plugins]]
 repo = "saecki/crates.nvim@stable"
 on_ft = "toml"
 lua_after = "require 'crates'.setup()"

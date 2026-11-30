@@ -11,9 +11,6 @@ repo = "kevinhwang91/promise-async"
 repo = "nvim-tree/nvim-web-devicons"
 
 [[plugins]]
-repo = "lambdalisue/nerdfont.vim"
-
-[[plugins]]
 repo = "vim-jp/vimdoc-ja"
 
 [[plugins]]
