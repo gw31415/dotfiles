@@ -95,7 +95,6 @@ usage = "latest"
 
 # --- AI エージェント ---
 claude = "latest"
-oh-my-pi = "latest"
 
 # --- 日常 CLI ---
 # aria2 = "latest" # バイナリインストールできる手段が存在しない
