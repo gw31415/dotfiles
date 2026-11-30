@@ -3,9 +3,6 @@
 # root 権限の設定・フォント・Tailscale・Nix 由来のパッケージは nix-darwin (nix/darwin.nix)。
 
 [tools]
-"gem:terminal-notifier" = "latest"
-# ローカル LLM (OCI では使わない)。
-ollama = "latest"
 # CoreAudio のルーティング (BlackHole 2ch と組み合わせて使う)。
 "github:gw31415/audiorouter" = "latest"
 

@@ -2923,21 +2923,6 @@ conda_deps = [
     "_openmp_mutex-4.5-8_kmp_llvm",
 ]
 
-[[tools.jnv]]
-version = "0.7.1"
-backend = "aqua:ynqa/jnv"
-specifiers = ["latest"]
-
-[tools.jnv."platforms.linux-arm64"]
-checksum = "sha256:88b1a1f5cbc703d2f45fec6b8b4a8f9c35e9969c84565c00d27cc84baa0c0da8"
-url = "https://github.com/ynqa/jnv/releases/download/v0.7.1/jnv-aarch64-unknown-linux-gnu.tar.xz"
-url_api = "https://api.github.com/repos/ynqa/jnv/releases/assets/386275032"
-
-[tools.jnv."platforms.macos-arm64"]
-checksum = "sha256:a66dc820dee8d035108e493efcfba1c92ad313d2b148b359349612c8b966fb41"
-url = "https://github.com/ynqa/jnv/releases/download/v0.7.1/jnv-aarch64-apple-darwin.tar.xz"
-url_api = "https://api.github.com/repos/ynqa/jnv/releases/assets/386275031"
-
 [[tools.jq]]
 version = "1.8.2"
 backend = "aqua:jqlang/jq"
@@ -2987,16 +2972,6 @@ url_api = "https://api.github.com/repos/EmmyLuaLs/emmylua-analyzer-rust/releases
 checksum = "sha256:1637fec3d449c10d71e27a30e0cc84bd4ad46b124c5ff8de0767cab954b67a4f"
 url = "https://github.com/EmmyLuaLs/emmylua-analyzer-rust/releases/download/0.25.1/luafmt-darwin-arm64.tar.gz"
 url_api = "https://api.github.com/repos/EmmyLuaLs/emmylua-analyzer-rust/releases/assets/514398172"
-
-[[tools.mdbook]]
-version = "0.5.4"
-backend = "aqua:rust-lang/mdBook"
-specifiers = ["latest"]
-
-[tools.mdbook."platforms.macos-arm64"]
-checksum = "sha256:a47d7bf0d5d670cff9ee6cce95537cbeb62dc10704d9e7131ffbd13e2b59a5de"
-url = "https://github.com/rust-lang/mdBook/releases/download/v0.5.4/mdbook-v0.5.4-x86_64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/rust-lang/mdBook/releases/assets/468210169"
 
 [[tools.node]]
 version = "26.13.1"

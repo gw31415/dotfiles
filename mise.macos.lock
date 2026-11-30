@@ -2,11 +2,6 @@
 
 lockfile_version = 4
 
-[[tools."gem:terminal-notifier"]]
-version = "3.1.0"
-backend = "gem:terminal-notifier"
-specifiers = ["latest"]
-
 [[tools."github:gw31415/audiorouter"]]
 version = "0.2.0"
 backend = "github:gw31415/audiorouter"
@@ -22,18 +17,3 @@ checksum = "sha256:6b65d48111ad49cde6e36168abca4fcf1d4ed69ecfd27068af36e4a88541f
 url = "https://github.com/gw31415/audiorouter/releases/download/v0.2.0/audiorouter-aarch64-apple-darwin.tar.gz"
 url_api = "https://api.github.com/repos/gw31415/audiorouter/releases/assets/463497449"
 
-[[tools.ollama]]
-version = "0.40.19"
-backend = "aqua:ollama/ollama"
-specifiers = ["latest"]
-
-[tools.ollama."platforms.linux-arm64"]
-checksum = "sha256:29e1dd8826628d73c49655b497c70cb3f3c40f7d0d43ca8f8a150a4e6e4dbc72"
-checksum_source = "mise-versions"
-url = "https://github.com/ollama/ollama/releases/download/v0.40.19/ollama-linux-arm64.tar.zst"
-url_api = "https://api.github.com/repos/ollama/ollama/releases/assets/802049041"
-
-[tools.ollama."platforms.macos-arm64"]
-checksum = "sha256:c335802128e9ac33fc0599fa9da661c3d44fbe0dc0176bb6a2f4134386205942"
-url = "https://github.com/ollama/ollama/releases/download/v0.40.19/ollama-darwin.tgz"
-url_api = "https://api.github.com/repos/ollama/ollama/releases/assets/802048797"

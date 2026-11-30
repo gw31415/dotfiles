@@ -88,7 +88,7 @@ tree-sitter = "latest"
 gh = "latest"
 lazygit = "latest"
 jq = "latest"
-jnv = "latest"
+# jnv = "latest"
 "pipx:litecli" = "latest"
 hunkdiff = "latest"
 "github:gw31415/rsplug.nvim" = { version = "latest", bin = "rsplug" }
@@ -130,7 +130,6 @@ imagemagick = "latest"
     "macos",
     "linux/x64",
 ] }
-mdbook = { version = "latest", os = ["macos", "linux/x64"] }
 # "cargo:https://github.com/jkcoxson/idevice_pair" = "latest"
 
 # NOTE: aquaレジストリなし・npmなし・cargoはbinstall提供なし・ubiは非推奨のためgithubバックエンド。
