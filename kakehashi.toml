@@ -1,0 +1,12 @@
+# kakehashi のプロジェクト設定 (ユーザ設定 config/kakehashi/kakehashi.toml に上書きマージされる)。
+# `kakehashi format .` と、このリポジトリを開いた Neovim の整形の両方に効く。
+
+# fish は整形しない。
+# - config/fish_completions/ はほぼ各ツールが生成した補完 (docker・gcloud・flutter など。
+#   "Do not edit by hand" のものもある) で、手を入れると再生成時の差分が読めなくなる。
+# - fish-lsp の整形 (fish_indent) は "lazygit" → lazygit のように引用符を外し、
+#   インデントも 4 スペース固定にするため、conf.d・functions の手書きの書き方を崩す。
+# kakehashi には設定ファイルでパスを除外する手段が無い (CLI の --excludes と .gitignore/.ignore のみ) ため、
+# fish のホスト文書の整形を言語単位で止める (priorities = [] はそのメソッドを無効化する)。
+[languages.fish.bridge._self.aggregation."textDocument/formatting"]
+priorities = []
