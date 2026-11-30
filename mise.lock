@@ -2630,16 +2630,6 @@ checksum = "sha256:ba11712db3dac2d4548abf4747186751636962271fdcda44d078463dde47e
 url = "https://github.com/iffse/pay-respects/releases/download/v0.9.0/pay-respects-0.9.0-aarch64-apple-darwin.tar.zst"
 url_api = "https://api.github.com/repos/iffse/pay-respects/releases/assets/707509065"
 
-[[tools."github:isak102/neowright"]]
-version = "0.3.0"
-backend = "github:isak102/neowright"
-specifiers = ["latest"]
-
-[tools."github:isak102/neowright"."platforms.macos-arm64"]
-checksum = "sha256:904bd7fcda9b974feaaa44f587062693c17f94e4f8440ac8cb9e4c06f1c0e22d"
-url = "https://github.com/isak102/neowright/releases/download/v0.3.0/neowright-v0.3.0-aarch64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/isak102/neowright/releases/assets/450543873"
-
 [[tools."github:tetzng/pez"]]
 version = "0.5.1"
 backend = "github:tetzng/pez"

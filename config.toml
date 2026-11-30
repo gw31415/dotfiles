@@ -130,7 +130,6 @@ imagemagick = "latest"
     "macos",
     "linux/x64",
 ] }
-"github:isak102/neowright" = { version = "latest", os = ["macos", "linux/x64"] }
 mdbook = { version = "latest", os = ["macos", "linux/x64"] }
 # "cargo:https://github.com/jkcoxson/idevice_pair" = "latest"
 
