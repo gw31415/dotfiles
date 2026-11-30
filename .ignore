@@ -1,5 +1,16 @@
-# kakehashi format (ignore crate でディレクトリを走査) から外すパス。git には影響しない。
-# 各ツールが生成した fish 補完 (docker・gcloud・flutter など) は手を入れず再生成で更新するため整形しない
-# (kakehashi は設定ファイルでパスを除外できない)。
-# .ignore は rg・fd も読むため、.rgignore・.fdignore (.ignore より優先) で同じパスを戻し、検索には出るようにしている。
+# kakehashi format (ignore crate でディレクトリを走査) から外す、ツールが生成・管理するファイル。
+# kakehashi は設定ファイルでパスを除外できないため .ignore に書く。git には影響しない。
+# .ignore は rg・fd も読むので、.rgignore・.fdignore (.ignore より優先) で同じパスを打ち消し、
+# 検索には出るようにしている。パスを足すときは 3 ファイルとも揃えること。
+#
+# - fish_completions: 各ツールが生成した補完
+# - pez-lock.toml / locks/ (aube・uv の lock と package.json・pyproject.toml) / mise*.lock / flake.lock: lock ファイル
+# - files/SKK-JISYO.L・kana-rule.conf: 外部から持ってきた辞書・ルール (.gitattributes で vendored)
 /config/fish_completions/
+/config/fish/pez-lock.toml
+/locks/
+/mise.lock
+/mise.macos.lock
+/flake.lock
+/files/SKK-JISYO.L
+/files/kana-rule.conf

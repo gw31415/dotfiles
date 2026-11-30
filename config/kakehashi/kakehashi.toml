@@ -69,7 +69,6 @@ languages = [
     "javascriptreact",
     "typescript",
     "typescriptreact",
-    "markdown",
 ]
 
 [languageServers.taplo]

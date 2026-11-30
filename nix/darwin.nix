@@ -45,6 +45,8 @@ in
     comma
     # kakehashi/nil が Nix ファイルの整形に呼び出す Nix 専用 formatter。
     nixfmt
+    # Nix の language server。kakehashi が .nix の整形・診断に起動する (mise に配布が無い)。
+    nil
     # Linux の `.#shared` と同じ nixpkgs から入れて、暗号化・bind mount を揃える。
     # mise / Homebrew に macOS 向けの配布が無い。
     bindfs
