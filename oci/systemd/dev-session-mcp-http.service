@@ -8,7 +8,7 @@ Type=simple
 User=ubuntu
 Group=ubuntu
 WorkingDirectory=/home/ubuntu
-# Same state and broker settings as every other frontend (see libexec/dev-session-mcp-stdio).
+# Same state and broker settings as every other frontend (see deploy/dev-session-mcp-stdio).
 Environment=HOME=/home/ubuntu
 Environment=PATH=/home/ubuntu/.local/share/mise/shims:/home/ubuntu/.cargo/bin:/usr/local/bin:/usr/bin:/bin
 Environment=LANG=C.UTF-8
