@@ -72,7 +72,24 @@ vim.api.nvim_create_autocmd({ 'CmdlineEnter', 'CmdlineChanged' }, {
     callback = complete_cmdline
 })
 
-local function fallback(key)
+-- laser より先に定義されていたマッピング (init_lazy.lua の Emacs 風キーなど) を、
+-- 補完メニューが出ていないときに実行する。素のキーを流すだけだと <C-e> などが
+-- Vim 既定の動作 (下の行の文字を挿入など) になり、Emacs 風キーが効かなくなる。
+local function run_original(orig)
+    local keys
+    if orig.callback then
+        keys = orig.callback()
+        if orig.expr ~= 1 then return true end
+        if orig.replace_keycodes == 1 then keys = vim.keycode(keys or '') end
+    else
+        keys = orig.expr == 1 and vim.fn.eval(orig.rhs) or orig.rhs
+        keys = vim.keycode(keys)
+    end
+    vim.api.nvim_feedkeys(keys or '', orig.noremap == 1 and 'in' or 'im', false)
+    return true
+end
+
+local function fallback(key, orig)
     -- `:` の <Tab> は vim-ambicmdlesser の展開も兼ねる (keymaps.toml)。
     -- 向こうで <Tab> をマッピングすると、読み込まれた時点で laser の <Tab> が上書きされる。
     -- 返るキーは expr マッピングの結果と同じ扱い (t なし) で流す。
@@ -80,15 +97,23 @@ local function fallback(key)
         vim.api.nvim_feedkeys(vim.g.ambicmdlesser_tab(), 'in', false)
         return
     end
+    if orig and run_original(orig) then return end
     -- t: 'wildchar' などをタイプしたキーとして扱わせる
     vim.api.nvim_feedkeys(vim.keycode(key), 'int', false)
 end
 local function map(modes, key, action)
-    vim.keymap.set(modes, key, function ()
-        if action() == false then
-            fallback(key)
+    for _, mode in ipairs(type(modes) == 'table' and modes or { modes }) do
+        local orig = vim.fn.maparg(key, mode, false, true)
+        -- 2 回目以降の読み込みで自分自身を拾わないよう、laser のマッピングは除く
+        if vim.tbl_isempty(orig) or orig.buffer == 1 or vim.startswith(orig.desc or '', 'laser: ') then
+            orig = nil
         end
-    end, { desc = 'laser: ' .. key })
+        vim.keymap.set(mode, key, function ()
+            if action() == false then
+                fallback(key, orig)
+            end
+        end, { desc = 'laser: ' .. key })
+    end
 end
 local function when_visible(f)
     return function ()
