@@ -1,0 +1,8 @@
+// /etc/rex/accounts.jsonc (Rex login server のアカウント設定)。書式は同梱の既定ファイルのコメントを参照。
+{
+  "version": 1,
+  "accounts": {
+    "ubuntu": { "principals": ["tailscale:gw31415@github"] },
+  },
+  "defaults": { "tailscale:gw31415@github": "ubuntu" },
+}

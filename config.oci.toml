@@ -50,10 +50,16 @@
 # 7. discord-secretary-bot (rustxng, wasm-compiler を含む): gw31415/discord-secretary-bot の
 #    README「本番と開発」と deploy/ (botctl install, rustxng-install, unit, AppArmor) に従う。
 #    ★ prod/dev の .env (root 0600) と data/bot.db はサーバーの外の控えから戻す。
-# 8. ★ 認証のやり直し: gh auth login (と gh auth setup-git)、Claude Code、Codex、Copilot、npm。
+# 8. Rex (クローズドベータ。パッケージの入手方法はここに書かない。β の配布で rex を入れたあと):
+#    - oci/rex/accounts.jsonc → /etc/rex/accounts.jsonc
+#    - oci/rex/rex-login-server.service.d/ → /etc/systemd/system/rex-login-server.service.d/
+#    - sudo tailscale serve --bg --https=443 unix:/run/rex/serve.sock
+#    - sudo systemctl daemon-reload && sudo systemctl enable --now rex-login-server
+# 9. ★ 認証のやり直し: gh auth login (と gh auth setup-git)、Claude Code、Codex、Copilot、npm。
 #
 # ─── 置かないもの ─────────────────────────────────────────────────────
-# 公開できないサーバー設定はこの repo に置かない (手順も書かない)。
+# 秘密の値と、非公開ソフトウェア (Rex 等のクローズドベータ) の入手方法
+# (配布 URL・apt ソース・鍵・インストール手順)。設定だけは置いてよい。
 # ─────────────────────────────────────────────────────────────────────
 
 # ログインシェル。fish は mise (aqua) 管理のため、版に依存しない latest の symlink を指す。
