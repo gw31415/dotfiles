@@ -23,16 +23,17 @@ url = "https://github.com/gw31415/audiorouter/releases/download/v0.2.0/audiorout
 url_api = "https://api.github.com/repos/gw31415/audiorouter/releases/assets/463497449"
 
 [[tools.ollama]]
-version = "0.40.16"
+version = "0.40.19"
 backend = "aqua:ollama/ollama"
 specifiers = ["latest"]
 
 [tools.ollama."platforms.linux-arm64"]
-checksum = "sha256:e45b8e6dcb86cb9f3057396351655079c9a4879b4ced2678c9350d375dcbc224"
-url = "https://github.com/ollama/ollama/releases/download/v0.40.16/ollama-linux-arm64.tar.zst"
-url_api = "https://api.github.com/repos/ollama/ollama/releases/assets/729375654"
+checksum = "sha256:29e1dd8826628d73c49655b497c70cb3f3c40f7d0d43ca8f8a150a4e6e4dbc72"
+checksum_source = "mise-versions"
+url = "https://github.com/ollama/ollama/releases/download/v0.40.19/ollama-linux-arm64.tar.zst"
+url_api = "https://api.github.com/repos/ollama/ollama/releases/assets/802049041"
 
 [tools.ollama."platforms.macos-arm64"]
-checksum = "sha256:a743717494315da7cd352982b805f6b992d4b4452ca117fd5fbf86c4ee46fca0"
-url = "https://github.com/ollama/ollama/releases/download/v0.40.16/ollama-darwin.tgz"
-url_api = "https://api.github.com/repos/ollama/ollama/releases/assets/729375443"
+checksum = "sha256:c335802128e9ac33fc0599fa9da661c3d44fbe0dc0176bb6a2f4134386205942"
+url = "https://github.com/ollama/ollama/releases/download/v0.40.19/ollama-darwin.tgz"
+url_api = "https://api.github.com/repos/ollama/ollama/releases/assets/802048797"

@@ -20,7 +20,7 @@ lockfile_platforms = ["linux-arm64", "macos-arm64"]
 # GitHub API のトークンは必要になったときだけ gh から取る (シェルで GITHUB_TOKEN を export しない)。
 github.credential_command = "gh auth token"
 # 自作ツールはリリース直後から使うので、公開待ち期間 (minimum_release_age) の対象外にする。
-minimum_release_age_excludes = ["github:gw31415/commitgen", "github:gw31415/rsplug.nvim", "github:gw31415/rusk"]
+minimum_release_age_excludes = ["github:gw31415/rsplug.nvim", "github:gw31415/rusk"]
 
 [tools]
 cargo-binstall = "latest"
@@ -83,7 +83,6 @@ jq = "latest"
 jnv = "latest"
 "pipx:litecli" = "latest"
 hunkdiff = "latest"
-"github:gw31415/commitgen" = { version = "latest", bin = "commitgen" }
 "github:gw31415/rsplug.nvim" = { version = "latest", bin = "rsplug" }
 usage = "latest"
 "go:github.com/rhysd/vim-startuptime" = "latest"
@@ -183,7 +182,6 @@ ssh = "tssh"
 "~/.config/git/attributes" = { source = "config/git/attributes", mode = "symlink" }
 "~/.config/git/config" = { source = "config/git/config", mode = "symlink" }
 "~/.config/git/ignore" = { source = "config/git/ignore", mode = "symlink" }
-"~/.config/commitgen" = { source = "config/commitgen", mode = "symlink" }
 "~/.config/lazygit" = { source = "config/lazygit", mode = "symlink" }
 # その他 CLI
 "~/.config/fd/ignore" = { source = "config/fd/ignore", mode = "symlink" }
