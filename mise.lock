@@ -2634,22 +2634,6 @@ checksum = "sha256:904bd7fcda9b974feaaa44f587062693c17f94e4f8440ac8cb9e4c06f1c0e
 url = "https://github.com/isak102/neowright/releases/download/v0.3.0/neowright-v0.3.0-aarch64-apple-darwin.tar.gz"
 url_api = "https://api.github.com/repos/isak102/neowright/releases/assets/450543873"
 
-[[tools."github:microsoft/tgrep"]]
-version = "1.2.9"
-backend = "github:microsoft/tgrep"
-specifiers = ["latest"]
-
-[tools."github:microsoft/tgrep"."platforms.linux-arm64"]
-checksum = "sha256:b1a6452ae085067ae9cab46d52f3ce2c1cbaa355f9733199884a97bcb21ec019"
-checksum_source = "mise-versions"
-url = "https://github.com/microsoft/tgrep/releases/download/v1.2.9/tgrep-v1.2.9-aarch64-unknown-linux-musl.tar.gz"
-url_api = "https://api.github.com/repos/microsoft/tgrep/releases/assets/792430374"
-
-[tools."github:microsoft/tgrep"."platforms.macos-arm64"]
-checksum = "sha256:09f3971d4071e4bf6277463caac4356dbb65a49c469427673ba5ddd32a5a24ec"
-url = "https://github.com/microsoft/tgrep/releases/download/v1.2.9/tgrep-v1.2.9-aarch64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/microsoft/tgrep/releases/assets/792430377"
-
 [[tools."github:tetzng/pez"]]
 version = "0.5.1"
 backend = "github:tetzng/pez"
