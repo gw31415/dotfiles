@@ -53,6 +53,10 @@ _.path = ["/opt/homebrew/bin"]
 "brew-cask:dimble" = "latest"
 "brew-cask:discord" = "latest"
 # 端末は Rex Beta.app に移行中。Ghostty は既定では入れない (設定の symlink は残す)。
+# Rex の macOS 版は招待制ベータ (Discord ログインしたインストールページから DL) で、
+# Homebrew cask・Mac App Store・GitHub リリースが無く mise で宣言的に入れられない
+# (2026-11-30 時点)。新しい Mac では Rex を手動で入れる。必要なら下の行を有効にする。
+# cask などで公開されたら Rex をここに追加し、この判断を見直す。
 # "brew-cask:ghostty" = "latest"
 "brew-cask:gnucash" = "latest"
 "brew-cask:google-chrome" = "latest"
