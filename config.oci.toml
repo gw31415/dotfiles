@@ -50,7 +50,7 @@
 # 7. discord-secretary-bot (rustxng, wasm-compiler を含む): gw31415/discord-secretary-bot の
 #    README「本番と開発」と deploy/ (botctl install, rustxng-install, unit, AppArmor) に従う。
 #    prod/dev の .env (MASTER_KEY を含む) と data/bot.db は Cloudflare に毎日控えてある
-#    (Worker discord-secretary-bot-backup = R2 + シークレット)。先に bot repo で
+#    (Worker discord-secretary-bot-backup が R2 と Secrets Store を束ねる)。先に bot repo で
 #    cf auth login して `deploy/backup restore prod|dev` で取り出し、置いてから botctl install。
 #    そのあと `deploy/backup install` で毎日のバックアップを入れ直す (README「バックアップと復元」)。
 # 8. Rex (クローズドベータ。パッケージの入手方法はここに書かない。β の配布で rex を入れたあと):
