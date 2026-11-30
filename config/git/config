@@ -22,5 +22,7 @@
 [credential]
 	# GCM は mise の dotnet: backend 管理 (`dotnet:git-credential-manager`)。
 	# `git-credential-manager configure` が書く設定と同値のため初回 configure は不要。
-	# manager -> `git-credential-manager` (mise shim) を PATH 解決する。
-	helper = manager
+	# `manager` で PATH 解決すると、mise activate の PATH (install dir 直下) だけを
+	# 受け継いだ GUI アプリ等では DOTNET_ROOT が無く起動に失敗するため、shim を直接呼ぶ。
+	# shim は mise exec 経由で DOTNET_ROOT を設定してから GCM を起動する。
+	helper = !~/.local/share/mise/shims/git-credential-manager
