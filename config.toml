@@ -62,6 +62,7 @@ fd = "latest"
 tree-sitter = "latest"
 "cargo:mergiraf" = "latest"
 "npm:fish-lsp" = "latest"
+"npm:@tailwindcss/language-server" = "latest"
 # laser.nvim の `:` 補完 (kakehashi 経由の vimls) に使う
 "npm:vim-language-server" = "latest"
 "aqua:astral-sh/ruff" = "latest"

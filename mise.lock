@@ -2989,6 +2989,15 @@ url = "https://nodejs.org/dist/v26.13.1/node-v26.13.1-linux-arm64.tar.gz"
 checksum = "sha256:aec2514ea1ceb2ba52455e9ec65986f6749a06dd759e5db2a72e6889668c9735"
 url = "https://nodejs.org/dist/v26.13.1/node-v26.13.1-darwin-arm64.tar.gz"
 
+[[tools."npm:@tailwindcss/language-server"]]
+version = "0.16.0"
+aube = { path = "locks/npm-tailwindcss-language-server/0.16.0", digest = "sha256:fc4d7ea57df94cfd16f73e26409d8070d4a9383fda9b9e92533a3e3df5c705fe" }
+backend = "npm:@tailwindcss/language-server"
+specifiers = ["latest"]
+
+[tools."npm:@tailwindcss/language-server".provenance]
+repository = "github.com/tailwindlabs/tailwindcss-intellisense"
+
 [[tools."npm:@typespec/compiler"]]
 version = "1.18.0"
 aube = { path = "locks/npm-typespec-compiler/1.18.0", digest = "sha256:19ca2400fbff80cdd34d76b26822c2fa4646aa4a7e8f54d0b7f50f94f3b9f770" }
