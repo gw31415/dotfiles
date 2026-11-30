@@ -1,7 +1,7 @@
 gui:
-  nerdFontsVersion: "3"
+    nerdFontsVersion: "3"
 git:
-  overrideGpg: true
-  diffRenderers:
-    - colorArg: always
-      command: hunk pager
+    overrideGpg: true
+    diffRenderers:
+        - colorArg: always
+          command: hunk pager

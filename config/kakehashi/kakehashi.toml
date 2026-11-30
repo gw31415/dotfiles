@@ -9,7 +9,11 @@
 # (queries/toml/injections.scm。;; extends で既定クエリに追記) を読ませる。
 # searchPaths 指定時は既定の一覧を置換するため、実データディレクトリも併記する。
 # NOTE: 未定義変数があると設定全体が破棄されるため ${KAKEHASHI_DATA_DIR} は使わず実パスを書く。
-searchPaths = [".", "~/Library/Application Support/kakehashi", "~/.local/share/kakehashi"]
+searchPaths = [
+    ".",
+    "~/Library/Application Support/kakehashi",
+    "~/.local/share/kakehashi",
+]
 
 # --- host bridge ------------------------------------------------------------
 # kakehashi はデフォルトでは埋め込み領域 (Markdown のコードブロック等) しか
@@ -48,11 +52,25 @@ languages = ["python"]
 
 [languageServers.vtsls]
 cmd = ["vtsls", "--stdio"]
-languages = ["typescript", "typescriptreact", "javascript", "javascriptreact", "vue"]
+languages = [
+    "typescript",
+    "typescriptreact",
+    "javascript",
+    "javascriptreact",
+    "vue",
+]
 
 [languageServers.tailwindcss]
 cmd = ["tailwindcss-language-server", "--stdio"]
-languages = ["html", "css", "javascript", "javascriptreact", "typescript", "typescriptreact", "markdown"]
+languages = [
+    "html",
+    "css",
+    "javascript",
+    "javascriptreact",
+    "typescript",
+    "typescriptreact",
+    "markdown",
+]
 
 [languageServers.taplo]
 cmd = ["taplo", "lsp", "stdio"]
@@ -139,7 +157,15 @@ languages = ["typespec"]
 
 [languageServers.oxlint]
 cmd = ["oxlint", "--lsp"]
-languages = ["javascript", "javascriptreact", "typescript", "typescriptreact", "vue", "svelte", "astro"]
+languages = [
+    "javascript",
+    "javascriptreact",
+    "typescript",
+    "typescriptreact",
+    "vue",
+    "svelte",
+    "astro",
+]
 
 # --- Neovim の languageId (filetype) → Tree-sitter 文法名の対応付け ---------
 # kakehashi の内蔵言語名に無い languageId は base で文法を借りる。

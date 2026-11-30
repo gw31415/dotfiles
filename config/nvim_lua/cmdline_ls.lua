@@ -110,7 +110,7 @@ local SET_COMMANDS = { se = true, set = true, setl = true, setlocal = true, setg
 
 -- 候補のヘルプタグの候補。入力のどの位置の候補かで探す順を変える。
 ---@param before string 候補を出したときのカーソルより前
----@param word string 候補
+---@param word   string 候補
 ---@return string[]
 local function tag_candidates(before, word)
 	local prefix = before:match '^(.*%s)' or ''
@@ -185,11 +185,11 @@ local function items_for(before)
 				newText = word,
 				range = {
 					start = { line = 0, character = start },
-					['end'] = { line = 0, character = col },
-				},
+					['end'] = { line = 0, character = col }
+				}
 			},
 			-- ヘルプは選ばれたときに completionItem/resolve で引く
-			data = { tags = tag_candidates(before, word), command = is_command or nil },
+			data = { tags = tag_candidates(before, word), command = is_command or nil }
 		}
 	end
 	return items
@@ -201,33 +201,33 @@ local function server(dispatchers)
 	local closing = false
 	local request_id = 0
 	local handlers = {
-		initialize = function()
+		initialize = function ()
 			return {
 				capabilities = {
 					completionProvider = { resolveProvider = true },
 					positionEncoding = 'utf-8',
 					-- 本文はバッファから直接読むので同期は不要
-					textDocumentSync = 0,
+					textDocumentSync = 0
 				},
-				serverInfo = { name = M.name },
+				serverInfo = { name = M.name }
 			}
 		end,
-		['textDocument/completion'] = function(params)
+		['textDocument/completion'] = function (params)
 			local bufnr = vim.uri_to_bufnr(params.textDocument.uri)
 			local line = vim.api.nvim_buf_get_lines(bufnr, 0, 1, false)[1] or ''
 			-- 入力のたびに候補が変わる (引数の種類も変わる) ので毎回取り直させる
 			return { isIncomplete = true, items = items_for(line:sub(1, params.position.character)) }
 		end,
 		['completionItem/resolve'] = resolve,
-		shutdown = function()
+		shutdown = function ()
 			return vim.NIL
-		end,
+		end
 	}
 	return {
-		request = function(method, params, callback, notify_reply_callback)
+		request = function (method, params, callback, notify_reply_callback)
 			request_id = request_id + 1
 			local id = request_id
-			vim.schedule(function()
+			vim.schedule(function ()
 				local handler = handlers[method]
 				if handler then
 					callback(nil, handler(params))
@@ -240,19 +240,19 @@ local function server(dispatchers)
 			end)
 			return true, id
 		end,
-		notify = function(method)
+		notify = function (method)
 			if method == 'exit' then
 				closing = true
 				dispatchers.on_exit(0, 15)
 			end
 			return true
 		end,
-		is_closing = function()
+		is_closing = function ()
 			return closing
 		end,
-		terminate = function()
+		terminate = function ()
 			closing = true
-		end,
+		end
 	}
 end
 
@@ -261,11 +261,11 @@ function M.setup()
 		cmd = server,
 		filetypes = { 'vim' },
 		-- laser の `:` 用 scratch バッファにだけ付ける
-		root_dir = function(bufnr, on_dir)
+		root_dir = function (bufnr, on_dir)
 			if vim.api.nvim_buf_get_name(bufnr):match '^untitled://laser%-cmdline/' then
 				on_dir(vim.fn.stdpath 'state')
 			end
-		end,
+		end
 	})
 	vim.lsp.enable(M.name)
 end
