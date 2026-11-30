@@ -1921,22 +1921,6 @@ checksum = "sha256:96d9c674ec1da19b96d1f143129f1a032f65b5991421aeac8d2f1bd4c3881
 url = "https://github.com/anthropics/claude-code/releases/download/v2.1.332/claude-darwin-arm64.tar.gz"
 url_api = "https://api.github.com/repos/anthropics/claude-code/releases/assets/789036291"
 
-[[tools.codex]]
-version = "0.172.0"
-backend = "aqua:openai/codex"
-specifiers = ["latest"]
-
-[tools.codex."platforms.linux-arm64"]
-checksum = "sha256:faf17b8071927f33346a805dc8cb45de4e08c0d75cf0e5e68cecddca28b8861e"
-checksum_source = "mise-versions"
-url = "https://github.com/openai/codex/releases/download/rust-v0.172.0/codex-package-aarch64-unknown-linux-musl.tar.gz"
-url_api = "https://api.github.com/repos/openai/codex/releases/assets/785025241"
-
-[tools.codex."platforms.macos-arm64"]
-checksum = "sha256:0970016d48209a09c4039139629ed79b4a31c5e3d864e792c043419d98fa6466"
-url = "https://github.com/openai/codex/releases/download/rust-v0.172.0/codex-package-aarch64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/openai/codex/releases/assets/785021808"
-
 [[tools."conda:librsvg"]]
 version = "2.62.4"
 backend = "conda:librsvg"
@@ -2552,16 +2536,6 @@ url = "https://github.com/cli/cli/releases/download/v2.106.0/gh_2.106.0_macOS_ar
 url_api = "https://api.github.com/repos/cli/cli/releases/assets/793444946"
 provenance = "github-attestations"
 
-[[tools."github:Ameyanagi/yuru"]]
-version = "0.2.3"
-backend = "github:Ameyanagi/yuru"
-specifiers = ["latest"]
-
-[tools."github:Ameyanagi/yuru"."platforms.macos-arm64"]
-checksum = "sha256:42a126d1bae225801960cfad59b27186312cc5602dbeeacd3fdb5b054f01ff8c"
-url = "https://github.com/Ameyanagi/yuru/releases/download/v0.2.3/yuru-aarch64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/Ameyanagi/yuru/releases/assets/516640344"
-
 [[tools."github:atusy/kakehashi"]]
 version = "1.0.0"
 backend = "github:atusy/kakehashi"
@@ -3109,23 +3083,6 @@ checksum = "sha256:4272ebfb50198999c5dce3789f431d680d7be53ca782abe3d08da8e186366
 url = "https://github.com/can1357/oh-my-pi/releases/download/v19.3.0/omp-darwin-arm64"
 url_api = "https://api.github.com/repos/can1357/oh-my-pi/releases/assets/806514436"
 
-[[tools.pandoc]]
-version = "3.14"
-backend = "github:jgm/pandoc"
-specifiers = ["latest"]
-
-[tools.pandoc."platforms.linux-arm64"]
-checksum = "sha256:c692f3d78a415741bbbac4cdbbbe26fa7edca1f43d2301b982fbf4009cc8cf7f"
-url = "https://github.com/jgm/pandoc/releases/download/3.14/pandoc-3.14-linux-arm64.tar.gz"
-url_api = "https://api.github.com/repos/jgm/pandoc/releases/assets/738063997"
-provenance = "github-attestations"
-
-[tools.pandoc."platforms.macos-arm64"]
-checksum = "sha256:58d6593884fec9d4424b641b92503c316d9c36decb2891ff8d73ae74dd3b6304"
-url = "https://github.com/jgm/pandoc/releases/download/3.14/pandoc-3.14-arm64-macOS.zip"
-url_api = "https://api.github.com/repos/jgm/pandoc/releases/assets/738063061"
-provenance = "github-attestations"
-
 [[tools."pipx:asciinema"]]
 version = "2.4.0"
 backend = "pipx:asciinema"
@@ -3137,14 +3094,6 @@ version = "1.17.1"
 backend = "pipx:litecli"
 specifiers = ["latest"]
 uv = { path = "locks/pipx-litecli/1.17.1", digest = "sha256:2c1e32f4c3568a5aaab12c8b5b37b0c8cdb9eec24a0bb26f43de504b10bdbfed" }
-
-[[tools."pipx:serena-agent"]]
-version = "2.1.0"
-backend = "pipx:serena-agent"
-specifiers = ["latest"]
-
-[tools."pipx:serena-agent".options]
-uvx_args = "--python 3.14"
 
 [[tools.python]]
 version = "3.15.2"

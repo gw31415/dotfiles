@@ -20,7 +20,10 @@ lockfile_platforms = ["linux-arm64", "macos-arm64"]
 # GitHub API のトークンは必要になったときだけ gh から取る (シェルで GITHUB_TOKEN を export しない)。
 github.credential_command = "gh auth token"
 # 自作ツールはリリース直後から使うので、公開待ち期間 (minimum_release_age) の対象外にする。
-minimum_release_age_excludes = ["github:gw31415/rsplug.nvim", "github:gw31415/rusk"]
+minimum_release_age_excludes = [
+  "github:gw31415/rsplug.nvim",
+  "github:gw31415/rusk",
+]
 
 [tools]
 cargo-binstall = "latest"
@@ -33,7 +36,7 @@ ruby = "latest"
 deno = "2"
 uv = "latest"
 "aqua:pnpm" = "12"
-rust = "stable" # core:rust が rustup 経由で管理
+rust = "stable"    # core:rust が rustup 経由で管理
 sccache = "latest"
 # .NET SDK (GCM の dotnet: backend に必要。現行 GCM は .NET SDK 10 必須)。
 dotnet = "10"
@@ -91,10 +94,7 @@ usage = "latest"
 
 # --- AI エージェント ---
 claude = "latest"
-codex = "latest"
 oh-my-pi = "latest"
-# 依存の tiktoken (PyO3) が Python 3.15 未対応で、wheel の無い linux-arm64 ではビルドに失敗する。
-"pipx:serena-agent" = { version = "latest", uvx_args = "--python 3.14" }
 
 # --- 日常 CLI ---
 # aria2 = "latest" # バイナリインストールできる手段が存在しない
@@ -108,8 +108,7 @@ aube = "latest"
 "go:github.com/itchyny/mmv/cmd/mmv" = "latest"
 "aqua:neovim" = "latest"
 "github:gw31415/rusk" = "latest"
-"github:Ameyanagi/yuru" = { version = "latest", os = ["macos", "linux/x64"] }
-"aqua:charmbracelet/freeze" = "latest"
+"aqua:charmbracelet/freeze" = "latest" # コードの画像化ツール
 "pipx:asciinema" = "latest"
 vhs = "latest"
 
@@ -118,13 +117,15 @@ yt-dlp = "latest"
 ffmpeg = "latest"
 imagemagick = "latest"
 "7zip" = "latest"
-pandoc = "latest"
 # conda backend は prebuilt 配布が conda-forge にしか無いこの2点のみ。
 "conda:poppler" = "latest"
 "conda:librsvg" = "latest"
 
 # --- linux-arm64 向けの配布が無いもの (macOS と x64 Linux のみ) ---
-"cargo:https://github.com/itsjunetime/tdf" = { version = "latest", os = ["macos", "linux/x64"] }
+"cargo:https://github.com/itsjunetime/tdf" = { version = "latest", os = [
+  "macos",
+  "linux/x64",
+] }
 "github:isak102/neowright" = { version = "latest", os = ["macos", "linux/x64"] }
 mdbook = { version = "latest", os = ["macos", "linux/x64"] }
 # "cargo:https://github.com/jkcoxson/idevice_pair" = "latest"
@@ -151,9 +152,8 @@ matching = "luafmt"
 # NOTE: RSPLUG_CONFIG_FILES は config/fish/conf.d/15-rsplug.fish で定義
 #       (mise の {{ config_root }} は user-global では $HOME を指すため fish 側で解決)。
 [env]
-EDITOR = "nvim" # aqua:neovim の shim が提供
-DIRENV_LOG_FORMAT = ""
-GOPATH = "{{ env.HOME }}/.go" # go は mise 管理
+EDITOR = "nvim"                                                  # aqua:neovim の shim が提供
+GOPATH = "{{ env.HOME }}/.go"
 RUSTC_WRAPPER = "{{ env.HOME }}/.local/share/mise/shims/sccache"
 
 [wrappers]
