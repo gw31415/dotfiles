@@ -1,8 +1,8 @@
 github.com/Shougo/goda.vim v0.15.0 h1:jA7AytAS7eJPDzkIIvevQvJw+AQnaOGFohjzoVF3m7Y=
 github.com/Shougo/goda.vim v0.15.0/go.mod h1:ohGPksso9XrqpdVRLS3TzoUtz2x3yMT8x+x+MnMpbM8=
-github.com/gw31415/goda-anymotion.vim v0.0.0-20261201054214-296dc54b0ebd h1:YJZB1qCNf2qOg4pz1p5taw6FBzudK3Q59ZcsJTQ6Duk=
-github.com/gw31415/goda-anymotion.vim v0.0.0-20261201054214-296dc54b0ebd/go.mod h1:Akr+MqTYwFWtovwh7XGe51EyNw+bkMwHfAPfWuU5vZo=
-github.com/gw31415/goda-anymotion.vim/engine/kasane v0.0.0-20261201054214-296dc54b0ebd h1:Wnz1CZCU2framQfcNLf9wP0zqT0Xkgaa2rBPCrvF+F0=
-github.com/gw31415/goda-anymotion.vim/engine/kasane v0.0.0-20261201054214-296dc54b0ebd/go.mod h1:a4krUh26X/ZI69VDSbKt/xNXOe5sW5wQxCRb0VIteL8=
+github.com/gw31415/goda-anymotion.vim v0.0.0-20261201061857-020f303a60e2 h1:O9qfOnrur7q7Pm5heVzXOEL7YPPlmsr9rlLfJmzFPaU=
+github.com/gw31415/goda-anymotion.vim v0.0.0-20261201061857-020f303a60e2/go.mod h1:Akr+MqTYwFWtovwh7XGe51EyNw+bkMwHfAPfWuU5vZo=
+github.com/gw31415/goda-anymotion.vim/engine/kasane v0.0.0-20261201061857-020f303a60e2 h1:uQEMDX4SzmalIcue1OUdVnqglqyclE19RGGL8+O9b1o=
+github.com/gw31415/goda-anymotion.vim/engine/kasane v0.0.0-20261201061857-020f303a60e2/go.mod h1:a4krUh26X/ZI69VDSbKt/xNXOe5sW5wQxCRb0VIteL8=
 github.com/gw31415/goda-kasane v0.0.0-20261201042331-108d020c1294 h1:OCNvahRV0BLQ80B2U1eL7ykAhhId+chc3AQb6Ykxvrg=
 github.com/gw31415/goda-kasane v0.0.0-20261201042331-108d020c1294/go.mod h1:s0+Z2fv5G7UOSjzJ3g5jqEUZAHsNbIUMtr8x4P3+2Jw=
