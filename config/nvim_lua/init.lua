@@ -1,10 +1,12 @@
 vim.loader.enable()
 
 -- vim-guise は自分の環境変数に GUISE_ADDRESS を入れ、:terminal の子 nvim に受け渡す。
--- :restart の新サーバー (nvim --embed) はこれを古い値のまま継ぐので、guise が自分を
--- 子と誤認して死んだソケットへ接続し「guise is disabled due to connection failure」を出す。
--- guise の子は端末内の TUI であり --embed で起動されることはないので、そのときは捨てる。
-if vim.env.GUISE_ADDRESS and vim.list_contains(vim.v.argv, '--embed') then
+-- :restart の新サーバーはこれを古い値のまま継ぐので、guise が自分を子と誤認して
+-- 死んだソケットへ接続し「guise is disabled due to connection failure」を出す。
+-- 本物の子は親のジョブとして起動されるので $NVIM (親の v:servername) を持つが、
+-- :restart の新サーバーは持たない。$NVIM が無いときの GUISE_ADDRESS は捨てる。
+-- (0.12 は端末で打った nvim も --embed で起動するので、argv では区別できない)
+if vim.env.GUISE_ADDRESS and not vim.env.NVIM then
     vim.env.GUISE_ADDRESS = nil
 end
 
