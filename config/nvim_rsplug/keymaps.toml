@@ -203,3 +203,26 @@ vim.keymap.set(
     'n', '<Plug>(bimove)L', '<Plug>(bimove-low)<Plug>(bimove)', { noremap = true, desc = 'Move selection down' }
 )
 '''
+
+[[plugins]]
+repo = "Shougo/goda.vim"
+start = true
+
+# fuzzy-motion.vim の代わり。kasane (goda-kasane) でローマ字から日本語も引く。
+# エンジン入りのバイナリは config/goda-anymotion から goda.vim がビルドする。
+# goda.vim が go.mod のあるプラグインを runtimepath から探すので遅延読み込みにしない。
+[[plugins]]
+repo = "gw31415/goda-anymotion.vim"
+start = true
+depends = "goda.vim"
+lua_before = '''
+vim.g['goda_anymotion#config_dir'] = vim.fn.expand '~/.config/mise/config/goda-anymotion'
+vim.g['goda_anymotion#engine'] = 'goda:kasane'
+vim.g['goda_anymotion#labels'] = 'UHETONASPGIDKBJM'
+-- goda-anymotion.vim は private なので go mod tidy が proxy を通らないようにする
+local private = 'github.com/gw31415/goda-anymotion.vim'
+if not (vim.env.GOPRIVATE or ''):find(private, 1, true) then
+    vim.env.GOPRIVATE = vim.env.GOPRIVATE and (vim.env.GOPRIVATE .. ',' .. private) or private
+end
+vim.keymap.set('n', '<Space>', '<Cmd>call goda_anymotion#jump()<CR>')
+'''
