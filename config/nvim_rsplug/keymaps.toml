@@ -74,38 +74,6 @@ require 'treesj'.setup { use_default_keymaps = false, max_join_length = 150 }
 vim.keymap.set('n', 'J', '<cmd>TSJToggle<cr>', { desc = 'Join multi-lines' })
 '''
 
-# context_filetypeの代替になる？
-# [[plugins]]
-# repo = "monaqa/nvim-treesitter-clipping"
-# on_map = "<Plug>(ts-clipping-clip)"
-# lua_add = "vim.keymap.set('n', 'cx', '<Plug>(ts-clipping-clip)')"
-
-[[plugins]]
-repo = "gw31415/vim-partedit"
-depends = "context_filetype.vim"
-on_map = { n = "cx" }
-on_cmd = "Partedit"
-lua_after = '''
-vim.g['partedit#suffix_pattern'] = '\\v\\s*$'
-vim.g['partedit#opener'] = 'bo sp'
-
-vim.keymap.set('n', 'cx', function ()
-    local context = vim.fn['context_filetype#get']()
-    if vim.fn.max(vim.fn.flatten(context.range)) == 0 then
-        vim.cmd [[
-			echohl WarningMsg
-			echomsg 'Context is not found'
-			echohl NONE
-		]]
-    else
-        vim.fn['partedit#start'](context.range[1][1], context.range[2][1], { filetype = context.filetype })
-        vim.keymap.set('n', 'Q', 'ZZ', { buffer = true, nowait = true, desc = 'Quit the Partedit' })
-        vim.keymap.set('n', '<C-6>', 'ZZ', { buffer = true, nowait = true, desc = 'Quit the Partedit' })
-    end
-end, { desc = 'Edit the context part' }
-)
-'''
-
 [[plugins]]
 repo = "kana/vim-operator-user"
 [[plugins]]
@@ -186,7 +154,6 @@ vim.keymap.set({ 'n', 'x', 'o' }, '<c-j>', 'edgemotion#move(1)', { desc = 'Move 
 vim.keymap.set({ 'n', 'x', 'o' }, '<c-k>', 'edgemotion#move(0)', { desc = 'Move up', expr = true })
 '''
 
-# NOTE: on_map が機能しない：noremapでないmapは登録されない？
 [[plugins]]
 repo = "kamecha/bimove"
 on_map = { n = "M" }
