@@ -5,6 +5,10 @@
 ---@type vim.lsp.Config
 return {
     cmd = { 'kakehashi' },
+    -- kakehashi 自身のログ (bridge の liveness タイムアウトや下流サーバの再起動など) を
+    -- stderr に出させる。Neovim は stderr を lsp.log に "rpc kakehashi stderr" として残すので、
+    -- 補完が返らなくなったときの調査に使う。
+    cmd_env = { RUST_LOG = 'kakehashi=info' },
     on_init = function (client)
         -- semanticTokens/full/delta を使う (upstream の scripts/minimal_init.lua と同じ)
         client.server_capabilities.semanticTokensProvider.range = false
@@ -15,6 +19,10 @@ return {
         -- そのままだと全診断が2重表示になる。kakehashi の push は下流の
         -- pull 非対応サーバ (taplo 等) の分もマージ済みのため、push 残しが安全。
         client.server_capabilities.diagnosticProvider = nil
+    end,
+    -- Neovim はクライアントの終了コードを lsp.log に書かないため、自前で残す。
+    on_exit = function (code, signal)
+        vim.lsp.log.warn(('kakehashi exited: code=%s signal=%s'):format(code, signal))
     end,
     on_attach = function (_, bufnr)
         -- kakehashi (Tree-sitter) がハイライトを担うため、最初のトークン受信で
