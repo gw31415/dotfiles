@@ -1,4 +1,13 @@
 vim.loader.enable()
+
+-- vim-guise は自分の環境変数に GUISE_ADDRESS を入れ、:terminal の子 nvim に受け渡す。
+-- :restart の新サーバー (nvim --embed) はこれを古い値のまま継ぐので、guise が自分を
+-- 子と誤認して死んだソケットへ接続し「guise is disabled due to connection failure」を出す。
+-- guise の子は端末内の TUI であり --embed で起動されることはないので、そのときは捨てる。
+if vim.env.GUISE_ADDRESS and vim.list_contains(vim.v.argv, '--embed') then
+    vim.env.GUISE_ADDRESS = nil
+end
+
 dofile(vim.fn.expand '~/.cache/rsplug/init.lua')
 
 -- rsplug --watch (LaunchAgent / systemd) が新しい世代を公開したら知らせる。
