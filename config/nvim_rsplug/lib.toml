@@ -94,3 +94,6 @@ repo = "gregorias/coop.nvim"
 
 [[plugins]]
 repo = "nvzone/volt"
+
+[[plugins]]
+repo = "Shougo/goda.vim"

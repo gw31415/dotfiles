@@ -170,3 +170,16 @@ vim.keymap.set(
     'n', '<Plug>(bimove)L', '<Plug>(bimove-low)<Plug>(bimove)', { noremap = true, desc = 'Move selection down' }
 )
 '''
+
+[[plugins]]
+repo = "gw31415/goda-anymotion.vim"
+on_map = { n = '<Space>' }
+depends = "goda.vim"
+lua_before = '''
+vim.g['goda_anymotion#config_dir'] = vim.fn.expand '~/.config/mise/config/goda-anymotion'
+vim.g['goda_anymotion#engine'] = 'goda:kasane'
+vim.g['goda_anymotion#labels'] = 'UHETONASPGIDKBJM'
+-- skkeleton と同じローマ字表 (Dvorak 用) で kasane にローマ字を読ませる (engines/kasane の params)
+vim.g['goda_anymotion#engine_params'] = { romaji = require 'dvorakjp'.skkeleton }
+vim.keymap.set('n', '<Space>', '<Cmd>call goda_anymotion#jump()<CR>')
+'''
