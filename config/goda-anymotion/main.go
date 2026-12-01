@@ -8,13 +8,13 @@ import (
 	"path/filepath"
 
 	"github.com/Shougo/goda.vim/host"
-	gk "github.com/gw31415/goda-kasane"
+	gk "github.com/gw31415/kasane/go"
 
 	"github.com/gw31415/goda-anymotion.vim/anymotion"
-	"github.com/gw31415/goda-anymotion.vim/engine/kasane"
+	"github.com/gw31415/goda-anymotion.vim/engines/kasane"
 )
 
-// myhugejisyo の Migemo compact 辞書 (mise run migemo が置く)。
+// 本文の漢字に読みを付ける Lindera IPADIC (mise run ipadic が置く)。
 // 無いマシンではローマ字→かなだけで引く。
 func options() gk.Options {
 	data := os.Getenv("XDG_DATA_HOME")
@@ -22,11 +22,11 @@ func options() gk.Options {
 		home, _ := os.UserHomeDir()
 		data = filepath.Join(home, ".local/share")
 	}
-	dict := filepath.Join(data, "myhugejisyo/migemo-compact-dict")
-	if _, err := os.Stat(dict); err != nil {
+	ipadic := filepath.Join(data, "lindera-ipadic")
+	if _, err := os.Stat(ipadic); err != nil {
 		return gk.Options{Expander: gk.RomanKana}
 	}
-	return gk.Options{Expander: gk.Migemo, Dictionary: dict}
+	return gk.Options{Expander: gk.RomanKana, ReadingDictionary: ipadic}
 }
 
 func main() {
