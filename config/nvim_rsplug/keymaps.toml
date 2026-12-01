@@ -221,8 +221,6 @@ vim.g['goda_anymotion#engine'] = 'goda:kasane'
 vim.g['goda_anymotion#labels'] = 'UHETONASPGIDKBJM'
 -- skkeleton と同じローマ字表 (Dvorak 用) で kasane にローマ字を読ませる (engines/kasane の params)
 vim.g['goda_anymotion#engine_params'] = { romaji = require 'dvorakjp'.skkeleton }
--- デバッグ用: ジャンプごとの状態とエラーを JSON Lines で残す
-vim.g['goda_anymotion#log'] = vim.fn.stdpath 'log' .. '/goda-anymotion.log'
 -- goda-anymotion.vim は private なので go mod tidy が proxy を通らないようにする
 local private = 'github.com/gw31415/goda-anymotion.vim'
 if not (vim.env.GOPRIVATE or ''):find(private, 1, true) then
