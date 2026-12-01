@@ -1,10 +1,11 @@
+# goda-anymotion.vim を <Space> で読み込む。goda.vim は packpath の pack/*/opt/* から
+# 読み込み前のプラグインの go.mod も見つけるので、遅延読み込みでもビルドできる。
 [[plugins]]
 repo = "Shougo/goda.vim"
-start = true
 
 [[plugins]]
 repo = "gw31415/goda-anymotion.vim"
-start = true
+on_map = { n = '<Space>' }
 depends = "goda.vim"
 lua_before = '''
 vim.g['goda_anymotion#config_dir'] = vim.fn.expand '~/.config/mise/config/goda-anymotion'
