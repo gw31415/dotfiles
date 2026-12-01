@@ -43,6 +43,8 @@ _.path = ["/opt/homebrew/bin"]
 "brew:mas" = "latest"
 "brew:pinentry-mac" = "latest"
 "brew:pkgconf" = "latest"
+# vhs (config.toml) が使う。aqua の ttyd は macOS 版が無い。
+"brew:ttyd" = "latest"
 "brew:xcode-build-server" = "latest"
 "brew:jorgelbg/tap/pinentry-touchid" = "latest"
 "brew-cask:affinity" = "latest"
