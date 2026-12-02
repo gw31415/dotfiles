@@ -104,9 +104,16 @@ require 'fyler'.setup {
     }
 }
 
--- 起動引数のディレクトリバッファは setup 前に開かれているので、ここで改めて開く
+-- 起動引数のディレクトリバッファは setup 前に開かれているので、ここで改めて開く。
+-- ただし :restart は元の引数（ディレクトリ）のまま新しい Nvim を起こし、UI が付いた後で
+-- セッションを復元する。ここで開くと fyler の open（schedule 済み）が復元の後に走り、
+-- 今のバッファがディレクトリに置き換わる。再起動時はディレクトリバッファを消すだけにする。
 if vim.fn.isdirectory(vim.api.nvim_buf_get_name(0)) == 1 then
-    vim.cmd 'doautocmd BufEnter'
+    if vim.v.startreason == 'restart' then
+        vim.api.nvim_buf_delete(0, { force = true })
+    else
+        vim.cmd 'doautocmd BufEnter'
+    end
 end
 
 vim.keymap.set(
