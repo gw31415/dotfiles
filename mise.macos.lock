@@ -17,3 +17,20 @@ checksum = "sha256:6b65d48111ad49cde6e36168abca4fcf1d4ed69ecfd27068af36e4a88541f
 url = "https://github.com/gw31415/audiorouter/releases/download/v0.2.0/audiorouter-aarch64-apple-darwin.tar.gz"
 url_api = "https://api.github.com/repos/gw31415/audiorouter/releases/assets/463497449"
 
+[[tools."github:ttkb-oss/dedup"]]
+version = "0.0.6"
+backend = "github:ttkb-oss/dedup"
+specifiers = ["0.0.6"]
+
+[tools."github:ttkb-oss/dedup".options]
+version_prefix = "release-"
+
+[tools."github:ttkb-oss/dedup"."platforms.linux-arm64"]
+checksum = "sha256:10d7e7740ecb041bb3817d28ef507a6dbf163103ed80a0b795f340b7f13cb1c4"
+url = "https://github.com/ttkb-oss/dedup/releases/download/release-0.0.6/dedup-0.0.6.tar.xz"
+url_api = "https://api.github.com/repos/ttkb-oss/dedup/releases/assets/134628402"
+
+[tools."github:ttkb-oss/dedup"."platforms.macos-arm64"]
+checksum = "blake3:91b767ab1efc1fa66caabbec815fa813a93cef70780c4714084ee3b69d83d8e5"
+url = "https://github.com/ttkb-oss/dedup/releases/download/release-0.0.6/dedup-0.0.6.tar.xz"
+url_api = "https://api.github.com/repos/ttkb-oss/dedup/releases/assets/134628402"

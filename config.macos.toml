@@ -6,6 +6,13 @@
 # CoreAudio のルーティング (BlackHole 2ch と組み合わせて使う)。
 "github:gw31415/audiorouter" = "latest"
 
+# APFS のクローンで重複ファイルを置き換える。brew formula が無いので GitHub Releases から入れる。
+# tag が release-X.Y.Z なので version_prefix で外す。リリースが全て prerelease で latest が解決できないため版を固定する。
+# アーカイブの share/man は PATH から man が辿る。
+[tools."github:ttkb-oss/dedup"]
+version = "0.0.6"
+version_prefix = "release-"
+
 # Host packages do not create mise shims. The ARM Homebrew prefix keeps the
 # `mas` command available to bootstrap's Mac App Store package manager.
 [env]
