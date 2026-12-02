@@ -10,7 +10,7 @@ Nix は「はみ出る部分」の薄い wrapper のみに縮小している。
 | ファイル            | 読み込むマシン | 中身                                                                 |
 | ------------------- | -------------- | -------------------------------------------------------------------- |
 | `config.toml`       | 全マシン       | ランタイム・シェル・LSP・開発/日常 CLI、nvim/fish/git などの dotfiles |
-| `config.macos.toml` | Mac            | brew / cask / mas、zsh・TeX・audiorouter 等   |
+| `config.macos.toml` | Mac            | brew / cask / mas、zsh・audiorouter 等   |
 | `config.oci.toml`   | OCI サーバー   | OCI 専用の追加分と、サーバーを作り直す手順 (system service は手で戻す) |
 | `oci/`              | OCI サーバー   | 手順が参照する unit・apt source 等の写し (秘密は含まない)             |
 | `miserc.local.toml` | (git 管理外)   | そのマシンで読む module の選択                                        |
@@ -33,7 +33,7 @@ conda backend の使用は `conda:poppler` / `conda:librsvg` の2点のみ
 ### どこに書くか
 
 - 両方のマシンで使うもの → `config.toml`
-- Mac でしか動かない・使わないもの (GUI、CoreAudio、Homebrew、zsh、TeX) → `config.macos.toml`
+- Mac でしか動かない・使わないもの (GUI、CoreAudio、Homebrew、zsh) → `config.macos.toml`
 - OCI サーバーでだけ必要なもの → `config.oci.toml`
 - arm64 Linux 向けの配布が無いだけのツールは `config.toml` に置き、
   `os = ["macos", "linux/x64"]` で絞る。

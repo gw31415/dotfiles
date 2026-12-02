@@ -2,7 +2,7 @@
 #
 # OCI 専用に足すツール・dotfile は無く、共通設定 (config.toml) だけで足りる。
 # この module は「OCI では何を入れないか」を明示する置き場でもある:
-#   - macOS module のもの (GUI アプリ・zsh・TeX・CoreAudio 等) は読み込まない。
+#   - macOS module のもの (GUI アプリ・zsh・CoreAudio 等) は読み込まない。
 #   - ログインシェルは fish (下の [bootstrap.user])。
 #
 # ─── サーバーを作り直す手順 ──────────────────────────────────────────────

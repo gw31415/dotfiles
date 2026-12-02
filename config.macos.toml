@@ -25,8 +25,6 @@ _.path = ["/opt/homebrew/bin"]
 "~/.zprofile" = { source = "files/zprofile", mode = "symlink" }
 "~/.zshenv" = { source = "files/zshenv", mode = "symlink" }
 "~/.zshrc" = { source = "files/zshrc", mode = "symlink" }
-# TeX は Mac にだけある。
-"~/.latexmkrc" = { source = "files/latexmkrc", mode = "symlink" }
 # macSKK のローマ字表 (goda-skk・goda-anymotion も同じファイルを読む)。macSKK はサンドボックスで
 # コンテナの外を読めないため、シンボリックリンクではなくコピー。コンテナへの書き込みには、
 # bootstrap を実行する端末に「フルディスクアクセス」か「ほかのアプリのデータへのアクセス」が要る。
