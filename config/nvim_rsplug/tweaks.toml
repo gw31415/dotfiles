@@ -500,7 +500,10 @@ require 'coerce'.setup {
 
 [[plugins]]
 on_event = "VeryLazy"
-lua_after = "vim.lsp.enable 'kakehashi'"
+lua_after = '''
+vim.lsp.enable 'kakehashi'
+require 'kakehashi_watchdog'.setup()
+'''
 
 [[plugins]]
 repo = "gw31415/emjpick.vim"
