@@ -450,22 +450,6 @@ require 'incline'.setup {
 }
 '''
 
-# 命名規則を相互変換
-[[plugins]]
-repo = "gregorias/coerce.nvim"
-on_event = "VeryLazy"
-lua_after = '''
-require 'coerce'.setup {
-	default_mode_keymap_prefixes = {
-		normal_mode = 'cr',
-		motion_mode = 'cr',
-		visual_mode = 'cr'
-	}
-}
-'''
-
-# install yourself nil
-
 [[plugins]]
 on_event = "VeryLazy"
 lua_after = '''
