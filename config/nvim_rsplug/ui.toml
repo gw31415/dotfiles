@@ -88,15 +88,45 @@ if #missing > 0 then
     require 'nvim-treesitter'.install(missing)
 end
 
+-- 開いたファイルの言語のパーサが無ければ入れてから treesitter を始める。
+-- ハイライトは kakehashi (LSP) が担うが、Neovim の中で構文木を読む機能
+-- (iu/au テキストオブジェクト・ibl のスコープ・treesj・ufo など) には Neovim 側のパーサが要る
+local available
+local installing = {}
+local function start(buf)
+    local lang = vim.treesitter.language.get_lang(vim.bo[buf].filetype)
+    if not lang then return end
+    local ok, loaded = pcall(vim.treesitter.language.add, lang)
+    if ok and loaded then
+        pcall(vim.treesitter.start, buf, lang)
+        return
+    end
+    available = available or require 'nvim-treesitter'.get_available()
+    if not vim.list_contains(available, lang) then return end
+    if installing[lang] then
+        table.insert(installing[lang], buf)
+        return
+    end
+    installing[lang] = { buf }
+    require 'nvim-treesitter'.install(lang):await(function ()
+        vim.schedule(function ()
+            for _, b in ipairs(installing[lang]) do
+                if vim.api.nvim_buf_is_loaded(b) then pcall(vim.treesitter.start, b, lang) end
+            end
+            installing[lang] = nil
+        end)
+    end)
+end
+
 vim.api.nvim_create_autocmd('FileType', {
     group = vim.api.nvim_create_augroup('vim-treesitter-start', {}),
-    callback = function () pcall(vim.treesitter.start) end
+    callback = function (args) start(args.buf) end
 })
 -- 起動時に開いたバッファは VimEnter より前に FileType が済んでいて上の autocmd に
 -- 掛からないので、ここで始める
 for _, buf in ipairs(vim.api.nvim_list_bufs()) do
     if vim.api.nvim_buf_is_loaded(buf) and vim.bo[buf].filetype ~= '' then
-        pcall(vim.treesitter.start, buf)
+        start(buf)
     end
 end
 '''

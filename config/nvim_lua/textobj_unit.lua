@@ -6,6 +6,7 @@
 -- visual モードで繰り返すと、今の選択を真に含む一段外側の単位へ広がる。count も効く。
 -- iu で選んだ中身に au を押すとその単位の全体、au で選んだ全体に iu を押すとその中身になる。
 -- injection (TOML の lua_* など) では内側の言語の木から順に、外側の言語の木へとさかのぼる。
+-- パーサは Neovim 標準の runtimepath (parser/*.so) から読む。無い言語では何もしない。
 local M = {}
 
 -- 単位として扱うノード型
@@ -219,22 +220,9 @@ local function is_unit(node)
     return true
 end
 
--- Neovim に無い言語のパーサは kakehashi が持っているものを借りる
-local KAKEHASHI_DIRS = { '~/.local/share/kakehashi', '~/Library/Application Support/kakehashi' }
-
 local function get_parser(buf)
     local ok, parser = pcall(vim.treesitter.get_parser, buf, nil, { error = false })
-    if ok and parser then return parser end
-    local lang = vim.treesitter.language.get_lang(vim.bo[buf].filetype)
-    if not lang then return nil end
-    for _, dir in ipairs(KAKEHASHI_DIRS) do
-        local path = vim.fs.normalize(dir .. '/parser/' .. lang .. '.so')
-        if vim.uv.fs_stat(path) and pcall(vim.treesitter.language.add, lang, { path = path }) then
-            ok, parser = pcall(vim.treesitter.get_parser, buf, lang, { error = false })
-            if ok and parser then return parser end
-        end
-    end
-    return nil
+    return ok and parser or nil
 end
 
 -- pos を含む単位を、内側から外側へ列挙する (injection を外側の言語へさかのぼる)
@@ -242,7 +230,7 @@ local function collect_units(buf, pos)
     local parser = get_parser(buf)
     if not parser then return {} end
     local row, col = pos[1], pos[2]
-    -- カーソル行を injection 込みで解析しておく (kakehashi がハイライタを止めていても動くように)
+    -- カーソル行を injection 込みで解析しておく (ハイライタが止まっていて木が古くても動くように)
     pcall(parser.parse, parser, { row, row + 1 })
 
     local q = { row, col, row, col }
@@ -352,7 +340,6 @@ function M.select(kind)
         local other = kind == 'inner' and 'around' or 'inner'
         for _, node in ipairs(units) do
             local cur = sel_of(node, other)
-            if M.debug then table.insert(M.debug, { node:type(), cur, base, pos }) end
             if cur and same(cur, base) then
                 local sel = sel_of(node, kind)
                 if sel and not same(sel, base) then chosen = sel end
