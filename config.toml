@@ -178,7 +178,6 @@ ssh = "tssh"
 "~/.config/nvim/init.lua" = { source = "config/nvim/init.lua", mode = "symlink" }
 "~/.config/nvim/lua" = { source = "config/nvim_lua", mode = "symlink" }
 "~/.config/kakehashi" = { source = "config/kakehashi", mode = "symlink" }
-"~/.skk/SKK-JISYO.L" = { source = "files/SKK-JISYO.L", mode = "symlink" }
 # fish
 "~/.config/fish/completions" = { source = "config/fish_completions", mode = "symlink" }
 "~/.config/fish/conf.d" = { source = "config/fish/conf.d", mode = "symlink-each" }
@@ -234,7 +233,7 @@ fi
 
 # myhugejisyo を 1 プロセスに載せて Neovim の goda-skk と macSKK に配る SKK サーバー (config/skkserv、127.0.0.1:1178)。
 # Neovim ごとに 118 MB の辞書を読まないため。Mac は launchd、OCI は systemd user unit から起動する。
-# 起動のたびに go build する (変更が無ければキャッシュで一瞬)。SKK-JISYO.L は各 Neovim が直接読む。
+# 起動のたびに go build する (変更が無ければキャッシュで一瞬)。myhugejisyo は SKK-JISYO.L の見出し (数値変換・英字も) を全部含む。
 [tasks.skkserv]
 description = "Build and run the shared SKK server for goda-skk (myhugejisyo)"
 dir = "{{ env.HOME }}/.config/mise/config/skkserv"

@@ -2,7 +2,6 @@
 !/config/fish_completions/
 !/config/fish/pez-lock.toml
 !/locks/
-!/files/SKK-JISYO.L
 !/files/kana-rule.conf
 !*.lock
 !conf.d

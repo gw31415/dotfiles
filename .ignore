@@ -5,11 +5,10 @@
 #
 # - fish_completions: 各ツールが生成した補完
 # - pez-lock.toml / locks/ (aube・uv の lock と package.json・pyproject.toml) / mise*.lock / flake.lock: lock ファイル
-# - files/SKK-JISYO.L・kana-rule.conf: 外部から持ってきた辞書・ルール (.gitattributes で vendored)
+# - files/kana-rule.conf: 外部から持ってきたルール (.gitattributes で vendored)
 /config/fish_completions/
 /config/fish/pez-lock.toml
 /locks/
-/files/SKK-JISYO.L
 /files/kana-rule.conf
 *.lock
 conf.d

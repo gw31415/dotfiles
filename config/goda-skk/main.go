@@ -51,9 +51,8 @@ func shadowsFunc(from string, funcs map[string]bool) bool {
 func main() {
 	engine.Main(engine.Config{
 		Dictionaries: []engine.Dictionary{
-			engine.NewJisyo("~/.skk/SKK-JISYO.L", ""),
-			// myhugejisyo (118 MB) は Neovim ごとに読まず、共有の SKK サーバー (config/skkserv) から引く。
-			// サーバーが落ちていても L だけで動く。
+			// myhugejisyo (118 MB、SKK-JISYO.L の見出しを全部含む) は Neovim ごとに読まず、
+			// 共有の SKK サーバー (config/skkserv) から引く。
 			skkserv.New(skkserv.Params{Addr: "127.0.0.1:1178", Encoding: "utf-8"}),
 		},
 		// skkeleton の既定のユーザー辞書を引き継ぐ。
