@@ -131,9 +131,6 @@ for _, key in ipairs { 'a', 'A', 'i', 'I' } do
     )
 end
 
--- treesitter の構文単位を選ぶテキストオブジェクト iu / au (visual で繰り返すと外側へ)
-require 'textobj_unit'.setup()
-
 -- 残りのウィンドウが特殊ウィンドウのみである場合、終了する
 -- https://zenn.dev/vim_jp/articles/ff6cd224fab0c7
 vim.api.nvim_create_autocmd('QuitPre', {

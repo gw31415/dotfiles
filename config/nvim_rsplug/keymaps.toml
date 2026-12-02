@@ -88,6 +88,14 @@ on_map = { ox = "al" }
 depends = "vim-textobj-user"
 lua_before = "vim.g.textobj_entire_no_default_key_mappings = 1"
 lua_after = "vim.keymap.set({ 'o', 'x' }, 'al', '<Plug>(textobj-entire-a)')"
+[[plugins]]
+# treesitter の構文単位を選ぶテキストオブジェクト (visual で繰り返すと外側へ、iu と au は相互に切り替え)
+repo = "gw31415/unitobj.nvim"
+on_map = { ox = ["iu", "au"] }
+lua_after = '''
+vim.keymap.set({ 'x', 'o' }, 'iu', '<Plug>(unitobj-inner)')
+vim.keymap.set({ 'x', 'o' }, 'au', '<Plug>(unitobj-around)')
+'''
 
 [[plugins]]
 repo = "osyo-manga/vim-operator-stay-cursor"
