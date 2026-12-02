@@ -1,7 +1,7 @@
 ;; extends
 ;; rsplug の TOML 内 lua_* キー (lua_after / lua_before / lua_start / ...) の
 ;; 文字列値を Lua として抜き出す。
-;; Neovim 側 config/nvim_after/queries/toml/injections.scm (#vim-match? 版) に対応する
+;; Neovim 側 config/nvim_after/queries/toml/injections.scm に対応する
 ;; kakehashi 移植 (#lua-match? 版。kakehashi は #vim-match? を解さない)。
 ;; emmylua_ls がブリッジ経由で診断・補完を提供する。
 ;; 三重引用 (offset 3) と単引用 (offset 1) で規則を分け、重複領域を作らない。

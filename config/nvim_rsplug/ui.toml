@@ -78,7 +78,9 @@ require 'nvim-treesitter'.setup { install_dir = install_dir }
 
 -- 他プラグインが前提にするパーサは無ければ入れる
 -- (diff: actions-preview.nvim が delta 不在時のプレビューで vim.treesitter.start する)
-local required = { 'diff' }
+-- (toml: rsplug の lua_* を Lua として injection し、ibl のスコープを埋め込み Lua で効かせる。
+--  クエリは config/nvim_after/queries/toml/injections.scm)
+local required = { 'diff', 'toml' }
 local missing = vim.tbl_filter(function (lang)
     return not vim.list_contains(require 'nvim-treesitter'.get_installed(), lang)
 end, required)
