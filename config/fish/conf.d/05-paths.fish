@@ -13,3 +13,9 @@ end
 if test -f "$HOME/.orbstack/shell/init2.fish"
     source "$HOME/.orbstack/shell/init2.fish"
 end
+# kubectl・orbctl・docker の補完は OrbStack.app が自分の版に合わせて持っているので、そこから読む。
+# repo の completions に写したりリンクしたりしない (アプリの更新で消え、OCI では切れたリンクになる)。
+set -l orb_completions /Applications/OrbStack.app/Contents/Resources/completions/fish
+if test -d $orb_completions
+    set -a fish_complete_path $orb_completions
+end
