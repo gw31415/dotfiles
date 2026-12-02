@@ -36,8 +36,11 @@ ruby = "latest"
 deno = "2"
 uv = "latest"
 "aqua:pnpm" = "12"
-rust = "stable"    # core:rust が rustup 経由で管理
-sccache = "latest"
+# core:rust が rustup 経由で管理。cargo は mise の wrapper 経由で mr-boxington (mbx) を通り、
+# rustc・C/C++ のビルド結果と target/ を ~/.cache/mbx (macOS は ~/Library/Caches/mbx) で共有する。
+# RUSTC_WRAPPER を設定すると mbx はそちらに処理を渡してキャッシュしないので、設定しない。
+rust = { version = "stable", mr_boxington = true }
+mr-boxington = "latest"
 # .NET SDK (GCM の dotnet: backend に必要。現行 GCM は .NET SDK 10 必須)。
 dotnet = "10"
 # Git Credential Manager (.NET tool として mise 管理。git 側の helper=manager が shim を解決)。
@@ -156,7 +159,6 @@ matching = "luafmt"
 [env]
 EDITOR = "nvim"                                                  # aqua:neovim の shim が提供
 GOPATH = "{{ env.HOME }}/.go"
-RUSTC_WRAPPER = "{{ env.HOME }}/.local/share/mise/shims/sccache"
 
 [wrappers]
 ssh = "tssh"
