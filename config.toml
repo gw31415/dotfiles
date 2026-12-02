@@ -159,9 +159,6 @@ matching = "luafmt"
 [env]
 EDITOR = "nvim"                                                  # aqua:neovim の shim が提供
 GOPATH = "{{ env.HOME }}/.go"
-# mbx は既定で build script の OUT_DIR を checkout 間で共有するが、sailfish のように proc-macro が
-# env!("OUT_DIR") に書き込むクレートが PermissionDenied で落ちる (rsplug.nvim で確認)。共有しない。
-MBX_SHARE_OUT_DIR = "0"
 
 [wrappers]
 ssh = "tssh"
