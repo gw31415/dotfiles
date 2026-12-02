@@ -179,8 +179,8 @@ lua_before = '''
 vim.g['goda_anymotion#config_dir'] = vim.fn.expand '~/.config/mise/config/goda-anymotion'
 vim.g['goda_anymotion#engine'] = 'goda:kasane'
 vim.g['goda_anymotion#labels'] = 'UHETONASPGIDKBJM'
--- Dvorak 用のローマ字表 (config/romaji/dvorak.json、goda-skk も読む) で kasane にローマ字を読ませる (engines/kasane の params)
-local romaji = vim.fn.expand '~/.config/mise/config/romaji/dvorak.json'
+-- Dvorak 用のローマ字表 (files/romaji-dvorak.json、goda-skk も読む) で kasane にローマ字を読ませる (engines/kasane の params)
+local romaji = vim.fn.expand '~/.config/mise/files/romaji-dvorak.json'
 vim.g['goda_anymotion#engine_params'] = { romaji = vim.json.decode(table.concat(vim.fn.readfile(romaji), '\n')) }
 vim.keymap.set('n', '<Space>', '<Cmd>call goda_anymotion#jump()<CR>')
 '''
