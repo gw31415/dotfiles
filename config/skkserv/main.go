@@ -1,9 +1,12 @@
-// 大きな SKK 辞書 (myhugejisyo) を 1 プロセスに載せて、Neovim の goda-skk から共有する SKK サーバー。
+// 大きな SKK 辞書 (myhugejisyo) を 1 プロセスに載せて、Neovim の goda-skk と macSKK に配る SKK サーバー。
+// goda-skk のユーザー辞書 (~/.skk/user-jisyo.utf8) も先頭に載せ、goda-skk で覚えた変換を macSKK からも引けるようにする
+// (macSKK はサンドボックスでコンテナの外のファイルを読めないので、ファイルではなくサーバー経由で渡す)。
 // goda-skk の辞書パーサ (engine.NewJisyo) をそのまま使うので、直接読んだときと結果が同じ。
 // 文字コードは UTF-8 (goda-skk 側は skkserv.Params{Encoding: "utf-8"})。127.0.0.1 だけで待つ。
 //
 // 使い方: skkserv [-addr 127.0.0.1:1178] 辞書ファイル...
-// 辞書ファイルは無くても起動する (現れたら読む)。更新 (mise run jisyo) は 1 分以内に読み直す。
+// 候補は辞書ファイルの順に並べる。辞書ファイルは無くても起動する (現れたら読む)。
+// 変わったファイルは 10 秒以内に読み直す (myhugejisyo の更新も、goda-skk のユーザー辞書の学習も)。
 //
 // プロトコル (skkserv): "0" 切断、"1読み " 変換 ("1/候補/…/\n"、無ければ "4読み \n")、
 // "2" 版、"3" ホスト名、"4前方 " 補完 ("1/読み/…/\n")。
@@ -31,7 +34,8 @@ const (
 	maxCompletions = 100
 	// 1 要求の上限。これより長い行は切断する。
 	maxRequest = 4096
-	pollInterval = time.Minute
+	// 辞書ファイルの更新を見る間隔。見るのは stat だけで、読み直すのは変わったファイルだけ。
+	pollInterval = 10 * time.Second
 )
 
 // dict は読み込み済みの辞書。差し替えは atomic に行う。
@@ -85,23 +89,37 @@ func (d *dict) complete(prefix string) []string {
 	return out
 }
 
-// stamp は辞書ファイルの更新を見分ける印 (無いファイルは空)。
-func stamp(paths []string) string {
-	var b strings.Builder
-	for _, p := range paths {
-		if st, err := os.Stat(p); err == nil {
-			fmt.Fprintf(&b, "%s:%d:%d;", p, st.Size(), st.ModTime().UnixNano())
-		}
-	}
-	return b.String()
+// source は読み込んだ辞書ファイル 1 つ。stamp (大きさと更新日時) が変わったものだけ読み直す。
+// ユーザー辞書は変換のたびに変わるので、そのたびに 118 MB の myhugejisyo まで読み直さないため。
+type source struct {
+	stamp string
+	jisyo *engine.Jisyo
 }
 
-func load(paths []string) *dict {
-	d := &dict{}
+func stamp(path string) string {
+	st, err := os.Stat(path)
+	if err != nil {
+		return ""
+	}
+	return fmt.Sprintf("%d:%d", st.Size(), st.ModTime().UnixNano())
+}
+
+// load は paths を順に読み、前回 (prev) から変わっていないファイルは読み直さない。
+// 無いファイル・読めないファイルは飛ばす。changed は 1 つでも読み直したか消えたか。
+func load(paths []string, prev map[string]source) (d *dict, next map[string]source, changed bool) {
+	d, next = &dict{}, map[string]source{}
 	for _, p := range paths {
-		if _, err := os.Stat(p); err != nil {
+		s := stamp(p)
+		if s == "" {
+			changed = changed || prev[p].jisyo != nil
 			continue
 		}
+		if old, ok := prev[p]; ok && old.stamp == s {
+			next[p] = old
+			d.files = append(d.files, old.jisyo)
+			continue
+		}
+		changed = true
 		t := time.Now()
 		f := engine.NewJisyo(p, "")
 		if err := f.Init(context.Background()); err != nil {
@@ -109,9 +127,10 @@ func load(paths []string) *dict {
 			continue
 		}
 		log.Printf("loaded %s (%v)", p, time.Since(t).Round(time.Millisecond))
+		next[p] = source{stamp: s, jisyo: f}
 		d.files = append(d.files, f)
 	}
-	return d
+	return d, next, changed
 }
 
 func serve(conn net.Conn, cur *atomic.Pointer[dict]) {
@@ -189,12 +208,12 @@ func main() {
 	var cur atomic.Pointer[dict]
 	cur.Store(&dict{})
 	go func() {
-		last := stamp(paths)
-		cur.Store(load(paths))
+		d, srcs, _ := load(paths, nil)
+		cur.Store(d)
 		for range time.Tick(pollInterval) {
-			if s := stamp(paths); s != last {
-				last = s
-				cur.Store(load(paths))
+			if d, next, changed := load(paths, srcs); changed {
+				srcs = next
+				cur.Store(d)
 			}
 		}
 	}()

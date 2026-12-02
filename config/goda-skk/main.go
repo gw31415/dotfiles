@@ -55,8 +55,9 @@ func main() {
 			// 共有の SKK サーバー (config/skkserv) から引く。
 			skkserv.New(skkserv.Params{Addr: "127.0.0.1:1178", Encoding: "utf-8"}),
 		},
-		// skkeleton の既定のユーザー辞書を引き継ぐ。
-		UserDictionary:      "~/.skkeleton",
+		// 学習した変換。共有の SKK サーバーもこのファイルを読み、macSKK に渡す (config.toml の tasks.skkserv)。
+		// 候補の固定・後回し (pin・demote) は同じ名前に .order を付けたファイル。
+		UserDictionary:      "~/.skk/user-jisyo.utf8",
 		KanaTable:           kanaTable(),
 		MarkerHenkan:        new("▹"),
 		MarkerHenkanSelect:  new("▸"),

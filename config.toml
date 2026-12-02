@@ -206,7 +206,7 @@ run = [
 
 # gw31415/myhugejisyo の最新 Release から UTF-8 の SKK 辞書を ~/.skk へ置く。
 # SHA256SUMS と一致していれば何もしない。Neovim (goda-skk) は共有の SKK サーバー (下の skkserv) 経由で引き、
-# サーバーは置き換わった辞書を 1 分以内に読み直す。
+# サーバーは置き換わった辞書を 10 秒以内に読み直す。
 # macOS の macSKK も同じサーバーから引く (config.macos.toml の net.mtgto.inputmethod.macSKK の skkserv)。
 [tasks.jisyo]
 description = "Download the latest myhugejisyo SKK dictionary into ~/.skk"
@@ -231,7 +231,8 @@ else
 fi
 '''
 
-# myhugejisyo を 1 プロセスに載せて Neovim の goda-skk と macSKK に配る SKK サーバー (config/skkserv、127.0.0.1:1178)。
+# myhugejisyo と goda-skk のユーザー辞書を 1 プロセスに載せて Neovim の goda-skk と macSKK に配る SKK サーバー
+# (config/skkserv、127.0.0.1:1178)。
 # Neovim ごとに 118 MB の辞書を読まないため。Mac は launchd、OCI は systemd user unit から起動する。
 # 起動のたびに go build する (変更が無ければキャッシュで一瞬)。myhugejisyo は SKK-JISYO.L の見出し (数値変換・英字も) を全部含む。
 [tasks.skkserv]
@@ -241,7 +242,9 @@ run = '''
 set -eu
 bin="${XDG_CACHE_HOME:-$HOME/.cache}/skkserv/skkserv"
 go build -o "$bin" .
-exec "$bin" "$HOME/.skk/SKK-JISYO.myhugejisyo.utf8"
+# goda-skk のユーザー辞書を先に置く。macSKK は自分のユーザー辞書の次にこのサーバーの候補を並べるので、
+# goda-skk で覚えた変換が myhugejisyo の候補より前に来る。逆向き (macSKK の学習を goda-skk へ) は渡さない。
+exec "$bin" "$HOME/.skk/user-jisyo.utf8" "$HOME/.skk/SKK-JISYO.myhugejisyo.utf8"
 '''
 
 # goda-anymotion.vim の kasane エンジン (config/goda-anymotion/main.go) が本文の漢字に
