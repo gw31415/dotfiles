@@ -4,6 +4,7 @@
 -- テーブル・引数リスト・文字列など) を選ぶ。au は単位全体、iu はその中身 (if なら then 節、
 -- 関数なら本体、括弧ものなら括弧の内側)。
 -- visual モードで繰り返すと、今の選択を真に含む一段外側の単位へ広がる。count も効く。
+-- iu で選んだ中身に au を押すとその単位の全体、au で選んだ全体に iu を押すとその中身になる。
 -- injection (TOML の lua_* など) では内側の言語の木から順に、外側の言語の木へとさかのぼる。
 local M = {}
 
@@ -312,6 +313,9 @@ local function select(buf, sel)
     vim.api.nvim_win_set_cursor(0, { er + 1, ec })
 end
 
+-- 直前に visual で選んだもの (同じキーの繰り返しかを見分ける)
+local last
+
 ---@param kind 'inner'|'around'
 function M.select(kind)
     local buf = vim.api.nvim_get_current_buf()
@@ -322,23 +326,53 @@ function M.select(kind)
     if visual then
         base, collapsed = current_visual(buf)
     end
-    local pos = base and { base[1], base[2] } or (function ()
+    local pos
+    if base then
+        -- 行単位の選択は行頭が空白なので、最初の非空白から探す
+        local s = line_at(buf, base[1]):find('%S', base[2] + 1)
+        pos = { base[1], s and s - 1 or base[2] }
+    else
         local c = vim.api.nvim_win_get_cursor(0)
-        return { c[1] - 1, c[2] }
-    end)()
+        pos = { c[1] - 1, c[2] }
+    end
+
+    local units = collect_units(buf, pos)
+    local function sel_of(node, k)
+        return to_selection(buf, k == 'inner' and inner_range(buf, node) or range_of(node), k)
+    end
+    local function same(a, b)
+        return a[1] == b[1] and a[2] == b[2] and a[3] == b[3] and a[4] == b[4]
+    end
 
     local chosen
-    for _, node in ipairs(collect_units(buf, pos)) do
-        local r = kind == 'inner' and inner_range(buf, node) or range_of(node)
-        local sel = to_selection(buf, r, kind)
-        if sel then
-            -- visual で既に範囲を選んでいるなら、それを真に含むものだけを数える
-            if not base or collapsed or strictly_contains({ sel[1], sel[2], sel[3], sel[4] }, base) then
-                count = count - 1
-            end
-            if count == 0 then
-                chosen = sel
+    -- 同じ単位の中で切り替える: iu で選んだ中身に au → その全体、au で選んだ全体に iu → その中身
+    -- (直前に同じキーで選んだ範囲のままなら、切り替えずに外側へ広げる)
+    local repeated = last and last.buf == buf and last.kind == kind and base and same(last.sel, base)
+    if base and not collapsed and not repeated then
+        local other = kind == 'inner' and 'around' or 'inner'
+        for _, node in ipairs(units) do
+            local cur = sel_of(node, other)
+            if M.debug then table.insert(M.debug, { node:type(), cur, base, pos }) end
+            if cur and same(cur, base) then
+                local sel = sel_of(node, kind)
+                if sel and not same(sel, base) then chosen = sel end
                 break
+            end
+        end
+    end
+
+    -- 同じキーの繰り返しは、今の選択を真に含む一段外側へ
+    if not chosen then
+        for _, node in ipairs(units) do
+            local sel = sel_of(node, kind)
+            if sel then
+                if not base or collapsed or strictly_contains({ sel[1], sel[2], sel[3], sel[4] }, base) then
+                    count = count - 1
+                end
+                if count == 0 then
+                    chosen = sel
+                    break
+                end
             end
         end
     end
@@ -351,6 +385,7 @@ function M.select(kind)
         return
     end
     select(buf, chosen)
+    last = visual and { buf = buf, kind = kind, sel = chosen } or nil
 end
 
 function M.setup()
