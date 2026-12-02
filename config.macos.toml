@@ -190,6 +190,20 @@ showDesktopGestureEnabled = false
 "rex.server.block-plugin-reload-enabled" = false
 "rex.server.tailnet-enabled" = true
 
+# macSKK (入力メソッド)。myhugejisyo はコンテナに写しを置かず、Neovim の goda-skk と同じ
+# 共有の SKK サーバー (下の launchd agent skkserv、127.0.0.1:1178) から引く。
+# サーバーは見出しも応答も UTF-8 (String.Encoding.utf8 の rawValue は 4) で、補完 ("4") にも応える。
+# 書き込みはコンテナ側の plist に向かうので、実行する端末に「フルディスクアクセス」が要る。反映には macSKK の再起動が要る。
+[bootstrap.macos.defaults."net.mtgto.inputmethod.macSKK".skkserv]
+enabled = true
+address = "127.0.0.1"
+port = 1178
+requestEncoding = 4
+responseEncoding = 4
+encoding = 4
+saveToUserDict = true
+enableCompletion = true
+
 # Spotlight のショートカット (64, 65) だけを無効化し、他のホットキーは残す。
 [[bootstrap.macos.defaults_entries]]
 domain = "com.apple.symbolichotkeys"
@@ -336,7 +350,7 @@ throttle_interval = 30
 stdout_path = "~/Library/Logs/rsplug-watch.log"
 stderr_path = "~/Library/Logs/rsplug-watch.log"
 
-# goda-skk が myhugejisyo を引く共有の SKK サーバー (config.toml の tasks.skkserv、127.0.0.1:1178)。
+# goda-skk と macSKK が myhugejisyo を引く共有の SKK サーバー (config.toml の tasks.skkserv、127.0.0.1:1178)。
 # launchd はシェルの環境を引き継がないので、mise と go (shims) を PATH で渡す。
 [bootstrap.macos.launchd.agents.skkserv]
 program = "/bin/bash"

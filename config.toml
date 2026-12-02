@@ -208,22 +208,18 @@ run = [
 # gw31415/myhugejisyo の最新 Release から UTF-8 の SKK 辞書を ~/.skk へ置く。
 # SHA256SUMS と一致していれば何もしない。Neovim (goda-skk) は共有の SKK サーバー (下の skkserv) 経由で引き、
 # サーバーは置き換わった辞書を 1 分以内に読み直す。
-# macOS では macSKK のコンテナ (Dictionaries) にも写しを置く。macSKK はサンドボックスで
-# コンテナ外を読めないため、シンボリックリンクではなくコピー。初回は macSKK の設定で
-# 辞書を有効にし、エンコーディングを UTF-8 にする。
+# macOS の macSKK も同じサーバーから引く (config.macos.toml の net.mtgto.inputmethod.macSKK の skkserv)。
 [tasks.jisyo]
-description = "Download the latest myhugejisyo SKK dictionary into ~/.skk (and macSKK on macOS)"
+description = "Download the latest myhugejisyo SKK dictionary into ~/.skk"
 run = '''
 set -eu
 name=SKK-JISYO.myhugejisyo.utf8
 base=https://github.com/gw31415/myhugejisyo/releases/latest/download
 dir="$HOME/.skk"
 tmp="$dir/.$name.$$"
-mdir="$HOME/Library/Containers/net.mtgto.inputmethod.macSKK/Data/Documents/Dictionaries"
-mtmp="$mdir/.$name.$$"
 sum() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
 mkdir -p "$dir"
-trap 'rm -f "$tmp" "$mtmp"' EXIT
+trap 'rm -f "$tmp"' EXIT
 want=$(curl -fsSL --retry 3 "$base/SHA256SUMS" | awk -v n="$name" '$2 == n { print $1 }')
 [ -n "$want" ] || { echo "SHA256SUMS に $name が無い" >&2; exit 1; }
 if [ -f "$dir/$name" ] && [ "$(sum "$dir/$name")" = "$want" ]; then
@@ -234,22 +230,9 @@ else
   mv "$tmp" "$dir/$name"
   echo "updated $dir/$name"
 fi
-[ "$(uname)" = Darwin ] || exit 0
-if [ ! -d "${mdir%/Dictionaries}" ]; then
-  echo "macSKK のコンテナが無いので macSKK 用はスキップ (macSKK を一度有効にしてから再実行)" >&2
-  exit 0
-fi
-if [ -f "$mdir/$name" ] && [ "$(sum "$mdir/$name")" = "$want" ]; then
-  echo "macSKK: $name is up to date"
-  exit 0
-fi
-mkdir -p "$mdir"
-cp "$dir/$name" "$mtmp"
-mv "$mtmp" "$mdir/$name"
-echo "updated $mdir/$name"
 '''
 
-# myhugejisyo を 1 プロセスに載せて Neovim の goda-skk に配る SKK サーバー (config/skkserv、127.0.0.1:1178)。
+# myhugejisyo を 1 プロセスに載せて Neovim の goda-skk と macSKK に配る SKK サーバー (config/skkserv、127.0.0.1:1178)。
 # Neovim ごとに 118 MB の辞書を読まないため。Mac は launchd、OCI は systemd user unit から起動する。
 # 起動のたびに go build する (変更が無ければキャッシュで一瞬)。SKK-JISYO.L は各 Neovim が直接読む。
 [tasks.skkserv]
