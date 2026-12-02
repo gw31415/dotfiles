@@ -53,7 +53,7 @@ repo = "lambdalisue/vim-gf-improved"
 on_map = { nxo = ["gf", "gF", "<C-w>f", "<C-w>F", "<C-w>gf", "<C-w>gF"] }
 
 [[plugins]]
-repo = "lambdalisue/vim-file-protocol"
+repo = "lambdalisue/vim-protocol"
 on_cmd = ["BufReadCmd", "FileReadCmd"]
 
 [[plugins]]
