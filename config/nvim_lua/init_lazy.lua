@@ -77,9 +77,8 @@ vim.api.nvim_create_autocmd({ 'VimEnter', 'DirChanged', 'BufEnter' }, {
     end
 })
 
--- 0.12 の :restart はセッション（タブ・バッファ等）を自分で保存・復元する。
--- undo 履歴はセッションに入らないので 'undofile' で引き継ぐ (lib.toml で設定)。
-vim.keymap.set('n', 'zr', '<cmd>restart<cr>')
+-- 再起動は標準の ZR (:restart)。セッション（タブ・バッファ等）は :restart が自分で
+-- 保存・復元し、undo 履歴は 'undofile' で引き継ぐ (lib.toml で設定)。
 
 vim.api.nvim_create_user_command('TSReinstall', function ()
     local ts_installed_list = require 'nvim-treesitter'.get_installed()
