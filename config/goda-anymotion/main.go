@@ -30,7 +30,7 @@ func romajiRules() []gk.RomajiRule {
 	var out []gk.RomajiRule
 	for _, r := range rules {
 		if r.Feed == "" && kanarule.IsKana(r.Hiragana) {
-			out = append(out, gk.RomajiRule{Op: gk.RomajiAdd, Key: r.From, Kana: []string{r.Hiragana}})
+			out = append(out, gk.RomajiRule{Op: gk.RomajiReplace, Key: r.From, Kana: []string{r.Hiragana}})
 		}
 	}
 	return out
