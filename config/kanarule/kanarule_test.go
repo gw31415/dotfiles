@@ -48,3 +48,22 @@ func TestDotfiles(t *testing.T) {
 		t.Errorf("vu: %q", r)
 	}
 }
+
+// "zh " (末尾の空白込み) は拗音の zh と競合しないよう意図的に空白を持つ。削らずに読むこと。
+func TestTrailingSpace(t *testing.T) {
+	rules, err := Load("../../files/kana-rule.conf")
+	if os.IsNotExist(err) {
+		t.Skip(err)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	var arrow, zha bool
+	for _, r := range rules {
+		arrow = arrow || r.From == "zh " && r.Hiragana == "←"
+		zha = zha || r.From == "zha" && r.Hiragana == "じゃ"
+	}
+	if !arrow || !zha {
+		t.Fatalf("zh : %v, zha: %v", arrow, zha)
+	}
+}
