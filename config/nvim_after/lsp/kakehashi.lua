@@ -5,6 +5,7 @@
 ---@type vim.lsp.Config
 return {
     cmd = { 'kakehashi' },
+    -- DEBUG: 補完が返らなくなる件 (kakehashi#1179) の調査用。#1179 が直ったら cmd_env と on_exit を消す。
     -- kakehashi 自身のログ (bridge の liveness タイムアウトや下流サーバの再起動など) を
     -- stderr に出させる。Neovim は stderr を lsp.log に "rpc kakehashi stderr" として残すので、
     -- 補完が返らなくなったときの調査に使う。
@@ -12,7 +13,8 @@ return {
     on_init = function (client)
         -- semanticTokens/full/delta を使う (upstream の scripts/minimal_init.lua と同じ)
         client.server_capabilities.semanticTokensProvider.range = false
-        -- pull 診断を無効化し push のみに一本化する。
+        -- WORKAROUND: pull 診断を無効化し push のみに一本化する。
+        -- kakehashi が pull と push で同じ診断を返さなくなったら消す。
         -- kakehashi は pull 応答と push 通知の両方に同じ診断を載せるが、
         -- Neovim 0.11+ は両者を別名前空間
         -- (nvim.lsp.<name>.<id> と nvim.lsp.<name>.<id>.<pull_id>) に格納するため
@@ -20,7 +22,7 @@ return {
         -- pull 非対応サーバ (taplo 等) の分もマージ済みのため、push 残しが安全。
         client.server_capabilities.diagnosticProvider = nil
     end,
-    -- Neovim はクライアントの終了コードを lsp.log に書かないため、自前で残す。
+    -- DEBUG: Neovim はクライアントの終了コードを lsp.log に書かないため、自前で残す (上の cmd_env と同じく一時的)。
     on_exit = function (code, signal)
         vim.lsp.log.warn(('kakehashi exited: code=%s signal=%s'):format(code, signal))
     end,
