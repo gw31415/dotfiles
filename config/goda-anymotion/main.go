@@ -4,11 +4,11 @@
 package main
 
 import (
-	"encoding/json"
 	"log"
 	"os"
 	"path/filepath"
-	"sort"
+
+	"kanarule"
 
 	"github.com/Shougo/goda.vim/host"
 	gk "github.com/gw31415/kasane/go"
@@ -17,27 +17,23 @@ import (
 	"github.com/gw31415/goda-anymotion.vim/engines/kasane"
 )
 
-// Dvorak 用のローマ字表 (ローマ字 → かな)。dotfiles の files/romaji-dvorak.json を起動時に読み、
-// kasane の既定の表の同じキーを置き換える (goda-skk も同じファイルを読む)。
-// 表を変えたら Neovim を開き直せば効き、ビルドし直しは要らない。
+// ローマ字表は macSKK・goda-skk と同じ dotfiles の files/kana-rule.conf を起動時に読み、
+// かなになる行で kasane の既定の表の同じキーを置き換える。句読点や記号の行は使わず
+// (記号そのものを探せなくなる)、残すローマ字 ("tt" → "っ" と "t") の行も使わない
+// (促音は kasane の既定の表が読む)。表を変えたら Neovim を開き直せば効き、ビルドし直しは要らない。
 func romajiRules() []gk.RomajiRule {
-	home, _ := os.UserHomeDir()
-	path := filepath.Join(home, ".config/mise/files/romaji-dvorak.json")
-	var m map[string]string
-	b, err := os.ReadFile(path)
-	if err == nil {
-		err = json.Unmarshal(b, &m)
-	}
+	rules, err := kanarule.Load(kanarule.Path())
 	if err != nil {
-		log.Printf("%s: %v (既定の表を使う)", path, err)
+		log.Printf("%v (既定の表を使う)", err)
 		return nil
 	}
-	rules := make([]gk.RomajiRule, 0, len(m))
-	for key, kana := range m {
-		rules = append(rules, gk.RomajiRule{Op: gk.RomajiReplace, Key: key, Kana: []string{kana}})
+	var out []gk.RomajiRule
+	for _, r := range rules {
+		if r.Feed == "" && kanarule.IsKana(r.Hiragana) {
+			out = append(out, gk.RomajiRule{Op: gk.RomajiReplace, Key: r.From, Kana: []string{r.Hiragana}})
+		}
 	}
-	sort.Slice(rules, func(i, j int) bool { return rules[i].Key < rules[j].Key })
-	return rules
+	return out
 }
 
 // 本文の漢字に読みを付ける Lindera IPADIC (mise run ipadic が置く)。

@@ -3,36 +3,29 @@
 package main
 
 import (
-	"encoding/json"
 	"log"
-	"os"
-	"path/filepath"
-	"sort"
+
+	"kanarule"
 
 	"github.com/Shougo/goda-skk.vim/dictionary/skkserv"
 	"github.com/Shougo/goda-skk.vim/engine"
 )
 
-// Dvorak 用のローマ字表 (ローマ字 → かな)。dotfiles の files/romaji-dvorak.json を起動時に読む
-// (goda-anymotion も同じファイルを読む)。表を変えたら Neovim を開き直せば効き、ビルドし直しは要らない。
+// ローマ字表は macSKK と同じ dotfiles の files/kana-rule.conf を起動時に読み、既定の表に重ねる
+// (既定の表の機能キー、" " の変換や "q" のカタカナ切り替えなどはそのまま残る)。
+// goda-anymotion も同じファイルを読む。表を変えたら Neovim を開き直せば効き、ビルドし直しは要らない。
 func kanaTable() *engine.KanaTable {
-	home, _ := os.UserHomeDir()
-	path := filepath.Join(home, ".config/mise/files/romaji-dvorak.json")
-	var m map[string]string
-	b, err := os.ReadFile(path)
-	if err == nil {
-		err = json.Unmarshal(b, &m)
-	}
+	path := kanarule.Path()
+	rules, err := kanarule.Load(path)
 	if err != nil {
-		log.Printf("%s: %v (既定の表を使う)", path, err)
+		log.Printf("%v (既定の表を使う)", err)
 		return engine.RomTable
 	}
-	rules := make([]engine.Rule, 0, len(m))
-	for from, kana := range m {
-		rules = append(rules, engine.Rule{From: from, Kana: kana})
+	table := make([]engine.Rule, len(rules))
+	for i, r := range rules {
+		table[i] = engine.Rule{From: r.From, Kana: r.Hiragana, Feed: r.Feed}
 	}
-	sort.Slice(rules, func(i, j int) bool { return rules[i].From < rules[j].From })
-	return engine.RomTable.With(rules...)
+	return engine.RomTable.With(table...)
 }
 
 func main() {
