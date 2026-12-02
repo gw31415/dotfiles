@@ -1,12 +1,13 @@
 # SKK は goda-skk.vim (skkeleton の後継、Go 製)。設定は config/goda-skk/main.go (Go) にあり、
-# goda.vim がそこからバイナリを作る。バイナリは最初のキーで起動するので起動時の負担は無い。
+# goda.vim がそこからバイナリを作る。挿入・コマンドライン・端末で最初に <C-j> を押したときに読み込む。
 # myhugejisyo は Neovim ごとに読まず、共有の SKK サーバー (config/skkserv、mise run skkserv) から引く。
 [[plugins]]
 repo = "Shougo/goda-skk.vim"
-start = true
+on_map = { ict = "<C-j>" }
 depends = "goda.vim"
 lua_before = '''
 vim.g['goda_skk#config_dir'] = vim.fn.expand '~/.config/mise/config/goda-skk'
+-- 読み込み時に on_map の仮マッピングを本物で置き換える (rsplug が押された <C-j> を流し直す)。
 vim.keymap.set({ 'i', 'c', 't' }, '<C-j>', '<Plug>(goda-skk-enable)')
 '''
 # rsplug は更新のたびにプラグインの置き場所を変えるので、goda.vim の自動ビルドが
