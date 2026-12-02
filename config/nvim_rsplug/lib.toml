@@ -87,16 +87,10 @@ vim.api.nvim_set_var('deepl_authkey', os.getenv 'DEEPL_API_KEY')
 '''
 
 [[plugins]]
-repo = "Shougo/context_filetype.vim"
-
-[[plugins]]
 repo = "nvim-lua/plenary.nvim"
 
 [[plugins]]
 repo = "gregorias/coop.nvim"
-
-[[plugins]]
-repo = "nvzone/volt"
 
 [[plugins]]
 repo = "Shougo/goda.vim"
