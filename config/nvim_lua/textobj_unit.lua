@@ -330,7 +330,10 @@ local function select(buf, sel)
         vim.cmd.normal { sel.mode, bang = true }
     end
     local er, ec = sel[3], sel[4] - 1
-    if ec < 0 then
+    if sel.mode == 'V' then
+        -- 行単位なら列は関係ない (末尾が空行のときもその行まで)
+        ec = 0
+    elseif ec < 0 then
         -- 行末の改行を含む範囲: 前の行の末尾まで
         er = math.max(er - 1, sel[1])
         ec = math.max(#line_at(buf, er) - 1, 0)
