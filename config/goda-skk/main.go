@@ -21,11 +21,31 @@ func kanaTable() *engine.KanaTable {
 		log.Printf("%v (既定の表を使う)", err)
 		return engine.RomTable
 	}
-	table := make([]engine.Rule, len(rules))
-	for i, r := range rules {
-		table[i] = engine.Rule{From: r.From, Kana: r.Hiragana, Feed: r.Feed}
+	// 既定の表の機能キー ("q" のカタカナ切り替えなど) で始まる行 (kana-rule.conf の "qa" → "くぁ" など) は
+	// 使わない。入れると "q" が次の文字を待つようになり、"qa" がアにならない。
+	funcs := map[string]bool{}
+	for _, r := range engine.RomTable.Rules() {
+		if r.Func != "" {
+			funcs[r.From] = true
+		}
+	}
+	var table []engine.Rule
+	for _, r := range rules {
+		if shadowsFunc(r.From, funcs) {
+			continue
+		}
+		table = append(table, engine.Rule{From: r.From, Kana: r.Hiragana, Feed: r.Feed})
 	}
 	return engine.RomTable.With(table...)
+}
+
+func shadowsFunc(from string, funcs map[string]bool) bool {
+	for i := 1; i < len(from); i++ {
+		if funcs[from[:i]] {
+			return true
+		}
+	}
+	return false
 }
 
 func main() {
