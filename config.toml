@@ -39,7 +39,8 @@ uv = "latest"
 # core:rust が rustup 経由で管理。cargo は mise の wrapper 経由で mr-boxington (mbx) を通り、
 # rustc・C/C++ のビルド結果と target/ を ~/.cache/mbx (macOS は ~/Library/Caches/mbx) で共有する。
 # RUSTC_WRAPPER を設定すると mbx はそちらに処理を渡してキャッシュしないので、設定しない。
-rust = { version = "stable", mr_boxington = true }
+# rust-src は rust-glancer (Rust の LSP) が標準ライブラリの解析に必須。
+rust = { version = "stable", mr_boxington = true, components = "rust-src" }
 mr-boxington = "latest"
 # .NET SDK (GCM の dotnet: backend に必要。現行 GCM は .NET SDK 10 必須)。
 dotnet = "10"
@@ -59,6 +60,8 @@ fd = "latest"
 # --- LSP / Formatter ---
 # (clangd は mise に無いため別途導入。nil は nix/darwin.nix・nix/shared.nix で導入)
 "github:atusy/kakehashi" = "latest"
+# Rust の LSP (rust-analyzer の代わり。kakehashi.toml 参照)。リリースは GitHub のみ。
+"github:rust-glancer/rust-glancer" = "latest"
 "aqua:astral-sh/ty" = "latest"
 "npm:basedpyright" = "latest"
 "go:golang.org/x/tools/gopls" = "latest"

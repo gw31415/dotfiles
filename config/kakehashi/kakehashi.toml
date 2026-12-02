@@ -24,7 +24,7 @@ enabled = true
 
 # Rust のマクロ引数 (token_tree) は rust 自身への injection として抜き出されるため、
 # そのまま bridge すると `("Hello, world!")` のような断片が仮想文書として
-# rust-analyzer に渡り、"expected an item" と "unlinked-file" が出る。
+# Rust の LSP に渡り、"expected an item" と "unlinked-file" が出る。
 # ホスト文書は _self で丸ごと渡しているので、rust→rust の injection は bridge しない。
 [languages.rust.bridge.rust]
 enabled = false
@@ -94,14 +94,18 @@ languages = ["typst"]
 cmd = ["clangd"]
 languages = ["c", "cpp"]
 
-[languageServers.rust-analyzer]
-cmd = ["rust-analyzer"]
+# Rust は rust-analyzer をやめ rust-glancer (https://github.com/rust-glancer/rust-glancer) を使う。
+# 省メモリ・即起動の代わりに、編集中の変更の多く (新しい import・別 impl の追加など) は
+# 保存するまで他の場所に反映されない。build.rs の出力は既存の target/ を読むだけ
+# (更新したら cargo check 後に再起動)。設定は initializationOptions でのみ受け付ける。
+# 不調時は nvim を閉じて target/rust_glancer を消すと索引を作り直す。
+[languageServers.rust-glancer]
+cmd = ["rust-glancer", "lsp"]
 languages = ["rust"]
 
-[languageServers.rust-analyzer.settings.rust-analyzer]
-checkOnSave = true
-
-[languageServers.rust-analyzer.settings.rust-analyzer.check]
+# 診断 (cargo) は既定で無効なので、rust-analyzer の頃と同じく保存時に clippy を走らせる。
+[languageServers.rust-glancer.initializationOptions.diagnostics]
+onSave = true
 command = "clippy"
 
 [languageServers.gopls]
