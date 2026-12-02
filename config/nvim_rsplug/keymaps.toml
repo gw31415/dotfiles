@@ -183,3 +183,8 @@ vim.g['goda_anymotion#labels'] = 'UHETONASPGIDKBJM'
 vim.g['goda_anymotion#engine_params'] = { romaji = require 'dvorakjp'.skkeleton }
 vim.keymap.set('n', '<Space>', '<Cmd>call goda_anymotion#jump()<CR>')
 '''
+# rsplug は更新のたびにプラグインの置き場所を変えるので、goda.vim の自動ビルドが
+# 更新に気付かないことがある。置き場所が変わっていたら作り直す (詳細は nvim_lua/goda_rsplug.lua)。
+lua_after = '''
+require 'goda_rsplug'.rebuild_if_moved 'anymotion'
+'''
