@@ -41,9 +41,11 @@ type dict struct {
 
 func (d *dict) lookup(word string) []string {
 	typ := engine.OkuriNasi
-	// 送りありの見出しは「かな + 英小文字 1 字」("おおi")。
+	// 送りありの見出しは「かな + 英小文字 1 字」("おおi")。英字だけの見出し ("io"、"Knuth") は送りなし。
 	if last := word[len(word)-1]; last >= 'a' && last <= 'z' && utf8.RuneCountInString(word) > 1 {
-		typ = engine.OkuriAri
+		if r, _ := utf8.DecodeLastRuneInString(word[:len(word)-1]); r >= utf8.RuneSelf {
+			typ = engine.OkuriAri
+		}
 	}
 	var out []string
 	seen := map[string]bool{}
