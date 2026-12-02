@@ -2630,6 +2630,22 @@ checksum = "sha256:ba11712db3dac2d4548abf4747186751636962271fdcda44d078463dde47e
 url = "https://github.com/iffse/pay-respects/releases/download/v0.9.0/pay-respects-0.9.0-aarch64-apple-darwin.tar.zst"
 url_api = "https://api.github.com/repos/iffse/pay-respects/releases/assets/707509065"
 
+[[tools."github:rust-glancer/rust-glancer"]]
+version = "0.5.2"
+backend = "github:rust-glancer/rust-glancer"
+specifiers = ["latest"]
+
+[tools."github:rust-glancer/rust-glancer"."platforms.linux-arm64"]
+checksum = "sha256:9a2c140e4606b0e1a68648e639a6d89ff15b157464f7097183991c34ae0c0f58"
+url = "https://github.com/rust-glancer/rust-glancer/releases/download/v0.5.2/rust-glancer-aarch64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/rust-glancer/rust-glancer/releases/assets/795522895"
+
+[tools."github:rust-glancer/rust-glancer"."platforms.macos-arm64"]
+checksum = "sha256:2584eb131649f88366aed750f7fc4a55328ef9aee28eea96040a84e3da32b9db"
+checksum_source = "mise-versions"
+url = "https://github.com/rust-glancer/rust-glancer/releases/download/v0.5.2/rust-glancer-aarch64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/rust-glancer/rust-glancer/releases/assets/795522884"
+
 [[tools."github:tetzng/pez"]]
 version = "0.5.1"
 backend = "github:tetzng/pez"
@@ -3167,6 +3183,9 @@ provenance = "github-attestations"
 version = "stable"
 backend = "core:rust"
 specifiers = ["stable"]
+
+[tools.rust.options]
+components = "rust-src"
 
 [[tools.tmux]]
 version = "3.8"
