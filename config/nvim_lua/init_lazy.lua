@@ -6,6 +6,7 @@ vim.opt.splitbelow = true
 vim.opt.laststatus = 3
 vim.opt.scrolloff = 3
 vim.opt.smoothscroll = true
+vim.opt.undofile = true
 vim.opt.diffopt:append { 'algorithm:histogram' }
 
 -- Use ripgrep for :grep
@@ -77,13 +78,9 @@ vim.api.nvim_create_autocmd({ 'VimEnter', 'DirChanged', 'BufEnter' }, {
     end
 })
 
-vim.api.nvim_create_user_command('Restart', function ()
-    local cache = vim.fn.stdpath 'cache' .. '/nvim-restart-session.vim'
-    vim.cmd('mksession! ' .. vim.fn.fnameescape(cache))
-    vim.cmd('restart source ' .. vim.fn.fnameescape(cache))
-end, {}
-)
-vim.keymap.set('n', 'zr', '<cmd>Restart<cr>')
+-- 0.12 の :restart はセッション（タブ・バッファ等）を自分で保存・復元する。
+-- undo 履歴はセッションに入らないので 'undofile' で引き継ぐ。
+vim.keymap.set('n', 'zr', '<cmd>restart<cr>')
 
 vim.api.nvim_create_user_command('TSReinstall', function ()
     local ts_installed_list = require 'nvim-treesitter'.get_installed()
