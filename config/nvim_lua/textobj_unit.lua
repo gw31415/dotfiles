@@ -7,6 +7,8 @@
 -- iu で選んだ中身に au を押すとその単位の全体、au で選んだ全体に iu を押すとその中身になる。
 -- injection (TOML の lua_* など) では内側の言語の木から順に、外側の言語の木へとさかのぼる。
 -- パーサは Neovim 標準の runtimepath (parser/*.so) から読む。無い言語では何もしない。
+-- 行単位の au は ap と同じく前後の空行を含める。表に無い構文ではカーソル位置の主なノードを選ぶ
+-- (どちらも David-Kunz/treesitter-unit に倣った)。
 local M = {}
 
 -- 単位として扱うノード型
@@ -225,6 +227,40 @@ local function get_parser(buf)
     return ok and parser or nil
 end
 
+local function same_range(a, b)
+    local a1, a2, a3, a4 = a:range()
+    local b1, b2, b3, b4 = b:range()
+    return a1 == b1 and a2 == b2 and a3 == b3 and a4 == b4
+end
+
+-- treesitter-unit (David-Kunz/treesitter-unit) の get_main_node と同じ考え方:
+-- 同じ範囲の包みノード (expression_statement など) を上り、葉 (識別子など) なら
+-- 同じ位置から始まる親 (呼び出し式など) まで上る。根は単位にしない
+local function main_node(ltree, q)
+    local node = ltree:named_node_for_range(q, { ignore_injections = true })
+    if not node then return nil end
+    local function climb_same()
+        local parent = node:parent()
+        while parent and parent:parent() and same_range(parent, node) do
+            node, parent = parent, parent:parent()
+        end
+    end
+    climb_same()
+    if node:named_child_count() == 0 then
+        local sr, sc = node:start()
+        local parent = node:parent()
+        while parent and parent:parent() do
+            local pr, pc = parent:start()
+            if pr ~= sr or pc ~= sc then break end
+            node = parent
+            climb_same()
+            parent = node:parent()
+        end
+    end
+    if not node:parent() then return nil end
+    return node
+end
+
 -- pos を含む単位を、内側から外側へ列挙する (injection を外側の言語へさかのぼる)
 local function collect_units(buf, pos)
     local parser = get_parser(buf)
@@ -249,6 +285,12 @@ local function collect_units(buf, pos)
             node = node:parent()
         end
         ltree = ltree:parent()
+    end
+    if #units == 0 then
+        -- 表に無い言語・構文 (CSS の規則、Markdown など) では、treesitter-unit と同じく
+        -- カーソル位置から始まる「主なノード」を単位とする
+        local main = main_node(parser:language_for_range(q), q)
+        if main then table.insert(units, main) end
     end
     return units
 end
@@ -301,6 +343,25 @@ local function select(buf, sel)
     vim.api.nvim_win_set_cursor(0, { er + 1, ec })
 end
 
+local function is_blank(buf, row)
+    return row >= 0 and row < vim.api.nvim_buf_line_count(buf) and line_at(buf, row):match('^%s*$') ~= nil
+end
+
+-- 行単位の au は、ap と同じく後ろの空行まで含める。後ろに無ければ前の空行を含める
+-- (treesitter-unit の outer と同じ。dau で区切りの空行も一緒に消える)
+local function absorb_blank_lines(buf, sel)
+    local er = sel[3]
+    while is_blank(buf, er + 1) do er = er + 1 end
+    if er == sel[3] then
+        local sr = sel[1]
+        while is_blank(buf, sr - 1) do sr = sr - 1 end
+        sel[1] = sr
+    else
+        sel[3] = er
+    end
+    sel[4] = #line_at(buf, sel[3])
+end
+
 -- 直前に visual で選んだもの (同じキーの繰り返しかを見分ける)
 local last
 
@@ -326,7 +387,9 @@ function M.select(kind)
 
     local units = collect_units(buf, pos)
     local function sel_of(node, k)
-        return to_selection(buf, k == 'inner' and inner_range(buf, node) or range_of(node), k)
+        local sel = to_selection(buf, k == 'inner' and inner_range(buf, node) or range_of(node), k)
+        if sel and k == 'around' and sel.mode == 'V' then absorb_blank_lines(buf, sel) end
+        return sel
     end
     local function same(a, b)
         return a[1] == b[1] and a[2] == b[2] and a[3] == b[3] and a[4] == b[4]
