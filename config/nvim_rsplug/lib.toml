@@ -33,6 +33,9 @@ end)
 vim.go.encoding = 'utf-8'
 vim.opt_global.fencs = { 'utf-8', 'iso-2022-jp', 'euc-jp', 'sjis' }
 vim.wo.number = true
+-- :restart やファイルを開き直しても undo 履歴を残す。バッファを読む前に効かせるため
+-- init_lazy ではなくここで設定する
+vim.o.undofile = true
 vim.go.winblend = 20
 vim.go.pumblend = 20
 vim.go.guifont = 'HackGen_Console_NF:h13'
