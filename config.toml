@@ -199,6 +199,10 @@ ssh = "tssh"
 run = [
     "mise exec -- pez install",
     "mise exec -- pez doctor",
+    # GOPATH は [env] にもあるが、mise の env が渡らないプロセス (非対話 fish の shims モード、GUI や
+    # launchd から起動した Neovim、PATH だけを引き継ぐアプリのシェル) で go を呼ぶと ~/go ができる。
+    # go 自身の設定ファイル (go env -w) にも書いておけば、環境変数が無くても ~/.go を使う。
+    'mise exec -- go env -w GOPATH="$HOME/.go"',
     # 辞書は 140 MB あり git に置けないので Release から取得する。取得失敗で bootstrap は止めない。
     "mise run jisyo || echo 'warning: myhugejisyo の取得に失敗 (後で mise run jisyo)' >&2",
     "mise run ipadic || echo 'warning: IPADIC の取得に失敗 (後で mise run ipadic)' >&2",
