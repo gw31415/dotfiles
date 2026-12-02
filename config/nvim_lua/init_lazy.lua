@@ -80,12 +80,48 @@ vim.api.nvim_create_autocmd({ 'VimEnter', 'DirChanged', 'BufEnter' }, {
 -- 再起動は標準の ZR (:restart)。セッション（タブ・バッファ等）は :restart が自分で
 -- 保存・復元し、undo 履歴は 'undofile' で引き継ぐ (lib.toml で設定)。
 
-vim.api.nvim_create_user_command('TSReinstall', function ()
-    local ts_installed_list = require 'nvim-treesitter'.get_installed()
-    require 'nvim-treesitter'.uninstall(ts_installed_list):wait(180000)
-    require 'nvim-treesitter'.install(ts_installed_list, { summary = true })
-end, {}
-)
+--------------------------------------------------------------------------------
+-- Tree-sitter: パーサとクエリは kakehashi のデータディレクトリを共有する
+--------------------------------------------------------------------------------
+-- kakehashi のデータディレクトリは parser/<lang>.so と queries/<lang>/*.scm を持ち、
+-- Neovim の runtimepath と同じ形をしている。runtimepath に足すだけで
+-- vim.treesitter が標準の探し方でパーサとクエリを見つける (nvim-treesitter は使わない)。
+-- 末尾に足すので、Neovim 同梱のパーサ・クエリ (lua・vim・markdown 等) が優先される。
+-- パーサは kakehashi が開いた言語ごとに自動で入れる。
+do
+    local dirs = {}
+    if vim.env.KAKEHASHI_DATA_DIR then
+        table.insert(dirs, vim.env.KAKEHASHI_DATA_DIR)
+    end
+    table.insert(dirs, (vim.env.XDG_DATA_HOME or vim.fs.joinpath(vim.env.HOME, '.local/share')) .. '/kakehashi')
+    table.insert(dirs, vim.fs.joinpath(vim.env.HOME, 'Library/Application Support/kakehashi'))
+    for _, dir in ipairs(dirs) do
+        if vim.fn.isdirectory(dir) == 1 then
+            vim.opt.runtimepath:append(dir)
+        end
+    end
+
+    -- kakehashi が付かないバッファでも使うパーサは、無ければ kakehashi に入れさせる
+    -- (diff: actions-preview.nvim が delta 不在時のプレビューで vim.treesitter.start する)
+    for _, lang in ipairs { 'diff', 'toml' } do
+        local ok, loaded = pcall(vim.treesitter.language.add, lang)
+        if not (ok and loaded) and vim.fn.executable 'kakehashi' == 1 then
+            vim.system { 'kakehashi', 'language', 'install', lang }
+        end
+    end
+
+    local function start(buf)
+        if vim.bo[buf].filetype ~= '' then pcall(vim.treesitter.start, buf) end
+    end
+    vim.api.nvim_create_autocmd('FileType', {
+        group = vim.api.nvim_create_augroup('vim-treesitter-start', {}),
+        callback = function (args) start(args.buf) end,
+    })
+    -- 起動時に開いたバッファは、ここに来る前に FileType が済んでいる
+    for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+        if vim.api.nvim_buf_is_loaded(buf) then start(buf) end
+    end
+end
 
 -- 空行での編集開始時に自動でインデント
 for _, key in ipairs { 'a', 'A', 'i', 'I' } do

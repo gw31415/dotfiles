@@ -64,81 +64,13 @@ require 'lualine'.setup {
 '''
 
 [[plugins]]
-repo = "nvim-treesitter/nvim-treesitter@main"
-on_event = "VimEnter"
-lua_post_update = '''
-local ts_installed_list = require 'nvim-treesitter'.get_installed()
-require 'nvim-treesitter'.uninstall(ts_installed_list):wait(180000)
-require 'nvim-treesitter'.install(ts_installed_list, { summary = true }):wait(180000)
-'''
-lua_after = '''
-local install_dir = vim.fn.stdpath 'data' .. '/treesitter'
-vim.opt.runtimepath:append(install_dir)
-require 'nvim-treesitter'.setup { install_dir = install_dir }
-
--- 他プラグインが前提にするパーサは無ければ入れる
--- (diff: actions-preview.nvim が delta 不在時のプレビューで vim.treesitter.start する)
--- (toml: rsplug の lua_* を Lua として injection し、ibl のスコープを埋め込み Lua で効かせる。
---  クエリは config/nvim_after/queries/toml/injections.scm、解析は tweaks.toml の ibl 設定)
-local required = { 'diff', 'toml' }
-local missing = vim.tbl_filter(function (lang)
-    return not vim.list_contains(require 'nvim-treesitter'.get_installed(), lang)
-end, required)
-if #missing > 0 then
-    require 'nvim-treesitter'.install(missing)
-end
-
--- 開いたファイルの言語のパーサが無ければ入れてから treesitter を始める。
--- ハイライトは kakehashi (LSP) が担うが、Neovim の中で構文木を読む機能
--- (iu/au テキストオブジェクト・ibl のスコープ・treesj・ufo など) には Neovim 側のパーサが要る
-local available
-local installing = {}
-local function start(buf)
-    local lang = vim.treesitter.language.get_lang(vim.bo[buf].filetype)
-    if not lang then return end
-    local ok, loaded = pcall(vim.treesitter.language.add, lang)
-    if ok and loaded then
-        pcall(vim.treesitter.start, buf, lang)
-        return
-    end
-    available = available or require 'nvim-treesitter'.get_available()
-    if not vim.list_contains(available, lang) then return end
-    if installing[lang] then
-        table.insert(installing[lang], buf)
-        return
-    end
-    installing[lang] = { buf }
-    require 'nvim-treesitter'.install(lang):await(function ()
-        vim.schedule(function ()
-            for _, b in ipairs(installing[lang]) do
-                if vim.api.nvim_buf_is_loaded(b) then pcall(vim.treesitter.start, b, lang) end
-            end
-            installing[lang] = nil
-        end)
-    end)
-end
-
-vim.api.nvim_create_autocmd('FileType', {
-    group = vim.api.nvim_create_augroup('vim-treesitter-start', {}),
-    callback = function (args) start(args.buf) end
-})
--- 起動時に開いたバッファは VimEnter より前に FileType が済んでいて上の autocmd に
--- 掛からないので、ここで始める
-for _, buf in ipairs(vim.api.nvim_list_bufs()) do
-    if vim.api.nvim_buf_is_loaded(buf) and vim.bo[buf].filetype ~= '' then
-        start(buf)
-    end
-end
-'''
-
-[[plugins]]
 repo = "https://gitlab.com/HiPhish/rainbow-delimiters.nvim"
 on_event = "VimEnter"
 
 [[plugins]]
 repo = "kevinhwang91/nvim-ufo"
 on_event = ["BufAdd", "VimEnter", "UIEnter"]
-depends = ["nvim-treesitter", "promise-async"]
+depends = "promise-async"
 lua_after = '''
 vim.o.foldcolumn = '2'
 vim.o.foldlevel = 99
