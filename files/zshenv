@@ -1,4 +1,6 @@
-# Keep zsh's command search path aligned with the paths configured for fish.
+# ng.app's ng-launcher starts nvim through `/bin/zsh -lc`, a non-interactive
+# login shell that reads only this file and ~/.zprofile. Without it nvim and
+# the mise-managed tools are not on PATH. Keep it aligned with fish's paths.
 # `path` is zsh's array form of PATH; `typeset -U` removes duplicates while
 # preserving the first occurrence and therefore the priority below.
 # mise comes first so its tools win over copies in ~/.local/bin or PNPM_HOME.

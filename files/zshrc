@@ -1,6 +1,0 @@
-# The login shell is fish; zsh is kept as a fallback for explicit use.
-# PATH comes from ~/.zshenv. Interactive zsh additionally gets full mise
-# integration.
-if [[ -o interactive ]] && command -v mise >/dev/null 2>&1; then
-  eval "$(mise activate zsh)"
-fi

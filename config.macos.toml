@@ -21,10 +21,9 @@ _.path = ["/opt/homebrew/bin"]
 [dotfiles]
 "~/.config/ghostty" = { source = "config/ghostty", mode = "symlink" }
 "~/.config/audiorouter" = { source = "config/audiorouter", mode = "symlink" }
-# ログインシェルは Homebrew の fish。zsh は予備として設定だけ置く。OCI には zsh が無い。
-"~/.zprofile" = { source = "files/zprofile", mode = "symlink" }
+# ログインシェルは Homebrew の fish。ng.app の ng-launcher は `/bin/zsh -lc` で nvim を起動するため、
+# その PATH (mise shims 等) を ~/.zshenv で渡す。OCI には zsh が無い。
 "~/.zshenv" = { source = "files/zshenv", mode = "symlink" }
-"~/.zshrc" = { source = "files/zshrc", mode = "symlink" }
 # macSKK のローマ字表 (goda-skk・goda-anymotion も同じファイルを読む)。macSKK はサンドボックスで
 # コンテナの外を読めないため、シンボリックリンクではなくコピー。コンテナへの書き込みには、
 # bootstrap を実行する端末に「フルディスクアクセス」か「ほかのアプリのデータへのアクセス」が要る。
