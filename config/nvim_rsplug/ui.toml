@@ -79,7 +79,7 @@ require 'nvim-treesitter'.setup { install_dir = install_dir }
 -- 他プラグインが前提にするパーサは無ければ入れる
 -- (diff: actions-preview.nvim が delta 不在時のプレビューで vim.treesitter.start する)
 -- (toml: rsplug の lua_* を Lua として injection し、ibl のスコープを埋め込み Lua で効かせる。
---  クエリは config/nvim_after/queries/toml/injections.scm)
+--  クエリは config/nvim_after/queries/toml/injections.scm、解析は tweaks.toml の ibl 設定)
 local required = { 'diff', 'toml' }
 local missing = vim.tbl_filter(function (lang)
     return not vim.list_contains(require 'nvim-treesitter'.get_installed(), lang)
@@ -93,8 +93,7 @@ vim.api.nvim_create_autocmd('FileType', {
     callback = function () pcall(vim.treesitter.start) end
 })
 -- 起動時に開いたバッファは VimEnter より前に FileType が済んでいて上の autocmd に
--- 掛からないので、ここで始める (始まらないと injection も解析されず、ibl のスコープが
--- TOML 埋め込み Lua を辿れない)
+-- 掛からないので、ここで始める
 for _, buf in ipairs(vim.api.nvim_list_bufs()) do
     if vim.api.nvim_buf_is_loaded(buf) and vim.bo[buf].filetype ~= '' then
         pcall(vim.treesitter.start, buf)

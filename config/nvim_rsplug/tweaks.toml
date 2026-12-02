@@ -385,6 +385,22 @@ end)
 vim.g.rainbow_delimiters = { highlight = highlight }
 require 'ibl'.setup { scope = { highlight = highlight } }
 
+-- ibl のスコープは既存の構文木を読むだけで自分では解析しない。kakehashi が付くバッファは
+-- 組み込みの treesitter ハイライタが止められる (lsp/kakehashi.lua) ため injection が誰にも
+-- 解析されず、TOML に埋め込んだ Lua などでは外側の言語 ([[plugins]] 全体) がスコープになる。
+-- スコープを求める直前にカーソル行を injection 込みで解析しておく。
+hooks.register(hooks.type.SCOPE_ACTIVE, function (bufnr)
+	local ok, parser = pcall(vim.treesitter.get_parser, bufnr, nil, { error = false })
+	if ok and parser then
+		local win = bufnr == vim.api.nvim_get_current_buf() and 0 or vim.fn.bufwinid(bufnr)
+		if win ~= -1 then
+			local row = vim.api.nvim_win_get_cursor(win)[1] - 1
+			pcall(parser.parse, parser, { row, row + 1 })
+		end
+	end
+	return true
+end)
+
 hooks.register(hooks.type.SCOPE_HIGHLIGHT, hooks.builtin.scope_highlight_from_extmark)
 '''
 
