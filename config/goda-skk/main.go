@@ -3,24 +3,28 @@
 package main
 
 import (
-	_ "embed"
 	"encoding/json"
 	"log"
+	"os"
+	"path/filepath"
 	"sort"
 
 	"github.com/Shougo/goda-skk.vim/dictionary/skkserv"
 	"github.com/Shougo/goda-skk.vim/engine"
 )
 
-// Dvorak 用のローマ字表。goda-anymotion にも nvim_lua/dvorakjp.lua から同じ表を渡している。
-//
-//go:embed kana_dvorak.json
-var kanaDvorak []byte
-
+// Dvorak 用のローマ字表 (ローマ字 → かな)。dotfiles の config/romaji/dvorak.json を起動時に読む
+// (goda-anymotion も同じファイルを読む)。表を変えたら Neovim を開き直せば効き、ビルドし直しは要らない。
 func kanaTable() *engine.KanaTable {
+	home, _ := os.UserHomeDir()
+	path := filepath.Join(home, ".config/mise/config/romaji/dvorak.json")
 	var m map[string]string
-	if err := json.Unmarshal(kanaDvorak, &m); err != nil {
-		log.Printf("kana_dvorak.json: %v (既定の表を使う)", err)
+	b, err := os.ReadFile(path)
+	if err == nil {
+		err = json.Unmarshal(b, &m)
+	}
+	if err != nil {
+		log.Printf("%s: %v (既定の表を使う)", path, err)
 		return engine.RomTable
 	}
 	rules := make([]engine.Rule, 0, len(m))
