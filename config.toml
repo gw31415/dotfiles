@@ -206,7 +206,8 @@ run = [
 ]
 
 # gw31415/myhugejisyo の最新 Release から UTF-8 の SKK 辞書を ~/.skk へ置く。
-# SHA256SUMS と一致していれば何もしない。skkeleton はファイルがあるときだけ読む。
+# SHA256SUMS と一致していれば何もしない。Neovim (goda-skk) は共有の SKK サーバー (下の skkserv) 経由で引き、
+# サーバーは置き換わった辞書を 1 分以内に読み直す。
 # macOS では macSKK のコンテナ (Dictionaries) にも写しを置く。macSKK はサンドボックスで
 # コンテナ外を読めないため、シンボリックリンクではなくコピー。初回は macSKK の設定で
 # 辞書を有効にし、エンコーディングを UTF-8 にする。
@@ -231,8 +232,6 @@ else
   curl -fL --retry 3 -o "$tmp" "$base/$name"
   [ "$(sum "$tmp")" = "$want" ] || { echo "$name の SHA-256 が一致しない (Release 更新中なら再実行)" >&2; exit 1; }
   mv "$tmp" "$dir/$name"
-  # skkeleton の Deno KV は消えた見出しを残すので、DB ごと捨てて次の変換で作り直させる。
-  rm -f "${XDG_CACHE_HOME:-$HOME/.cache}"/nvim/skkeleton/jisyo.db*
   echo "updated $dir/$name"
 fi
 [ "$(uname)" = Darwin ] || exit 0
@@ -248,6 +247,19 @@ mkdir -p "$mdir"
 cp "$dir/$name" "$mtmp"
 mv "$mtmp" "$mdir/$name"
 echo "updated $mdir/$name"
+'''
+
+# myhugejisyo を 1 プロセスに載せて Neovim の goda-skk に配る SKK サーバー (config/skkserv、127.0.0.1:1178)。
+# Neovim ごとに 118 MB の辞書を読まないため。Mac は launchd、OCI は systemd user unit から起動する。
+# 起動のたびに go build する (変更が無ければキャッシュで一瞬)。SKK-JISYO.L は各 Neovim が直接読む。
+[tasks.skkserv]
+description = "Build and run the shared SKK server for goda-skk (myhugejisyo)"
+dir = "{{ env.HOME }}/.config/mise/config/skkserv"
+run = '''
+set -eu
+bin="${XDG_CACHE_HOME:-$HOME/.cache}/skkserv/skkserv"
+go build -o "$bin" .
+exec "$bin" "$HOME/.skk/SKK-JISYO.myhugejisyo.utf8"
 '''
 
 # goda-anymotion.vim の kasane エンジン (config/goda-anymotion/main.go) が本文の漢字に

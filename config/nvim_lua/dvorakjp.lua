@@ -1,49 +1,12 @@
-local skkeleton = {
-    bna = { 'びゃ', '' },
-    bno = { 'びょ', '' },
-    bnu = { 'びゅ', '' },
-    ca = { 'か', '' },
-    ce = { 'け', '' },
-    ci = { 'き', '' },
-    cna = { 'きゃ', '' },
-    cne = { 'きぇ', '' },
-    cno = { 'きょ', '' },
-    cnu = { 'きゅ', '' },
-    co = { 'こ', '' },
-    cu = { 'く', '' },
-    gna = { 'ぎゃ', '' },
-    gne = { 'ぎぇ', '' },
-    gno = { 'ぎょ', '' },
-    gnu = { 'ぎゅ', '' },
-    hna = { 'ひゃ', '' },
-    hne = { 'ひぇ', '' },
-    hno = { 'ひょ', '' },
-    hnu = { 'ひゅ', '' },
-    mna = { 'みゃ', '' },
-    mne = { 'みぇ', '' },
-    mno = { 'みょ', '' },
-    mnu = { 'みゅ', '' },
-    nha = { 'にゃ', '' },
-    nhe = { 'にぇ', '' },
-    nho = { 'にょ', '' },
-    nhu = { 'にゅ', '' },
-    rha = { 'りゃ', '' },
-    rhe = { 'りぇ', '' },
-    rho = { 'りょ', '' },
-    rhu = { 'りゅ', '' },
-    sha = { 'しゃ', '' },
-    sho = { 'しょ', '' },
-    shu = { 'しゅ', '' },
-    zha = { 'じゃ', '' },
-    zhe = { 'じぇ', '' },
-    zho = { 'じょ', '' },
-    zhu = { 'じゅ', '' }
-}
+-- Dvorak 用のローマ字表 (ローマ字 → かな)。表そのものは config/goda-skk/kana_dvorak.json にあり、
+-- goda-skk の設定 (Go) と goda-anymotion の kasane (ここから渡す) が同じ表を使う。
+-- このファイルは ~/.config/nvim/lua から symlink で読まれるので、実体の場所から JSON を探す。
+local here = vim.uv.fs_realpath(debug.getinfo(1, 'S').source:sub(2))
+local path = vim.fs.joinpath(vim.fs.dirname(here), '..', 'goda-skk', 'kana_dvorak.json')
+local ok, romaji = pcall(function () return vim.json.decode(table.concat(vim.fn.readfile(path), '\n')) end)
+if not ok then
+    vim.notify('dvorakjp: ' .. path .. ' を読めません: ' .. tostring(romaji), vim.log.levels.WARN)
+    romaji = {}
+end
 
-return setmetatable(skkeleton, {
-    __index = function (_, key)
-        if key == 'skkeleton' then
-            return skkeleton
-        end
-    end
-})
+return { romaji = romaji }

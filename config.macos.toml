@@ -307,9 +307,9 @@ args = [
     "-c",
     """
   repo="$HOME/.cache/rsplug/repos/github.com/vim-denops/denops.vim"
-  exec "$HOME/.local/share/mise/shims/deno" run -A --no-lock -q --unstable-kv \
+  exec "$HOME/.local/share/mise/shims/deno" run -A --no-lock -q \
     "$repo/worktrees/$(cat "$repo/latest-snapshot")/denops/@denops-private/cli.ts" \
-    --hostname 127.0.0.1 --port 32124
+    --hostname 127.0.0.1 --port 32125
   """,
 ]
 run_at_load = true
@@ -335,3 +335,16 @@ keep_alive = true
 throttle_interval = 30
 stdout_path = "~/Library/Logs/rsplug-watch.log"
 stderr_path = "~/Library/Logs/rsplug-watch.log"
+
+# goda-skk が myhugejisyo を引く共有の SKK サーバー (config.toml の tasks.skkserv、127.0.0.1:1178)。
+# launchd はシェルの環境を引き継がないので、mise と go (shims) を PATH で渡す。
+[bootstrap.macos.launchd.agents.skkserv]
+program = "/bin/bash"
+args = ["-c", "exec mise run skkserv"]
+environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:{{ env.HOME }}/.local/bin:/opt/homebrew/bin:/usr/bin:/bin" }
+working_directory = "~"
+run_at_load = true
+keep_alive = true
+throttle_interval = 30
+stdout_path = "~/Library/Logs/skkserv.log"
+stderr_path = "~/Library/Logs/skkserv.log"

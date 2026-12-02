@@ -89,3 +89,11 @@ exec_start = "{{ env.HOME }}/.local/share/mise/shims/rsplug --watch -i {{ env.HO
 environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
 working_directory = "{{ env.HOME }}"
 restart = "on-failure"
+
+# goda-skk が myhugejisyo を引く共有の SKK サーバー (config.toml の tasks.skkserv、127.0.0.1:1178)。
+[bootstrap.linux.systemd.units.skkserv]
+description = "Shared SKK server for goda-skk"
+exec_start = "/usr/local/bin/mise run skkserv"
+environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
+working_directory = "{{ env.HOME }}"
+restart = "on-failure"

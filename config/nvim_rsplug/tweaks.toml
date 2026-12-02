@@ -339,38 +339,6 @@ require 'fidget'.setup {
 '''
 
 [[plugins]]
-repo = "NI57721/skkeleton-henkan-highlight"
-on_event = "InsertEnter"
-lua_after = '''
-local function set_henkan_hl() vim.api.nvim_set_hl(0, 'SkkeletonHenkan', { reverse = true }) end
-set_henkan_hl()
-vim.api.nvim_create_autocmd('ColorScheme', { callback = set_henkan_hl })
-'''
-[[plugins]]
-repo = "delphinus/skkeleton_indicator.nvim"
-on_event = "InsertEnter"
-lua_after = '''
-local function set_indicator_hl()
-	vim.api.nvim_set_hl(0, 'SkkeletonIndicatorEiji', { fg = '#88c0d0', bg = '#2e3440', bold = true })
-	vim.api.nvim_set_hl(0, 'SkkeletonIndicatorHira', { fg = '#2e3440', bg = '#a3be8c', bold = true })
-	vim.api.nvim_set_hl(0, 'SkkeletonIndicatorKata', { fg = '#2e3440', bg = '#ebcb8b', bold = true })
-	vim.api.nvim_set_hl(0, 'SkkeletonIndicatorHankata', { fg = '#2e3440', bg = '#b48ead', bold = true })
-	vim.api.nvim_set_hl(0, 'SkkeletonIndicatorZenkaku', { fg = '#2e3440', bg = '#88c0d0', bold = true })
-	vim.api.nvim_set_hl(0, 'SkkeletonIndicatorAbbrev', { fg = '#e5e9f0', bg = '#bf616a', bold = true })
-end
-set_indicator_hl()
-vim.api.nvim_create_autocmd('ColorScheme', { callback = set_indicator_hl })
-require 'skkeleton_indicator'.setup {
-	-- eijiText = "󱌯",
-	-- hiraText = "󱌴",
-	-- kataText = "󱌵",
-	-- hankataText = "󱌶",
-	-- zenkakuText = "󱌭",
-	-- aboutText = "󰥤",
-}
-'''
-
-[[plugins]]
 repo = "SmiteshP/nvim-navic"
 on_event = "LspAttach"
 lua_after = "require 'nvim-navic'.setup { lsp = { auto_attach = true } }"
