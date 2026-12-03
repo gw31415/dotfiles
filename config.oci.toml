@@ -20,7 +20,7 @@
 #    `env = ["oci"]`、`mise bootstrap`)。そのあと `sudo loginctl enable-linger ubuntu`
 #    (rsplug-watch の user unit をログアウト後も動かすため)。
 # 2. apt: oci/apt/*.sources を /etc/apt/sources.list.d/ に置き、鍵を取ってから
-#      sudo apt install cloudflared tailscale bubblewrap acl uidmap fish
+#      sudo apt install cloudflared tailscale bubblewrap acl uidmap fish earlyoom
 #    鍵: https://pkg.cloudflare.com/cloudflare-main.gpg → /usr/share/keyrings/cloudflare-main.gpg
 #        tailscale-archive-keyring は https://pkgs.tailscale.com/stable/ubuntu/ の手順どおり。
 #    tsshd は trzsz の PPA (https://launchpad.net/~trzsz/+archive/ubuntu/ppa)。
@@ -67,6 +67,17 @@
 #    - sudo tailscale serve --bg --https=443 unix:/run/rex/serve.sock
 #    - sudo systemctl daemon-reload && sudo systemctl enable --now rex-login-server
 # 9. ★ 認証のやり直し: gh auth login (と gh auth setup-git)、Claude Code、Codex、Copilot、npm。
+# 10. メモリ枯渇でのハング対策 (2026-12-03 に重いビルドで応答不能になったため):
+#    - スワップ 4GB (イメージ既定はスワップ無しで、溢れると OOM killer より先に固まる):
+#        sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile
+#        sudo mkswap /swapfile && sudo swapon /swapfile
+#        echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+#    - earlyoom (手順 2 で入れる): oci/earlyoom/earlyoom → /etc/default/earlyoom (0644)。
+#      ssh・tailscale・cloudflared・dev-session-mcp は避け、rustc・ld・mbx 等のビルドを先に落とす。
+#        sudo systemctl enable --now earlyoom (設定を変えたら restart)
+#    - bot を守る: oci/systemd/discord-secretary-bot@.service.d/ → /etc/systemd/system/ の同名へ
+#      (OOMScoreAdjust=-500。本体の unit は botctl install が上書きするので drop-in にしている)。
+#        sudo systemctl daemon-reload && sudo systemctl restart discord-secretary-bot@prod discord-secretary-bot@dev
 #
 # ─── 置かないもの ─────────────────────────────────────────────────────
 # 秘密の値と、非公開ソフトウェア (Rex 等のクローズドベータ) の入手方法

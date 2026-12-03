@@ -1,0 +1,2 @@
+# 2026-12-03: メモリ枯渇でのハング対策
+EARLYOOM_ARGS="-m 5 -s 10 -r 3600 --avoid '^(init|systemd|systemd-.*|sshd|tailscaled|cloudflared|dev-session-mcp)$' --prefer '^(rustc|cc1|cc1plus|ld|lld|mold|clang|mbx|cargo|ffmpeg|java)$'"
