@@ -19,32 +19,6 @@ vim.api.nvim_create_autocmd('OptionSet', {
 '''
 
 [[plugins]]
-repo = "stevearc/conform.nvim"
-on_event = ["BufWritePre", "LspAttach"]
-on_cmd = "ConformInfo"
-lua_after = '''
--- フォーマッタ未登録の filetype (kakehashi の注入言語など) でも gq が LSP の範囲整形まで届くように
-require 'conform'.setup { default_format_opts = { lsp_format = 'fallback' } }
-vim.api.nvim_create_autocmd('LspAttach', {
-    callback = function (args)
-        local bufopts = { silent = true, buffer = args.buf }
-        -- v:lua.require"..." は式として不正 (E15) で、gq が黙って組み込みの文章整形に落ちる
-        vim.bo[args.buf].formatexpr = "v:lua.require'conform'.formatexpr()"
-
-        vim.keymap.set('n', 'K', function ()
-            local winid = require 'ufo'.peekFoldedLinesUnderCursor()
-            if not winid then vim.lsp.buf.hover() end
-        end, bufopts
-        )
-        vim.keymap.set('n', 'gqal', function ()
-            require 'conform'.format { async = true, lsp_format = 'fallback' }
-        end, bufopts
-        )
-    end
-})
-'''
-
-[[plugins]]
 repo = "NvChad/showkeys"
 on_cmd = "ShowkeysToggle"
 lua_after = "require 'showkeys'.setup { maxkeys = 10 }"
@@ -459,6 +433,16 @@ require 'semantic_tokens_snapshot'.setup()
 '''
 lua_after = '''
 vim.lsp.enable 'kakehashi'
+-- 整形は kakehashi に任せ、変わった行だけを書き換えて画面をずらさない (nvim/lua/kakehashi_format.lua)
+vim.api.nvim_create_autocmd('LspAttach', {
+    callback = function (args)
+        if vim.lsp.get_client_by_id(args.data.client_id).name ~= 'kakehashi' then return end
+        vim.bo[args.buf].formatexpr = "v:lua.require'kakehashi_format'.formatexpr()"
+        vim.keymap.set('n', 'gqal', function ()
+            require 'kakehashi_format'.format { async = true }
+        end, { buffer = args.buf, silent = true })
+    end,
+})
 -- WORKAROUND: kakehashi#1179 の要求詰まりを自動再起動で回避 (nvim/lua/workarounds/kakehashi_watchdog.lua)。直ったらこの行とファイルを消す
 require 'workarounds.kakehashi_watchdog'.setup()
 '''

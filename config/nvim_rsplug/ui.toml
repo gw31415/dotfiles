@@ -79,6 +79,14 @@ vim.o.foldenable = true
 
 vim.keymap.set('n', 'zR', require 'ufo'.openAllFolds)
 vim.keymap.set('n', 'zM', require 'ufo'.closeAllFolds)
+vim.api.nvim_create_autocmd('LspAttach', {
+    callback = function (args)
+        vim.keymap.set('n', 'K', function ()
+            local winid = require 'ufo'.peekFoldedLinesUnderCursor()
+            if not winid then vim.lsp.buf.hover() end
+        end, { buffer = args.buf, silent = true })
+    end,
+})
 
 require 'ufo'.setup {
     provider_selector = function ()
