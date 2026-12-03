@@ -69,11 +69,7 @@ SSH_SK_PROVIDER = "/usr/lib/ssh-keychain.dylib"
 "brew-cask:claude-code" = "latest"
 "brew-cask:dimble" = "latest"
 "brew-cask:discord" = "latest"
-# 端末は Rex Beta.app に移行中。Ghostty は既定では入れない (設定の symlink は残す)。
-# Rex の macOS 版は招待制ベータ (Discord ログインしたインストールページから DL) で、
-# Homebrew cask・Mac App Store・GitHub リリースが無く mise で宣言的に入れられない
-# (2026-11-30 時点)。新しい Mac では Rex を手動で入れる。必要なら下の行を有効にする。
-# cask などで公開されたら Rex をここに追加し、この判断を見直す。
+# 端末は Rex。Ghostty は既定では入れない (設定の symlink は残す)。必要なら下の行を有効にする。
 # "brew-cask:ghostty" = "latest"
 "brew-cask:gnucash" = "latest"
 "brew-cask:google-chrome" = "latest"
@@ -89,6 +85,13 @@ SSH_SK_PROVIDER = "/usr/lib/ssh-keychain.dylib"
 "brew-cask:nolight132/tap/sonora" = "latest"
 "brew-cask:orbstack" = "latest"
 "brew-cask:puremac" = "latest"
+# Rex (端末)。公開版の cask。ベータ版 (preview チャネル) と bundle id (com.superlogical.rex) も
+# アプリ名 (Rex.app) も同じなので、ベータ版を手で入れた場所 ~/Applications に合わせ、既存の
+# Rex.app は adopt で引き取る。cask は auto_updates なので、adopt は中身を比べずにそのまま引き取り、
+# ベータ版の本体 (と Sparkle の更新先) には触らない。以後も apply は置き換えず、
+# `mise bootstrap packages upgrade` が置き換えるのは入っている版 (CFBundleShortVersionString)
+# が cask より古く、かつ起動していないときだけ。同じ版やベータ版の方が新しいときは残る。
+"brew-cask:rex-app" = { appdir = "~/Applications", adopt = true }
 "brew-cask:slack" = "latest"
 "brew-cask:smoothcsv" = "latest"
 # CLI (codexbar) も cask の app に同梱。tap の formula は mise の brew バックエンドでソースビルドが通らない。
@@ -178,8 +181,8 @@ launchanim = true
 # 親指と3本指を広げてデスクトップを表示するジェスチャーを無効化。
 showDesktopGestureEnabled = false
 
-# Rex Beta.app (端末)。設定ファイルは無く、すべて UserDefaults に保存される。
-# Homebrew cask が無いのでアプリ本体は公式サイトから手動で入れる (~/Applications)。
+# Rex (端末、公開版・ベータ版共通)。設定ファイルは無く、すべて UserDefaults に保存される。
+# アプリ本体は上の [bootstrap.packages] の brew-cask:rex-app (~/Applications)。
 # ウィンドウ位置・Sparkle の更新状態・同期先サーバー・ソケットのキャッシュなど
 # マシン固有の値は宣言しない。反映には Rex の再起動が要る。
 [bootstrap.macos.defaults."com.superlogical.rex"]
