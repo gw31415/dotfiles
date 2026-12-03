@@ -438,21 +438,6 @@ require 'workarounds.kakehashi_watchdog'.setup()
 '''
 
 [[plugins]]
-repo = "gw31415/surgical-format.nvim"
-# on_event = "LspAttach" だと最初の LspAttach を読み込みに使ってしまい、そのバッファに設定が入らない。
-# autocmd は起動時に作り、本体は gq などで require されたときに読む
-lua_start = '''
-vim.api.nvim_create_autocmd('LspAttach', {
-    callback = function (args)
-        vim.bo[args.buf].formatexpr = "v:lua.require'surgical-format'.formatexpr()"
-        vim.keymap.set('n', 'gqal', function ()
-            require 'surgical-format'.format { async = true }
-        end, { buffer = args.buf, silent = true })
-    end,
-})
-'''
-
-[[plugins]]
 repo = "gw31415/emjpick.vim"
 on_cmd = "Emoji"
 lua_after = "vim.api.nvim_create_user_command('Emoji', 'call emjpick#insert()', {})"
