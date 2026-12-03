@@ -111,9 +111,10 @@ on_func = "operator#stay_cursor#wrapper"
 depends = "vim-operator-user"
 on_map = { nx = "gq" }
 lua_after = '''
+-- wrapper は変換済みの "\<Plug>(...)" を返すので、replace_keycodes で再変換すると壊れて何も起きない
 vim.keymap.set(
     { 'n', 'x' }, 'gq', function () return vim.fn['operator#stay_cursor#wrapper'] 'gq' end,
-    { expr = true, noremap = false }
+    { expr = true, remap = true, replace_keycodes = false }
 )
 '''
 
