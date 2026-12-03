@@ -1,6 +1,10 @@
 vim.loader.enable()
 
--- kakehashi 用の injections.scm を Neovim でも使うための #offset! の補正。
+-- kakehashi の queries/ (TOML の lua_* の injection) を Neovim の treesitter でも使う。
+-- kakehashi/ 配下に queries/ 以外の runtime 用ディレクトリ (lua/・plugin/ 等) を足すと
+-- Neovim にも効くので、足すときは競合しないか確認する (AGENTS.md 参照)。
+vim.opt.runtimepath:append(vim.fn.expand '~/.config/kakehashi')
+-- 上の injections.scm を Neovim で使うための #offset! の補正。
 require 'workarounds.offset_newline'.setup()
 
 -- vim-guise は自分の環境変数に GUISE_NVIM_ADDRESS を入れ、:terminal の子 nvim に受け渡す。

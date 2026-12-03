@@ -1,8 +1,8 @@
 ;; extends
 ;; rsplug の TOML 内 lua_* キー (lua_after / lua_before / lua_start / ...) の
 ;; 文字列値を Lua として抜き出す。
-;; kakehashi と Neovim の両方で使う (config/nvim_after/queries/toml/injections.scm は
-;; この file への symlink)。#vim-match? は kakehashi が解さないので #lua-match? を使う。
+;; kakehashi と Neovim の両方で使う (Neovim は ~/.config/kakehashi を
+;; runtimepath に足して読む。config/nvim_lua/init.lua 参照)。#vim-match? は kakehashi が解さないので #lua-match? を使う。
 ;; kakehashi では emmylua_ls がブリッジ経由で診断・補完を提供し、Neovim では
 ;; treesitter を読む機能 (ibl のスコープ表示、rainbow-delimiters、textobject など) が
 ;; 埋め込み Lua のブロックを辿れるようにする。
