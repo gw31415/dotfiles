@@ -1,9 +1,3 @@
-# Linux でnpx --yes yarn が動かない
-# [[plugins]]
-# repo = "iamcco/markdown-preview.nvim"
-# on_ft = ["markdown", "pandoc.markdown", "rmd"]
-# build = ["sh", "-c", "cd app && npx --yes yarn install"]
-
 [[plugins]]
 repo = "mattn/emmet-vim"
 on_ft = ["html", "jsx", "tsx", "astro", "typescriptreact", "javascriptreact"]
