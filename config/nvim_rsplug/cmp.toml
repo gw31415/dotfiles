@@ -7,8 +7,8 @@ on_event = "VeryLazy"
 # サーバは自前でダウンロードさせず、mise で入れた copilot-language-server を PATH から使う。
 lua_after = '''
 require 'copilot'.setup {
-	suggestion = { auto_trigger = true },
-	server = { type = 'binary', custom_server_filepath = 'copilot-language-server' }
+    suggestion = { auto_trigger = true },
+    server = { type = 'binary', custom_server_filepath = 'copilot-language-server' }
 }
 '''
 

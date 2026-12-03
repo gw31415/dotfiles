@@ -10,10 +10,10 @@
 
 local M = {}
 
----@alias operator.Type 'char'|'line'|'block'
+---@alias operator.Type 'char' | 'line' | 'block'
 ---@class operator.Opts
 ---@field stay_cursor? boolean 実行後にカーソルと画面を、オペレータを押した時点の位置に戻す
----@field highlight? boolean fn を呼ぶ間、対象範囲を Visual でハイライトする
+---@field highlight?   boolean fn を呼ぶ間、対象範囲を Visual でハイライトする
 
 ---@type { fn: fun(type: operator.Type, first: integer, last: integer), opts: operator.Opts }?
 local pending
@@ -43,7 +43,9 @@ local function highlight(type)
     end
     vim.cmd.redraw()
     return function ()
-        for _, id in ipairs(ids) do pcall(vim.fn.matchdelete, id) end
+        for _, id in ipairs(ids) do
+            pcall(vim.fn.matchdelete, id)
+        end
         vim.cmd.redraw()
     end
 end
@@ -61,7 +63,7 @@ function M._opfunc(type)
 end
 
 --- オペレータを作る。返す関数を expr マッピングに渡す
----@param fn fun(type: operator.Type, first: integer, last: integer) '[ と '] に対象範囲が入った状態で呼ばれる
+---@param fn    fun(type: operator.Type, first: integer, last: integer) '[ と '] に対象範囲が入った状態で呼ばれる
 ---@param opts? operator.Opts
 ---@return fun(): string
 function M.create(fn, opts)
