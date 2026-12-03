@@ -92,11 +92,11 @@ vim.api.nvim_create_autocmd({ 'InsertEnter', 'TextChangedI' }, {
 })
 -- `:` は laser の help (laser-cmdline) どおり、`vim` filetype の LSP サーバで補完する。
 -- サーバは Neovim 標準のコマンドライン補完 (getcompletion) を返す Neovim 内の LSP サーバ
--- (lua/cmdline_ls.lua)。kakehashi 経由の vimls はユーザー定義コマンドも引数ごとの候補も
+-- (after/lsp/cmdline.lua)。kakehashi 経由の vimls はユーザー定義コマンドも引数ごとの候補も
 -- 返さないので、`:` では clients でこのサーバだけに絞る。
-require 'cmdline_ls'.setup()
+vim.lsp.enable 'cmdline'
 local function complete_cmdline()
-    -- 先頭の候補を選んでおき、そのヘルプを preview に出す (cmdline_ls が resolve で返す)
+    -- 先頭の候補を選んでおき、そのヘルプを preview に出す (cmdline サーバが resolve で返す)
     laser.complete {
         language_id = 'vim',
         clients = { 'cmdline' },
