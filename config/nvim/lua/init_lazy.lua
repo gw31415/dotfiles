@@ -114,6 +114,8 @@ do
     end
 
     local function start(buf)
+        -- 前回の kakehashi の色を貼っている間は起動しない (semantic_tokens_snapshot.lua)
+        if vim.b[buf].semantic_tokens_snapshot then return end
         if vim.bo[buf].filetype ~= '' then pcall(vim.treesitter.start, buf) end
     end
     vim.api.nvim_create_autocmd('FileType', {

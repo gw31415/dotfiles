@@ -452,6 +452,8 @@ vim.api.nvim_create_autocmd('FileType', {
     once = true,
     callback = function () require 'workarounds.offset_newline'.setup() end,
 })
+-- kakehashi のトークンが届くまで (起動から 1 秒ほど)、前回終了時の表示範囲の色を仮に貼る
+require 'semantic_tokens_snapshot'.setup()
 '''
 lua_after = '''
 vim.lsp.enable 'kakehashi'
