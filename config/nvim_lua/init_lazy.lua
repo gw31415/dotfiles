@@ -180,14 +180,9 @@ vim.api.nvim_create_autocmd('LspAttach', {
     callback = function (args)
         vim.lsp.document_color.enable(true, { bufnr = args.buf }, { style = 'virtual' })
 
-        vim.diagnostic.config { signs = false, virtual_text = false }
         local bufopts = { silent = true, buffer = true }
         vim.keymap.set('n', 'gD', vim.lsp.buf.declaration, bufopts)
         vim.keymap.set('n', 'gd', vim.lsp.buf.definition, bufopts)
-        vim.keymap.set('n', 'gra', function ()
-            require 'actions-preview'.code_actions()
-        end, bufopts
-        )
     end
 })
 
@@ -195,6 +190,7 @@ vim.api.nvim_create_autocmd('LspAttach', {
 -- fzyselect.vim - Custom tweaks
 --------------------------------------------------------------------------------
 
+-- fzyselect.vim は読み込みトリガーを持たないので、プラグイン側の lua_after には置けない
 vim.defer_fn(function ()
     vim.ui.select = function (...) return require 'fzyselect'.start(...) end
 end, 1000)

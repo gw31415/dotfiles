@@ -31,12 +31,6 @@ vim.api.nvim_create_autocmd('LspAttach', {
             if not winid then vim.lsp.buf.hover() end
         end, bufopts
         )
-        vim.keymap.set('n', 'gra', function ()
-            require
-                 'actions-preview'
-                .code_actions()
-        end, bufopts
-        )
         vim.keymap.set('n', 'gqal', function ()
             require 'conform'.format { async = true, lsp_format = 'fallback' }
         end, bufopts
@@ -163,6 +157,8 @@ require 'diaglist.quickfix'.populate_qflist()
 repo = "rachartier/tiny-inline-diagnostic.nvim"
 on_event = "LspAttach"
 lua_after = '''
+-- 診断は tiny-inline-diagnostic が描くので、標準の sign と virtual_text は切る
+vim.diagnostic.config { signs = false, virtual_text = false }
 require 'tiny-inline-diagnostic'.setup {
 	options = {
 		multiple_diag_under_cursor = true,
@@ -178,7 +174,9 @@ require 'tiny-inline-diagnostic'.setup {
 [[plugins]]
 repo = "aznhe21/actions-preview.nvim"
 depends = "nui.nvim"
+on_map = { n = 'gra' }
 lua_after = '''
+vim.keymap.set('n', 'gra', function () require 'actions-preview'.code_actions() end, { desc = 'Code actions' })
 local hl = require 'actions-preview.highlight'
 require 'actions-preview'.setup {
 	backend = { 'nui' },
