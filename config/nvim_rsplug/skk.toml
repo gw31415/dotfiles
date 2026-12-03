@@ -40,7 +40,7 @@ for mode, m in pairs(modes) do
     -- 段階 (読み・送り・候補) によらず、モードの名前を出す。
     for _, phase in ipairs { 'input', 'input:okurinasi', 'input:okuriari', 'henkan' } do
         labels[phase] = labels[phase] or {}
-        labels[phase][mode] = ' ' .. m[1] .. ' '
+        labels[phase][mode] = m[1]
     end
 end
 vim.fn['goda_skk#state_popup#config'] { labels = labels, highlights = highlights }
