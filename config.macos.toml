@@ -17,6 +17,9 @@ version_prefix = "release-"
 # `mas` command available to bootstrap's Mac App Store package manager.
 [env]
 _.path = ["/opt/homebrew/bin"]
+# Secure Enclave の SSH 鍵 (sc_auth create-ctk-identity -k p-256-ne) を sk 鍵として使う。
+# OpenSSH は ~/.ssh/config の SecurityKeyProvider でも読むが、tssh はこの環境変数しか見ない。
+SSH_SK_PROVIDER = "/usr/lib/ssh-keychain.dylib"
 
 [dotfiles]
 "~/.config/ghostty" = { source = "config/ghostty", mode = "symlink" }
