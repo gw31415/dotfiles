@@ -160,7 +160,7 @@ matching = "luafmt"
 # NOTE: RSPLUG_CONFIG_FILES は config/fish/conf.d/15-rsplug.fish で定義
 #       (mise の {{ config_root }} は user-global では $HOME を指すため fish 側で解決)。
 [env]
-EDITOR = "nvim"                                                  # aqua:neovim の shim が提供
+EDITOR = "nvim"               # aqua:neovim の shim が提供
 GOPATH = "{{ env.HOME }}/.go"
 
 [wrappers]

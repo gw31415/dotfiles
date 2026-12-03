@@ -14,32 +14,33 @@
 --   Neovim 本体の #offset! が行を跨ぐ繰り上げをするようになったら消してよい。
 local M = {}
 
-function M.setup ()
-	vim.treesitter.query.add_directive('offset!', function (match, _, source, pred, metadata)
-		local id = pred[2]
-		local nodes = match[id]
-		if not nodes or #nodes == 0 then return end
-		metadata[id] = metadata[id] or {}
-		local offset = { pred[3] or 0, pred[4] or 0, pred[5] or 0, pred[6] or 0 }
-		metadata[id].offset = offset
+function M.setup()
+    vim.treesitter.query.add_directive('offset!', function (match, _, source, pred, metadata)
+        local id = pred[2]
+        local nodes = match[id]
+        if not nodes or #nodes == 0 then return end
+        metadata[id] = metadata[id] or {}
+        local offset = { pred[3] or 0, pred[4] or 0, pred[5] or 0, pred[6] or 0 }
+        metadata[id].offset = offset
 
-		if type(source) ~= 'number' then return end
-		local node = nodes[1]
-		local sr, sc, er, ec = node:range()
-		sr, sc, er, ec = sr + offset[1], sc + offset[2], er + offset[3], ec + offset[4]
-		local last = vim.api.nvim_buf_line_count(source) - 1
-		local moved = false
-		while sr < last do
-			local line = vim.api.nvim_buf_get_lines(source, sr, sr + 1, false)[1] or ''
-			if sc <= #line then break end
-			sc = sc - #line - 1
-			sr = sr + 1
-			moved = true
-		end
-		if moved and (sr < er or (sr == er and sc <= ec)) then
-			metadata[id].range = { sr, sc, er, ec }
-		end
-	end, { force = true, all = true })
+        if type(source) ~= 'number' then return end
+        local node = nodes[1]
+        local sr, sc, er, ec = node:range()
+        sr, sc, er, ec = sr + offset[1], sc + offset[2], er + offset[3], ec + offset[4]
+        local last = vim.api.nvim_buf_line_count(source) - 1
+        local moved = false
+        while sr < last do
+            local line = vim.api.nvim_buf_get_lines(source, sr, sr + 1, false)[1] or ''
+            if sc <= #line then break end
+            sc = sc - #line - 1
+            sr = sr + 1
+            moved = true
+        end
+        if moved and (sr < er or (sr == er and sc <= ec)) then
+            metadata[id].range = { sr, sc, er, ec }
+        end
+    end, { force = true, all = true }
+    )
 end
 
 return M

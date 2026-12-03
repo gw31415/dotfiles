@@ -6,7 +6,7 @@ local M = {}
 
 local dir = vim.fs.joinpath(vim.fn.stdpath 'cache', 'colorscheme')
 
----@param name string
+---@param name    string
 ---@param variant string
 ---@return string?
 local function cache_path(name, variant)
@@ -26,15 +26,11 @@ local function read(path)
     return ok and type(data) == 'table' and data or nil
 end
 
----@param name string
+---@param name    string
 ---@param variant string
----@param path string
+---@param path    string
 local function write(name, variant, path)
-    local data = {
-        termguicolors = vim.o.termguicolors,
-        highlights = vim.api.nvim_get_hl(0, {}),
-        terminal_colors = {},
-    }
+    local data = { termguicolors = vim.o.termguicolors, highlights = vim.api.nvim_get_hl(0, {}), terminal_colors = {} }
     for i = 0, 15 do
         data.terminal_colors[i + 1] = vim.g['terminal_color_' .. i] or vim.NIL
     end
@@ -51,8 +47,8 @@ local function write(name, variant, path)
     f:close()
 end
 
----`:colorscheme {name}` と同じ結果にする。variant は同じ name で結果が変わる設定 (style 等) を表す。
----@param name string
+--- `:colorscheme {name}` と同じ結果にする。variant は同じ name で結果が変わる設定 (style 等) を表す。
+---@param name    string
 ---@param variant string
 function M.colorscheme(name, variant)
     local path = cache_path(name, variant)

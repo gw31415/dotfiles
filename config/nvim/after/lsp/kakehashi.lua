@@ -19,7 +19,7 @@ vim.api.nvim_set_decoration_provider(parse_ns, {
             end
         end
         return false
-    end,
+    end
 })
 
 ---@type vim.lsp.Config

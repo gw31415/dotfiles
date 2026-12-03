@@ -9,14 +9,14 @@ local M = {}
 
 local NAME = 'kakehashi'
 
----@param bufnr integer
+---@param bufnr  integer
 ---@param method string
 local function get_client(bufnr, method)
     return vim.lsp.get_clients({ bufnr = bufnr, name = NAME, method = method })[1]
 end
 
----@param bufnr integer
----@param edits lsp.TextEdit[]
+---@param bufnr    integer
+---@param edits    lsp.TextEdit[]
 ---@param encoding string
 local function apply_minimal(bufnr, edits, encoding)
     if not edits or #edits == 0 then return end
@@ -30,19 +30,20 @@ local function apply_minimal(bufnr, edits, encoding)
 
     local hunks = vim.text.diff(table.concat(old, '\n') .. '\n', table.concat(new, '\n') .. '\n', {
         result_type = 'indices',
-        algorithm = 'histogram',
+        algorithm = 'histogram'
     }) --[[@as integer[][] ]]
     -- 後ろから書き換えれば、前の hunk の行番号がずれない
     for i = #hunks, 1, -1 do
         local a_start, a_count, b_start, b_count = unpack(hunks[i])
         -- 挿入 (a_count == 0) の a_start は「この行の後ろ」を指す
         local first = a_count == 0 and a_start or a_start - 1
-        vim.api.nvim_buf_set_lines(bufnr, first, first + a_count, true,
-            vim.list_slice(new, b_start, b_start + b_count - 1))
+        vim.api.nvim_buf_set_lines(
+            bufnr, first, first + a_count, true, vim.list_slice(new, b_start, b_start + b_count - 1)
+        )
     end
 end
 
----@param bufnr integer
+---@param bufnr  integer
 ---@param range? { [1]: integer, [2]: integer } 1 始まりの開始行と終了行 (両端を含む)。nil ならバッファ全体
 ---@return lsp.Client? client
 ---@return table? params
@@ -53,10 +54,7 @@ local function make_request(bufnr, range)
     local params = vim.lsp.util.make_formatting_params()
     params.textDocument = vim.lsp.util.make_text_document_params(bufnr)
     if range then
-        params.range = {
-            start = { line = range[1] - 1, character = 0 },
-            ['end'] = { line = range[2], character = 0 },
-        }
+        params.range = { start = { line = range[1] - 1, character = 0 }, ['end'] = { line = range[2], character = 0 } }
     end
     return client, params
 end
@@ -78,7 +76,8 @@ function M.format(opts)
             if err then return vim.notify(err.message, vim.log.levels.WARN) end
             if not vim.api.nvim_buf_is_valid(bufnr) or vim.b[bufnr].changedtick ~= tick then return end
             apply_minimal(bufnr, result, client.offset_encoding)
-        end, bufnr)
+        end, bufnr
+        )
         return true
     end
     local res, err = client:request_sync(method, params, opts.timeout_ms or 3000, bufnr)

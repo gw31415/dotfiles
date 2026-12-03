@@ -24,16 +24,12 @@ local INTERACTIVE = {
     ['textDocument/definition'] = true,
     ['textDocument/references'] = true,
     ['textDocument/prepareRename'] = true,
-    ['textDocument/rename'] = true,
+    ['textDocument/rename'] = true
 }
 -- 正当に時間がかかりうるので監視しない。
 local function ignored(method)
-    return method:match '^workspace/'
-        or method:match '^kakehashi/'
-        or method == 'textDocument/formatting'
-        or method == 'textDocument/rangeFormatting'
-        or method == 'textDocument/rangesFormatting'
-        or method == 'shutdown'
+    return method:match '^workspace/' or method:match '^kakehashi/' or method == 'textDocument/formatting'
+        or method == 'textDocument/rangeFormatting' or method == 'textDocument/rangesFormatting' or method == 'shutdown'
 end
 
 -- kakehashi はエディタの要求に 30 秒で null を返して打ち切ることがある
@@ -77,8 +73,10 @@ local function can_restart()
     if #restarts >= M.MAX_RESTARTS then
         if not gave_up then
             gave_up = true
-            notify(('kakehashi が %d 分で %d 回詰まったので自動再起動を止めました。:lsp restart kakehashi で手動で戻してください')
-                :format(M.WINDOW / 60, M.MAX_RESTARTS), vim.log.levels.ERROR)
+            notify(
+                ('kakehashi が %d 分で %d 回詰まったので自動再起動を止めました。:lsp restart kakehashi で手動で戻してください')
+                    :format(M.WINDOW / 60, M.MAX_RESTARTS), vim.log.levels.ERROR
+            )
         end
         return false
     end
@@ -108,7 +106,9 @@ local function check()
                     -- 重い要求が1件あるだけでなく、同じ filetype の要求がその後1件も
                     -- 完了していない (下流ごと止まっている) ときだけ詰まりとみなす。
                     if t - r.t > limit and (last_done[r.ft] or 0) < r.t then
-                        restart(client, ('%s (%s) が %d 秒応答しない'):format(req.method, r.ft, math.floor(t - r.t)))
+                        restart(
+                            client, ('%s (%s) が %d 秒応答しない'):format(req.method, r.ft, math.floor(t - r.t))
+                        )
                         break
                     end
                 end
@@ -117,9 +117,11 @@ local function check()
     end
 end
 
---- @param opts? table 上の M.* の値を上書きする (確認用)
+---@param opts? table 上の M.* の値を上書きする (確認用)
 function M.setup(opts)
-    for k, v in pairs(opts or {}) do M[k] = v end
+    for k, v in pairs(opts or {}) do
+        M[k] = v
+    end
     local group = vim.api.nvim_create_augroup('kakehashi_watchdog', {})
     vim.api.nvim_create_autocmd('LspRequest', {
         group = group,
@@ -145,13 +147,16 @@ function M.setup(opts)
                     local d = t - r.t
                     if d >= M.KAKEHASHI_TIMEOUT[1] and d <= M.KAKEHASHI_TIMEOUT[2] and t >= grace_until[client.id] then
                         vim.schedule(function ()
-                            restart(client, ('%s (%s) が %d 秒で打ち切られた'):format(req.method, r.ft, math.floor(d)))
+                            restart(
+                                client,
+                                ('%s (%s) が %d 秒で打ち切られた'):format(req.method, r.ft, math.floor(d))
+                            )
                         end)
                     end
                 end
             end
             -- 'cancel' は残す: 取り消し後も応答が来ないなら詰まっている。
-        end,
+        end
     })
     vim.api.nvim_create_autocmd('LspDetach', {
         group = group,
@@ -161,7 +166,7 @@ function M.setup(opts)
                 started[client.id] = nil
                 grace_until[client.id] = nil
             end
-        end,
+        end
     })
     if not timer then
         timer = assert(vim.uv.new_timer())

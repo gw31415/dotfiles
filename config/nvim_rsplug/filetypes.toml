@@ -20,4 +20,3 @@ require 'flutter-tools'.setup {
     }
 }
 '''
-

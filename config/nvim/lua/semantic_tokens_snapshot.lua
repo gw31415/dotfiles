@@ -56,7 +56,13 @@ function M.save()
                 end
             end
             if #marks > 0 then
-                entries[#entries + 1] = { path = name, top = top, bot = bot, hash = lines_hash(buf, top, bot), marks = marks }
+                entries[#entries + 1] = {
+                    path = name,
+                    top = top,
+                    bot = bot,
+                    hash = lines_hash(buf, top, bot),
+                    marks = marks
+                }
             end
         end
     end
@@ -98,14 +104,19 @@ function M.apply(buf)
     clear(buf)
     for _, e in ipairs(load()) do
         if e.path == name and not e.done
-            and vim.api.nvim_buf_line_count(buf) >= e.bot
-            and lines_hash(buf, e.top, e.bot) == e.hash then
+            and vim.api.nvim_buf_line_count(buf) >= e.bot and lines_hash(buf, e.top, e.bot) == e.hash then
             pcall(vim.api.nvim_buf_set_extmark, buf, ns, e.top, 0, {
-                end_row = e.bot, end_col = 0, hl_group = 'Normal', priority = NORMAL_PRIORITY,
+                end_row = e.bot,
+                end_col = 0,
+                hl_group = 'Normal',
+                priority = NORMAL_PRIORITY
             })
             for _, m in ipairs(e.marks) do
                 pcall(vim.api.nvim_buf_set_extmark, buf, ns, m[1], m[2], {
-                    end_row = m[3], end_col = m[4], hl_group = m[5], priority = m[6],
+                    end_row = m[3],
+                    end_col = m[4],
+                    hl_group = m[5],
+                    priority = m[6]
                 })
             end
             applied = true
@@ -134,10 +145,14 @@ function M.apply(buf)
         end)
     end
     vim.api.nvim_create_autocmd({ 'LspTokenUpdate', 'TextChanged', 'TextChangedI' }, {
-        group = group, buffer = buf, callback = function (args) done(args.event) end,
+        group = group,
+        buffer = buf,
+        callback = function (args) done(args.event) end
     })
     vim.api.nvim_create_autocmd('BufWipeout', {
-        group = group, buffer = buf, callback = function () done('BufWipeout') end,
+        group = group,
+        buffer = buf,
+        callback = function () done('BufWipeout') end
     })
     vim.defer_fn(function () done('timeout') end, TIMEOUT_MS)
 end
@@ -146,11 +161,11 @@ function M.setup()
     local group = vim.api.nvim_create_augroup('semantic_tokens_snapshot', {})
     vim.api.nvim_create_autocmd('BufReadPost', {
         group = group,
-        callback = function (args) M.apply(args.buf) end,
+        callback = function (args) M.apply(args.buf) end
     })
     vim.api.nvim_create_autocmd('VimLeavePre', {
         group = group,
-        callback = function () pcall(M.save) end,
+        callback = function () pcall(M.save) end
     })
 end
 

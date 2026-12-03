@@ -25,5 +25,5 @@ vim.api.nvim_create_autocmd({ 'BufReadPost', 'BufNewFile' }, {
         if is_deno then
             vim.bo[args.buf].filetype = 'typescript'
         end
-    end,
+    end
 })

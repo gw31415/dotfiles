@@ -120,7 +120,7 @@ do
     end
     vim.api.nvim_create_autocmd('FileType', {
         group = vim.api.nvim_create_augroup('vim-treesitter-start', {}),
-        callback = function (args) start(args.buf) end,
+        callback = function (args) start(args.buf) end
     })
     -- 起動時に開いたバッファは、ここに来る前に FileType が済んでいる
     for _, buf in ipairs(vim.api.nvim_list_bufs()) do
