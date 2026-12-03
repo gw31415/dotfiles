@@ -19,6 +19,13 @@ end
 
 dofile(vim.fn.expand '~/.cache/rsplug/init.lua')
 
+-- tree-sitter ベースのコメントのテキストオブジェクト (config/nvim_lua/commentobj/)。
+-- 将来プラグイン化して rsplug の on_map に移す。それまでは <Plug> を定義するだけの plugin.lua を直接読む。
+require 'commentobj.plugin'
+vim.keymap.set({ 'x', 'o' }, 'ic', '<Plug>(commentobj-inner)')
+vim.keymap.set({ 'x', 'o' }, 'ac', '<Plug>(commentobj-around)')
+vim.keymap.set({ 'x', 'o' }, 'aC', '<Plug>(commentobj-around-big)')
+
 -- rsplug --watch (LaunchAgent / systemd) が新しい世代を公開したら知らせる。
 -- RSPLUG_GENERATION で世代を固定して起動したときは知らせない。
 local ok, rsplug = pcall(require, 'rsplug')
