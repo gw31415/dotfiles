@@ -74,6 +74,7 @@ require 'treesj'.setup { use_default_keymaps = false, max_join_length = 150 }
 vim.keymap.set('n', 'J', '<cmd>TSJToggle<cr>', { desc = 'Join multi-lines' })
 '''
 
+# NOTE: `al` によるバッファ全体の textobj は nvim 0.13 で追加される予定
 [[plugins]]
 repo = "kana/vim-textobj-user"
 [[plugins]]
