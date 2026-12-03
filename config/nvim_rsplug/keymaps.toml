@@ -107,18 +107,8 @@ vim.keymap.set({ 'x', 'o' }, 'au', '<Plug>(unitobj-around)')
 # 動かさない gw は formatexpr を使わない (LSP で整形できない) ため、g@ で gq を包む
 [[plugins]]
 lua_start = '''
-local view
-function _G._gq_stay_cursor(type)
-    vim.cmd(('silent normal! `[%s`]gq'):format(({ char = 'v', line = 'V', block = '\22' })[type]))
-    -- . で繰り返したときは、覚えた位置が古いので戻さない
-    if view then vim.fn.winrestview(view) end
-    view = nil
-end
-local function gq()
-    view = vim.fn.winsaveview()
-    vim.o.operatorfunc = 'v:lua._gq_stay_cursor'
-    return 'g@'
-end
+-- 本体 (nvim/lua/operator.lua) は gq を押したときに読む
+local function gq() return require 'operator'.stay_cursor 'gq' () end
 vim.keymap.set({ 'n', 'x' }, 'gq', gq, { expr = true })
 -- gq が g@ になるので、gqq の 2 打目は無効なモーション g@q になる。行単位は _ で渡す
 vim.keymap.set('n', 'gqq', function () return gq() .. '_' end, { expr = true })
