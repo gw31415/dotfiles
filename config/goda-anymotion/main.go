@@ -36,16 +36,12 @@ func romajiRules() []gk.RomajiRule {
 	return out
 }
 
-// 本文の漢字に読みを付ける Lindera IPADIC (mise run ipadic が置く)。
-// 無いマシンではローマ字→かなだけで引く。
+// 本文の漢字に読みを付ける Lindera IPADIC (dotfiles の files/lindera-ipadic、リポジトリに含む)。
+// 無いときはローマ字→かなだけで引く。
 func options() gk.Options {
 	opts := gk.Options{Expander: gk.RomanKana, RomajiRules: romajiRules()}
-	data := os.Getenv("XDG_DATA_HOME")
-	if data == "" {
-		home, _ := os.UserHomeDir()
-		data = filepath.Join(home, ".local/share")
-	}
-	ipadic := filepath.Join(data, "lindera-ipadic")
+	home, _ := os.UserHomeDir()
+	ipadic := filepath.Join(home, ".config/mise/files/lindera-ipadic")
 	if _, err := os.Stat(ipadic); err == nil {
 		opts.ReadingDictionary = ipadic
 	}

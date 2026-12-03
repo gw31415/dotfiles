@@ -205,7 +205,6 @@ run = [
     'mise exec -- go env -w GOPATH="$HOME/.go"',
     # 辞書は 140 MB あり git に置けないので Release から取得する。取得失敗で bootstrap は止めない。
     "mise run jisyo || echo 'warning: myhugejisyo の取得に失敗 (後で mise run jisyo)' >&2",
-    "mise run ipadic || echo 'warning: IPADIC の取得に失敗 (後で mise run ipadic)' >&2",
 ]
 
 # gw31415/myhugejisyo の最新 Release から UTF-8 の SKK 辞書を ~/.skk へ置く。
@@ -252,34 +251,6 @@ exec "$bin" "$HOME/.skk/user-jisyo.utf8" "$HOME/.skk/SKK-JISYO.myhugejisyo.utf8"
 '''
 
 # goda-anymotion.vim の kasane エンジン (config/goda-anymotion/main.go) が本文の漢字に
-# 読みを付ける Lindera IPADIC を置く。版と SHA-256 を固定し、同じ版が置いてあれば何もしない。
-# 版を上げたら Neovim で :call goda_anymotion#build() (起動中のバイナリが読み直す)。
-[tasks.ipadic]
-description = "Download Lindera IPADIC into ~/.local/share/lindera-ipadic"
-run = '''
-set -eu
-version=7.2.0
-want=0c022e2bfcf9c406ac0a8e0f3e6fdf00ebf57c24c6c571e868b99df484f39e71
-url="https://github.com/lindera/lindera/releases/download/v$version/lindera-ipadic-$version.zip"
-data="${XDG_DATA_HOME:-$HOME/.local/share}"
-dir="$data/lindera-ipadic"
-if [ "$(cat "$dir/.version" 2>/dev/null)" = "$version" ]; then
-  echo "lindera-ipadic $version is up to date"
-  exit 0
-fi
-sum() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
-curl -fL --retry 3 -o "$tmp/ipadic.zip" "$url"
-[ "$(sum "$tmp/ipadic.zip")" = "$want" ] || { echo "lindera-ipadic-$version.zip の SHA-256 が一致しない" >&2; exit 1; }
-unzip -q "$tmp/ipadic.zip" -d "$tmp"
-echo "$version" > "$tmp/lindera-ipadic/.version"
-mkdir -p "$data"
-rm -rf "$dir"
-mv "$tmp/lindera-ipadic" "$dir"
-echo "updated $dir ($version)"
-'''
-
 [tasks.update]
 description = "Update declarative system packages, mise tools, and fish plugins"
 run = [
@@ -289,5 +260,4 @@ run = [
     "mise exec -- pez upgrade",
     "mise exec -- pez doctor",
     "mise run jisyo",
-    "mise run ipadic",
 ]

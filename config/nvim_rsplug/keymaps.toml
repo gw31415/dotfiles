@@ -187,7 +187,7 @@ lua_before = '''
 vim.g['goda_anymotion#config_dir'] = vim.fn.expand '~/.config/mise/config/goda-anymotion'
 vim.g['goda_anymotion#engine'] = 'goda:kasane'
 vim.g['goda_anymotion#labels'] = 'UHETONASPGIDKBJM'
--- kasane エンジンの設定 (Dvorak のローマ字表、IPADIC) は config/goda-anymotion/main.go
+-- kasane エンジンの設定 (Dvorak のローマ字表、IPADIC は files/lindera-ipadic) は config/goda-anymotion/main.go
 vim.keymap.set('n', '<Space>', '<Cmd>call goda_anymotion#jump()<CR>')
 '''
 # rsplug は更新のたびにプラグインの置き場所を変えるので、goda.vim の自動ビルドが
