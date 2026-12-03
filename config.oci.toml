@@ -36,6 +36,7 @@
 #      (root:ubuntu 0750)。profiles.json がこの path を指す。
 #    - oci/dev-session-mcp/profiles.json → /etc/dev-session-mcp/ (root:ubuntu, dir 0750, file 0640)。
 #      instructions.md (ホストの約束事) も同じ場所に置く。
+#      instructions.md には wake-mac の使い方 (host-network プロファイルで実行) も書いてある。
 #    - oci/libexec/dev-session-mcp-stdio → /usr/local/libexec/ (0755)
 #    - oci/systemd/dev-session-mcp-http.service → /etc/systemd/system/
 #    - ★ Cloudflare Tunnel: ダッシュボード (remotely managed) で dev-session-mcp.amas.dev →
@@ -78,6 +79,13 @@
 #    - bot を守る: oci/systemd/discord-secretary-bot@.service.d/ → /etc/systemd/system/ の同名へ
 #      (OOMScoreAdjust=-500。本体の unit は botctl install が上書きするので drop-in にしている)。
 #        sudo systemctl daemon-reload && sudo systemctl restart discord-secretary-bot@prod discord-secretary-bot@dev
+# 11. wake-mac (Mac に USB キーボードとして挿した Pi Zero W「wakepi」経由で Mac をスリープから起こす):
+#    - gw31415/wakepi の vps/wake-mac → /usr/local/bin/wake-mac (0755)
+#    - /etc/wakepi/wake-mac.conf (0644): WAKEPI_HOST=wakepi、WAKEPI_USER=ama、
+#      WAKEPI_KEY=/home/ubuntu/.ssh/wakepi_ed25519、WAKEPI_KNOWN_HOSTS=/home/ubuntu/.ssh/known_hosts.wakepi
+#    - ★ ~/.ssh/wakepi_ed25519 を作り直し、公開鍵を wakepi の ~ama/.ssh/authorized_keys に
+#      `restrict,command="sudo -n /usr/local/sbin/wake-mac"` 付きで登録する
+#    - ssh-keyscan -t ed25519 wakepi > ~/.ssh/known_hosts.wakepi
 #
 # ─── 置かないもの ─────────────────────────────────────────────────────
 # 秘密の値と、非公開ソフトウェア (Rex 等のクローズドベータ) の入手方法

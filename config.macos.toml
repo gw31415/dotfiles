@@ -5,6 +5,10 @@
 [tools]
 # CoreAudio のルーティング (BlackHole 2ch と組み合わせて使う)。
 "github:gw31415/audiorouter" = "latest"
+# wakepi の Mac 側常駐アプリ (WakepiScreenlock.app。下の launchd agent wakepi-screenlock が起動する)。
+# リリースの zip は WakepiScreenlock.app を 1 つだけ含むので、strip_components = 0 で .app の形のまま展開させる。
+# 版を上げるとアプリの署名 (cdhash) が変わり、初回だけキーチェーンが保存済みパスワードの使用許可を求める。
+"github:gw31415/wakepi" = { version = "0.2.1", strip_components = 0 }
 
 # APFS のクローンで重複ファイルを置き換える。brew formula が無いので GitHub Releases から入れる。
 # tag が release-X.Y.Z なので version_prefix で外す。リリースが全て prerelease で latest が解決できないため版を固定する。
@@ -464,3 +468,24 @@ keep_alive = true
 throttle_interval = 30
 stdout_path = "~/Library/Logs/skkserv.log"
 stderr_path = "~/Library/Logs/skkserv.log"
+
+# wakepi (Mac を USB キーボードとして起こす Pi Zero W) が疎通 OK の間だけ、スリープ後の画面ロックを外す
+# (gw31415/wakepi の mac/。上の tools の github:gw31415/wakepi で入れる)。
+# 通知 (UserNotifications) のため、mise の install 先の .app を LaunchServices に登録してから起動する。
+[bootstrap.macos.launchd.agents.wakepi-screenlock]
+program = "/bin/bash"
+args = [
+    "-c",
+    """
+  app="$(mise where github:gw31415/wakepi)/WakepiScreenlock.app"
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app"
+  exec "$app/Contents/MacOS/wakepi-screenlock"
+  """,
+]
+environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:{{ env.HOME }}/.local/bin:/opt/homebrew/bin:/usr/bin:/bin" }
+working_directory = "~"
+run_at_load = true
+keep_alive = true
+throttle_interval = 30
+stdout_path = "~/Library/Logs/wakepi-screenlock.log"
+stderr_path = "~/Library/Logs/wakepi-screenlock.log"
