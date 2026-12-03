@@ -2,6 +2,26 @@
 -- 設定 (languageServers 等) は ~/.config/kakehashi/kakehashi.toml に一元管理されており、
 -- Neovim 側はサーバの起動のみを行う。
 
+-- 組み込みの treesitter ハイライタを止めたバッファの構文木を、表示範囲だけ更新し続ける。
+-- vim.treesitter.stop() はハイライタと一緒に「描画のたびに parse する」処理も止めるため、
+-- そのままだと構文木が編集に追従せず、injection (TOML 内の Lua など) も解析されない。
+-- ibl・rainbow-delimiters・textobject など構文木を読むだけの機能が古い木を見てしまう。
+-- 描画はせず parse だけを行う (ハイライタの on_win と同じ範囲)。
+local parse_ns = vim.api.nvim_create_namespace('kakehashi.treesitter_parse')
+---@type table<integer, true>
+local parse_bufs = {}
+vim.api.nvim_set_decoration_provider(parse_ns, {
+    on_win = function (_, _, bufnr, toprow, botrow)
+        if parse_bufs[bufnr] then
+            local ok, parser = pcall(vim.treesitter.get_parser, bufnr, nil, { error = false })
+            if ok and parser then
+                pcall(parser.parse, parser, { toprow, botrow + 1 })
+            end
+        end
+        return false
+    end,
+})
+
 ---@type vim.lsp.Config
 return {
     cmd = { 'kakehashi' },
@@ -28,6 +48,14 @@ return {
             callback = function ()
                 vim.opt_local.syntax = 'OFF'
                 vim.treesitter.stop(bufnr)
+                parse_bufs[bufnr] = true
+            end
+        })
+        vim.api.nvim_create_autocmd('BufWipeout', {
+            buffer = bufnr,
+            once = true,
+            callback = function ()
+                parse_bufs[bufnr] = nil
             end
         })
     end
