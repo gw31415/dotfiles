@@ -35,7 +35,7 @@ vim.cmd [[
 	cno <c-e> <end>
 ]]
 
--- init.lua で止めておいた matchit をここで読む
+-- lib.toml の lua_start で止めておいた matchit をここで読む
 vim.g.loaded_matchit = nil
 vim.cmd.packadd 'matchit'
 
@@ -89,7 +89,7 @@ vim.api.nvim_create_autocmd({ 'VimEnter', 'DirChanged', 'BufEnter' }, {
 -- 末尾に足すので、Neovim 同梱のパーサ・クエリ (lua・vim・markdown 等) が優先される。
 -- パーサは kakehashi が開いた言語ごとに自動で入れる。
 do
-    -- kakehashi の injections.scm を Neovim で使うための #offset! の補正 (init.lua 参照)
+    -- kakehashi の injections.scm を Neovim で使うための #offset! の補正 (tweaks.toml の kakehashi の lua_start 参照)
     require 'workarounds.offset_newline'.setup()
 
     local dirs = {}
