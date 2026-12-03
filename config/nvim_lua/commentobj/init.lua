@@ -12,7 +12,7 @@
 -- 対象の探し方 (vim-textobj-comment と同じ順):
 --   1. カーソル位置のコメント
 --   2. カーソル行の、カーソルより右にあるコメント (行末コメントなど)
---   3. カーソル行のすぐ上の行にある、行全体のコメント (離れたコメントは対象にしない)
+--   3. カーソル行より上で、最も近い行全体のコメント (間にコードがあってもよい)
 -- 行全体を占める単一行コメントが連続しているときは 1 つにまとめる。
 --
 -- プラグイン化するときは、このディレクトリを lua/commentobj/ として丸ごと移し、
@@ -56,27 +56,42 @@ end
 -- ---------------------------------------------------------------------------
 -- コメントノードの探索
 
--- `doc_comment` のように comment の中に入れ子の comment ノードがあるので、一番外側を取る
-local function outer_comment(node)
-    while true do
-        local p = node:parent()
-        if p and is_comment_type(p:type()) then node = p else return node end
-    end
+-- (row, col) を含むコメントノードのうち、一番外側のもの。無ければ nil。
+-- nvim-treesitter などの injection は、コメントの中に別の言語 (`comment` の TODO、luadoc) を
+-- 入れる。カーソル位置の一番内側のノードはその言語のものになり、コメントのノードではない。
+-- そのため位置を含む全ての構文木を見て、コメントの型のノードで一番大きいものを選ぶ。
+local function outer_comment_at(buf, row, col)
+    local ok, parser = pcall(vim.treesitter.get_parser, buf)
+    if not ok or not parser then return nil end
+    local best, best_size
+    parser:for_each_tree(function(tree)
+        local node = tree:root():descendant_for_range(row, col, row, col)
+        while node do
+            if is_comment_type(node:type()) then
+                local sr, sc, er, ec = node:range()
+                -- 位置が範囲の内側にあるものだけ (終端は排他)
+                local inside = (row > sr or (row == sr and col >= sc)) and (row < er or (row == er and col < ec))
+                local size = (er - sr) * 100000 + (ec - sc)
+                if inside and (not best_size or size > best_size) then
+                    best, best_size = { sr, sc, er, ec }, size
+                end
+            end
+            node = node:parent()
+        end
+    end)
+    return best
 end
 
 -- (row, col) にあるコメントの範囲。無ければ nil
 local function comment_at(buf, row, col)
-    local ok, node = pcall(vim.treesitter.get_node, {
-        bufnr = buf, pos = { row, col }, ignore_injections = false,
-    })
-    if not ok or not node or not is_comment_type(node:type()) then return nil end
-    local sr, sc, er, ec = outer_comment(node):range()
+    local r = outer_comment_at(buf, row, col)
+    if not r then return nil end
     -- 行末の改行まで含む文法がある: 前の行の末尾までに直す
-    if ec == 0 and er > sr then
-        er = er - 1
-        ec = #line_at(buf, er)
+    if r[4] == 0 and r[3] > r[1] then
+        r[3] = r[3] - 1
+        r[4] = #line_at(buf, r[3])
     end
-    return { sr, sc, er, ec }
+    return r
 end
 
 -- コメントの前後が空白だけか (その行をコメントだけが占めているか)
@@ -105,9 +120,12 @@ local function find_comment(buf, row, col)
         if r and r[1] == row then return r end
     end
 
-    -- すぐ上の行にある行全体のコメント (コード行の説明コメント)。
-    -- 間にコードや空行を挟んだ遠いコメントは対象にしない: 離れたコメントを黙って消してしまう
-    return row > 0 and full_line_comment_at(buf, row - 1) or nil
+    -- 上にある最も近い行全体のコメント (間にコードや空行があってもよい)
+    for rr = row - 1, 0, -1 do
+        r = full_line_comment_at(buf, rr)
+        if r then return r end
+    end
+    return nil
 end
 
 -- 行全体を占める単一行コメントが連続していたら 1 つにまとめる
