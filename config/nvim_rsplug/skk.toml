@@ -11,9 +11,9 @@ vim.g['goda_skk#config_dir'] = vim.fn.expand '~/.config/mise/config/goda-skk'
 vim.keymap.set({ 'i', 'c', 't' }, '<C-j>', '<Plug>(goda-skk-enable)')
 '''
 # rsplug は更新のたびにプラグインの置き場所を変えるので、goda.vim の自動ビルドが
-# 更新に気付かないことがある。置き場所が変わっていたら作り直す (詳細は nvim_lua/goda_rsplug.lua)。
+# 更新に気付かないことがある。置き場所が変わっていたら作り直す (詳細は nvim_lua/workarounds/goda_rsplug.lua)。
 lua_after = '''
-require 'goda_rsplug'.rebuild_if_moved 'skk'
+require 'workarounds.goda_rsplug'.rebuild_if_moved 'skk'
 
 -- 変換中の文字列 (▽ の読み・▼ の候補) を反転で示す。
 -- モード表示は入力カーソルの横の state popup。色はモードごと。

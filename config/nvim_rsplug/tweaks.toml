@@ -438,8 +438,8 @@ require 'incline'.setup {
 on_event = "VeryLazy"
 lua_after = '''
 vim.lsp.enable 'kakehashi'
--- WORKAROUND: kakehashi#1179 の要求詰まりを自動再起動で回避 (lua/kakehashi_watchdog.lua)。直ったらこの行とファイルを消す
-require 'kakehashi_watchdog'.setup()
+-- WORKAROUND: kakehashi#1179 の要求詰まりを自動再起動で回避 (nvim_lua/workarounds/kakehashi_watchdog.lua)。直ったらこの行とファイルを消す
+require 'workarounds.kakehashi_watchdog'.setup()
 '''
 
 [[plugins]]
