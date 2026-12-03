@@ -6,7 +6,7 @@ paths:
 
 # mise ツール追加時のバックエンド選定
 
-対象: 上記いずれかの config ファイルにある `[tools]`。
+対象: `config.toml`・`config.<env>.toml` にある `[tools]`。
 
 優先順位:
 
