@@ -116,6 +116,11 @@ vim.keymap.set(
     { 'n', 'x' }, 'gq', function () return vim.fn['operator#stay_cursor#wrapper'] 'gq' end,
     { expr = true, remap = true, replace_keycodes = false }
 )
+-- gq が g@ に化けるので gqq の 2 打目は無効なモーション g@q になる。行単位は _ で渡す
+vim.keymap.set(
+    'n', 'gqq', function () return vim.fn['operator#stay_cursor#wrapper'] 'gq' .. '_' end,
+    { expr = true, remap = true, replace_keycodes = false }
+)
 '''
 
 [[plugins]]
