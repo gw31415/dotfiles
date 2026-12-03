@@ -2,7 +2,7 @@ vim.loader.enable()
 
 -- kakehashi の queries/ (TOML の lua_* の injection) を Neovim の treesitter でも使う。
 -- kakehashi/ 配下に queries/ 以外の runtime 用ディレクトリ (lua/・plugin/ 等) を足すと
--- Neovim にも効くので、足すときは競合しないか確認する (AGENTS.md 参照)。
+-- Neovim にも効くので、足すときは競合しないか確認する (.claude/rules/kakehashi-runtimepath.md 参照)。
 vim.opt.runtimepath:append(vim.fn.expand '~/.config/kakehashi')
 -- 上の injections.scm を Neovim で使うための #offset! の補正。
 require 'workarounds.offset_newline'.setup()
