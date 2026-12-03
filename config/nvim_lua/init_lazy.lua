@@ -103,10 +103,10 @@ do
 
     -- kakehashi が付かないバッファでも使うパーサは、無ければ kakehashi に入れさせる
     -- (diff: actions-preview.nvim が delta 不在時のプレビューで vim.treesitter.start する)
-    for _, lang in ipairs { 'diff', 'toml' } do
-        local ok, loaded = pcall(vim.treesitter.language.add, lang)
+    do
+        local ok, loaded = pcall(vim.treesitter.language.add, 'diff')
         if not (ok and loaded) and vim.fn.executable 'kakehashi' == 1 then
-            vim.system { 'kakehashi', 'language', 'install', lang }
+            vim.system { 'kakehashi', 'language', 'install', 'diff' }
         end
     end
 
