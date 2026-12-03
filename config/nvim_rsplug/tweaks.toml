@@ -3,9 +3,12 @@ start = true
 repo = "navarasu/onedark.nvim"
 lua_after = '''
 -- 'background' (端末から自動検出) に合わせて dark / light を切り替える。背景は常に透過。
+-- 適用結果は colorscheme_cache に保存し、次の起動からは流し込むだけにする (起動 3ms 短縮)。
+-- setup は lualine の onedark テーマ等が読む vim.g.onedark_config を作るので毎回呼ぶ。
 local function apply_onedark()
-    require 'onedark'.setup { transparent = true, style = vim.o.background == 'light' and 'light' or 'dark' }
-    vim.cmd.colorscheme 'onedark'
+    local style = vim.o.background == 'light' and 'light' or 'dark'
+    require 'onedark'.setup { transparent = true, style = style }
+    require 'colorscheme_cache'.colorscheme('onedark', style)
 end
 apply_onedark()
 vim.api.nvim_create_autocmd('OptionSet', {
@@ -438,7 +441,7 @@ require 'incline'.setup {
 on_event = "VeryLazy"
 lua_after = '''
 vim.lsp.enable 'kakehashi'
--- WORKAROUND: kakehashi#1179 の要求詰まりを自動再起動で回避 (nvim_lua/workarounds/kakehashi_watchdog.lua)。直ったらこの行とファイルを消す
+-- WORKAROUND: kakehashi#1179 の要求詰まりを自動再起動で回避 (nvim/lua/workarounds/kakehashi_watchdog.lua)。直ったらこの行とファイルを消す
 require 'workarounds.kakehashi_watchdog'.setup()
 '''
 

@@ -35,7 +35,7 @@ vim.cmd [[
 	cno <c-e> <end>
 ]]
 
--- lua_start で止めておいた matchit をここで読む
+-- init.lua で止めておいた matchit をここで読む
 vim.g.loaded_matchit = nil
 vim.cmd.packadd 'matchit'
 
@@ -89,6 +89,9 @@ vim.api.nvim_create_autocmd({ 'VimEnter', 'DirChanged', 'BufEnter' }, {
 -- 末尾に足すので、Neovim 同梱のパーサ・クエリ (lua・vim・markdown 等) が優先される。
 -- パーサは kakehashi が開いた言語ごとに自動で入れる。
 do
+    -- kakehashi の injections.scm を Neovim で使うための #offset! の補正 (init.lua 参照)
+    require 'workarounds.offset_newline'.setup()
+
     local dirs = {}
     if vim.env.KAKEHASHI_DATA_DIR then
         table.insert(dirs, vim.env.KAKEHASHI_DATA_DIR)

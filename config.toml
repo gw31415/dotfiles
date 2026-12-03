@@ -174,9 +174,7 @@ ssh = "tssh"
 # ツールやアプリが書き出した補完がそのまま repo に入るようにする。
 [dotfiles]
 # エディタ
-"~/.config/nvim/after" = { source = "config/nvim_after", mode = "symlink" }
-"~/.config/nvim/init.lua" = { source = "config/nvim/init.lua", mode = "symlink" }
-"~/.config/nvim/lua" = { source = "config/nvim_lua", mode = "symlink" }
+"~/.config/nvim" = { source = "config/nvim", mode = "symlink" }
 "~/.config/kakehashi" = { source = "config/kakehashi", mode = "symlink" }
 # fish
 "~/.config/fish/completions" = { source = "config/fish_completions", mode = "symlink" }
