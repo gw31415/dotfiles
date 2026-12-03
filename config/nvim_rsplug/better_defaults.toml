@@ -216,8 +216,10 @@ repo = "gw31415/mkdir.vim"
 on_event = "BufWritePre"
 
 [[plugins]]
+# on_map = gc/gcc にはしない: rsplug の仮マッピングが Neovim 組み込みの gc/gcc を上書きし、
+# 読み込み後に仮マッピングを消すので、組み込みの gc/gcc ごと無くなってしまう。
 repo = "JoosepAlviste/nvim-ts-context-commentstring"
-on_map = { nxo = "gc", n = "gcc" }
+on_event = "VeryLazy"
 lua_after = '''
 require 'ts_context_commentstring'.setup { enable_autocmd = false }
 local get_option = vim.filetype.get_option
