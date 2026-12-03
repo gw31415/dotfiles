@@ -12,7 +12,7 @@
 -- 対象の探し方 (vim-textobj-comment と同じ順):
 --   1. カーソル位置のコメント
 --   2. カーソル行の、カーソルより右にあるコメント (行末コメントなど)
---   3. カーソル行より上で、最も近い行全体のコメント
+--   3. カーソル行のすぐ上の行にある、行全体のコメント (離れたコメントは対象にしない)
 -- 行全体を占める単一行コメントが連続しているときは 1 つにまとめる。
 --
 -- プラグイン化するときは、このディレクトリを lua/commentobj/ として丸ごと移し、
@@ -105,12 +105,9 @@ local function find_comment(buf, row, col)
         if r and r[1] == row then return r end
     end
 
-    -- 上にある最も近い行全体のコメント
-    for rr = row - 1, 0, -1 do
-        r = full_line_comment_at(buf, rr)
-        if r then return r end
-    end
-    return nil
+    -- すぐ上の行にある行全体のコメント (コード行の説明コメント)。
+    -- 間にコードや空行を挟んだ遠いコメントは対象にしない: 離れたコメントを黙って消してしまう
+    return row > 0 and full_line_comment_at(buf, row - 1) or nil
 end
 
 -- 行全体を占める単一行コメントが連続していたら 1 つにまとめる
