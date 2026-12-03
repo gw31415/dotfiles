@@ -1,9 +1,11 @@
 ;; extends
 ;; rsplug の TOML 内 lua_* キー (lua_after / lua_before / lua_start / ...) の
 ;; 文字列値を Lua として抜き出す。
-;; Neovim 側 config/nvim_after/queries/toml/injections.scm に対応する
-;; kakehashi 移植 (#lua-match? 版。kakehashi は #vim-match? を解さない)。
-;; emmylua_ls がブリッジ経由で診断・補完を提供する。
+;; kakehashi と Neovim の両方で使う (config/nvim_after/queries/toml/injections.scm は
+;; この file への symlink)。#vim-match? は kakehashi が解さないので #lua-match? を使う。
+;; kakehashi では emmylua_ls がブリッジ経由で診断・補完を提供し、Neovim では
+;; treesitter を読む機能 (ibl のスコープ表示、rainbow-delimiters、textobject など) が
+;; 埋め込み Lua のブロックを辿れるようにする。
 ;; 三重引用 (offset 3) と単引用 (offset 1) で規則を分け、重複領域を作らない。
 ;; 複数行文字列 ('''直後に改行) は先頭改行を範囲外にする (offset 4 = ''' + \n、
 ;; CRLF は offset 5)。仮想文書が "\n..." で始まると下流フォーマッタが先頭空行を

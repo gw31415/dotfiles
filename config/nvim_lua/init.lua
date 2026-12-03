@@ -1,5 +1,8 @@
 vim.loader.enable()
 
+-- kakehashi 用の injections.scm を Neovim でも使うための #offset! の補正。
+require 'workarounds.offset_newline'.setup()
+
 -- vim-guise は自分の環境変数に GUISE_NVIM_ADDRESS を入れ、:terminal の子 nvim に受け渡す。
 -- :restart の新サーバーはこれを古い値のまま継ぐので、guise が自分を子と誤認して
 -- 死んだソケットへ接続し「connection failed: connection refused」を出す。
