@@ -59,14 +59,15 @@ vim.api.nvim_create_autocmd('FileType', {
     callback = function () require 'workarounds.offset_newline'.setup() end,
 })
 
--- vim-guise は自分の環境変数に GUISE_NVIM_ADDRESS を入れ、:terminal の子 nvim に受け渡す。
+-- vim-guise は自分の環境変数に GUISE_ADDRESS を入れ、:terminal の子 nvim に受け渡す。
 -- :restart の新サーバーはこれを古い値のまま継ぐので、guise が自分を子と誤認して
--- 死んだソケットへ接続し「connection failed: connection refused」を出す。
+-- 死んだソケットへ接続し「guise is disabled due to connection failure」を出す。
 -- 本物の子は親のジョブとして起動されるので $NVIM (親の v:servername) を持つが、
--- :restart の新サーバーは持たない。$NVIM が無いときの GUISE_NVIM_ADDRESS は捨てる。
+-- :restart の新サーバーは持たない。$NVIM が無いときの GUISE_ADDRESS は捨てる。
 -- (0.12 は端末で打った nvim も --embed で起動するので、argv では区別できない)
-if vim.env.GUISE_NVIM_ADDRESS and not vim.env.NVIM then
-    vim.env.GUISE_NVIM_ADDRESS = nil
+-- guise の書き直しで変数名が GUISE_NVIM_ADDRESS から変わったので、名前が変わったら合わせる。
+if vim.env.GUISE_ADDRESS and not vim.env.NVIM then
+    vim.env.GUISE_ADDRESS = nil
 end
 
 --------------------------------------------------------------------------------
