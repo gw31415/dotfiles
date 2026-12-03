@@ -23,11 +23,13 @@ repo = "stevearc/conform.nvim"
 on_event = ["BufWritePre", "LspAttach"]
 on_cmd = "ConformInfo"
 lua_after = '''
-require 'conform'.setup {}
+-- フォーマッタ未登録の filetype (kakehashi の注入言語など) でも gq が LSP の範囲整形まで届くように
+require 'conform'.setup { default_format_opts = { lsp_format = 'fallback' } }
 vim.api.nvim_create_autocmd('LspAttach', {
     callback = function (args)
         local bufopts = { silent = true, buffer = args.buf }
-        vim.opt_local.formatexpr = 'v:lua.require"conform".formatexpr()'
+        -- v:lua.require"..." は式として不正 (E15) で、gq が黙って組み込みの文章整形に落ちる
+        vim.bo[args.buf].formatexpr = "v:lua.require'conform'.formatexpr()"
 
         vim.keymap.set('n', 'K', function ()
             local winid = require 'ufo'.peekFoldedLinesUnderCursor()
