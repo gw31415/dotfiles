@@ -12,7 +12,6 @@ repo = "akinsho/flutter-tools.nvim"
 on_ft = "dart"
 lua_after = '''
 require 'flutter-tools'.setup {
-    flutter_lookup_cmd = 'mise where flutter',
     lsp = {
         color = {
             enabled = true,
