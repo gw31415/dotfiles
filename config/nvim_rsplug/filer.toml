@@ -1,13 +1,53 @@
 [[plugins]]
 repo = "A7Lavinraj/fyler.nvim@stable"
 depends = "mini.icons"
-on_event = "VimEnter"
 on_cmd = "Fyler"
 on_map = { n = '<c-n>' }
+lua_start = '''
+-- ディレクトリを開いたら fyler で開く (netrw の代わり。netrw は lib.toml で止めてある)。
+-- fyler の use_as_default_explorer と同じことをここで書く。use_as_default_explorer は
+-- setup で autocmd を作るので fyler を起動時に読む必要があるが、こうすれば
+-- ディレクトリを開いたとき (require 'fyler' で rsplug が読む) まで読まずに済む。
+local group = vim.api.nvim_create_augroup('fyler_default_explorer', {})
+
+local function open_directory(buf)
+    local path = vim.api.nvim_buf_get_name(buf)
+    if path == '' or vim.fn.isdirectory(path) == 0 then return end
+    vim.api.nvim_buf_delete(buf, { force = true })
+    vim.schedule(function () require 'fyler'.open { root_path = path } end)
+end
+
+vim.api.nvim_create_autocmd('BufEnter', {
+    group = group,
+    callback = function (args)
+        -- 起動中のものは下の VimEnter で扱う
+        if vim.v.vim_did_enter == 1 then open_directory(args.buf) end
+    end,
+})
+
+-- 起動引数のディレクトリは VimEnter で開く。ただし :restart は元の引数 (ディレクトリ) の
+-- まま新しい Nvim を起こし、UI が付いた後でセッションを復元する。ここで開くと fyler の
+-- open (schedule 済み) が復元の後に走り、今のバッファがディレクトリに置き換わる。
+-- 再起動時はディレクトリバッファを消すだけにする。
+vim.api.nvim_create_autocmd('VimEnter', {
+    group = group,
+    once = true,
+    callback = function ()
+        local buf = vim.api.nvim_get_current_buf()
+        if vim.fn.isdirectory(vim.api.nvim_buf_get_name(buf)) == 0 then return end
+        if vim.v.startreason == 'restart' then
+            vim.api.nvim_buf_delete(buf, { force = true })
+        else
+            open_directory(buf)
+        end
+    end,
+})
+'''
 lua_after = '''
 require 'fyler'.setup {
     extensions = { trash = { enabled = true }, git = { enabled = true } },
-    use_as_default_explorer = true,
+    -- ディレクトリの差し込みは lua_start で自前で行う
+    use_as_default_explorer = false,
     integrations = { icon = 'mini_icons' },
     ui = { indent_guides = true },
     mappings = {
@@ -103,18 +143,6 @@ require 'fyler'.setup {
         }
     }
 }
-
--- 起動引数のディレクトリバッファは setup 前に開かれているので、ここで改めて開く。
--- ただし :restart は元の引数（ディレクトリ）のまま新しい Nvim を起こし、UI が付いた後で
--- セッションを復元する。ここで開くと fyler の open（schedule 済み）が復元の後に走り、
--- 今のバッファがディレクトリに置き換わる。再起動時はディレクトリバッファを消すだけにする。
-if vim.fn.isdirectory(vim.api.nvim_buf_get_name(0)) == 1 then
-    if vim.v.startreason == 'restart' then
-        vim.api.nvim_buf_delete(0, { force = true })
-    else
-        vim.cmd 'doautocmd BufEnter'
-    end
-end
 
 vim.keymap.set(
     'n', '<c-n>', function () require 'fyler'.toggle { kind = 'floating' } end, { desc = 'Toggle Fyler View' }
