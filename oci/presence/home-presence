@@ -235,8 +235,14 @@ def make_handler(cfg, p, hub):
     class H(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
-        def log_message(self, *a):
+        def log_message(self, fmt, *a):
             pass
+
+        def log_request(self, code="-", size="-"):
+            # 届かない・断られたときに分かるよう、200 以外だけ残す
+            if str(code) != "200":
+                print(f"home-presence: {self.client_address[0]} {self.command} {self.path} -> {code}",
+                      file=sys.stderr, flush=True)
 
         def _auth(self):
             h = self.headers.get("Authorization", "")
