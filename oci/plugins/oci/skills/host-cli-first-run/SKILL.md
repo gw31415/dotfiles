@@ -1,28 +1,28 @@
 ---
 name: "host-cli-first-run"
-description: "dev-session-mcp 経由でホストの CLI(cf、audiveris-native など)を使うときの共通ルール。存在確認をせず直接実行し、失敗したときだけ導入する。"
+description: "OCI サーバーの CLI(cf、audiveris-native など)を claude.ai の oci_exec などで使うときの共通ルール。存在確認をせず直接実行し、失敗したときだけ導入する。"
 ---
 
 # ホストの CLI は「ある前提で直接実行」する
 
 実行場所: oci。
 
-dev-session-mcp の先のホストで CLI を使うときの共通ルール。`dev-session-cli` スキルの「手順 3 の 1(CLI を `command -v` で確かめる)」の代わりにこちらを使う。
+OCI の CLI を使うときの共通ルール。claude.ai からは mcp.amas.dev のコネクタの `oci_exec` で実行する(入り方は `reach` スキル)。
 各 CLI のスキルには CLI 固有の知識(コマンド・導入手順・認証)だけを置き、存在確認と導入の一般論はここに任せる。
 
 ## 1. 事前確認をしない
 
 「あるか見に行く」だけの呼び出しはしない。導入済みの前提で、最初から本来のコマンドを実行する。
 
-`start_execution(command=["bash","-lc","<cli> <引数>"], profile="host", io="pipes")`
+`oci_exec(command="<cli> <引数>", cwd="<作業ディレクトリ>")`
 
-失敗そのものが確認になるので、成功したときの追加コストはゼロ。
+`oci_exec` は `sh -c` で、ログインシェルの環境(mise の shims、`~/.local/bin` など)が効く。失敗そのものが確認になるので、成功したときの追加コストはゼロ。
 
 ## 2. 失敗したときの読み方
 
 `command not found` / 終了コード 127 のときだけ、次を行う。
 
-1. PATH の問題か未導入かを切り分ける: `["bash","-lc","ls ~/.local/bin ~/.cargo/bin ~/.local/share/mise/shims /usr/local/bin 2>/dev/null | grep -i <cli>"]`。
+1. PATH の問題か未導入かを切り分ける: `ls ~/.local/bin ~/.cargo/bin ~/.local/share/mise/shims /usr/local/bin 2>/dev/null | grep -i <cli>`。
 2. 見つかったら絶対パスで実行して続行する。PATH を直す方法はユーザーに提案するだけにとどめる。
 3. 本当に無ければ導入へ進む。
 
@@ -30,17 +30,17 @@ dev-session-mcp の先のホストで CLI を使うときの共通ルール。`d
 
 ## 3. 導入(ユーザーの了承を得てから)
 
-- 対象 CLI のスキルの導入手順を `host` で実行する。無ければ公式ドキュメントを調べる。
+- 対象 CLI のスキルの導入手順を実行する。無ければ公式ドキュメントを調べる。
 - `sudo` を勝手に使わない。作業ディレクトリ外の削除・上書き・常駐プロセスの起動も実行前に確認する。
 - 導入後は `<cli> --version` で確認し、導入先パスをユーザーに伝える。
-- 「<cli> を <パス> に導入した」と会話に明記する(メモリに残るのはユーザーの発言経由なので、ユーザーにも「導入済み」と言ってもらえると確実)。
 
-## 4. 実行枠が満杯のとき
+## 4. 長い実行と出力
 
-`recovery capacity occupied by unfinished/unknown work; no execution started` は、ホスト側の実行枠が埋まっているという意味。別セッションでも同じになる。同じ要求を繰り返さず、ユーザーに未完了の実行の整理を頼む。
-実行結果が不明(タイムアウト・切断)のときも再送せず、`read_execution` で始まったかを確かめる。
+- `oci_exec` は 45 秒で返る。越えたらセッションが残るので、同じ要求を出し直さず `oci_capture` で続きを読み、終わったら `oci_kill` でそのセッションを消す。
+- 出力は端末の画面を読み取ったもの。標準出力と標準エラーは分かれず、長い行は折り返される。大きな出力・正確さが要る出力は、ファイルに書いて `oci_file_read` で読む。
+- ファイルを置くときは `oci_file_write`(テキストか base64)。画像は `oci_file_read` で画像として見られる。
 
 ## 5. 注意
 
-- `list_sessions` は実行履歴を全件返すので巨大になる。「導入済みか」の検索には使わない。
 - 認証情報はチャットに貼らせない、出力に出さない。
+- 自分で作った Rex のセッションと一時ファイルは消す。Ama のセッションには触らない。

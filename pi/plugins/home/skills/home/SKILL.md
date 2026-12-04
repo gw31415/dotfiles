@@ -27,8 +27,7 @@ ssh -F ~/.ssh/config wakepi <コマンド> [引数...]
 ssh -F ~/.ssh/config wakepi help          # 使えるコマンドの一覧と説明
 ```
 
-- `~/.ssh/config` に `Host wakepi` (agent ユーザーと専用の鍵) があるホスト (VPS) で実行する。そのホストのシェルが使えないとき (Claude.ai など) は、そこにつながる MCP (dev-session-mcp など) で実行する。dev-session-mcp なら **host-network** プロファイル (isolated では名前解決できない)。
-- `-F ~/.ssh/config` は付ける。dev-session-mcp の中では /etc/ssh/ssh_config.d を読めず、付けないと ssh が止まる。
+- `~/.ssh/config` に `Host wakepi` (agent ユーザーと専用の鍵) があるホスト (OCI) で実行する。claude.ai で `pi_` の道具が無く `oci_exec` があるときは、`oci_exec` でこのコマンドを実行する。
 - 引数はシェルと同じようにクォートで区切られるが、シェルは通らない。`|` `;` `$()` `>` は使えないので、組み合わせは呼ぶ側でする。入力は標準入力で渡せる。
 - どのホストから呼べるか分からなければ、ユーザーに聞く。
 
@@ -136,7 +135,6 @@ Smart Life アプリ (Tuya) の照明を LAN 内で操作する。1 回 10–20 
 - `print` のオプション: `--sides one|long|short` (両面。long は長辺とじ)、`--color color|mono`、`--pages 1-3,5` (N は最後のページ)、`--copies 1-20`、`--type` (中身から当てられないとき: pdf png jpg gif bmp tiff svg html txt epub xps cbz)。何も付けなければ片面・カラー・1 部。
 - 受け付けるのは PDF・画像・SVG・HTML・テキスト (UTF-8、日本語可)、32 MB まで。用紙は A4 だけ。画像と SVG は用紙いっぱいに、PDF は原寸 (大きければ縮める)、横長のページは回して縦に置く。HTML とテキストは A4 に流し込む (CSS は一部だけ効く)。見た目を決めたいものは手元で A4 の PDF にしてから送る。
 - Pi Zero で 1 ページずつラスタにする (1 ページ数秒) ので、送り終えるまで少しかかる。`print` は送り終えたところで `{"job_id": 12, "state": "processing", "pages": 3, "sheets": 3, ...}` を出す。
-- dev-session-mcp では argv にリダイレクトを書けないので `sh -c 'ssh -F ~/.ssh/config wakepi printer print < /path/doc.pdf'` のようにする。
 - `status` の `supplies` はトナーの残り (%)、`low` は残りが少ない色、`state` が `stopped` や `reasons` に `media-empty` (紙切れ)・`media-jam` (紙詰まり)・`toner-empty` などがあれば、印刷できない理由。`alerts` はプリンタの表示 (「スリープ」などはふつう)。
 - 紙とトナーを使うので、ユーザーが頼んだものだけを刷る。部数・両面・カラーの指定がなければ既定 (1 部・片面・カラー) で、10 枚を超えそうなら `--dry-run` で枚数を出して一言確かめてから。
 - `プリンタ … が応答せず、LAN にも見つからない` はプリンタの電源か Wi-Fi。ユーザーに伝えて止める。何度も送らない (同じものが何枚も出る)。

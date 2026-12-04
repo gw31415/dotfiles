@@ -14,24 +14,22 @@ Mac・OCI・Pi は Tailscale でじかにつながっている。Mac と OCI は
 | 名前 | 実体 | 入っているもの |
 |---|---|---|
 | claude.ai | Web・デスクトップ・モバイルのチャット、クラウドのセッション | ホストのシェルは無い。あるのは会話ごとに消えるサンドボックスとコネクタ。tailnet には入っていない |
-| oci | OCI のサーバー（ubuntu、arm64、ホスト名 `oci-ama-private-work`）。dev-session-mcp の先にあるホスト | CLI 一式（mise、gh、cf、rex など）、wakepi への ssh |
+| oci | OCI のサーバー（ubuntu、arm64、ホスト名 `oci-ama-private-work`） | CLI 一式（mise、gh、cf、rex など）、wakepi への ssh |
 | mac | Ama の Mac（`amacbook`） | GUI アプリ、Homebrew、rex |
 | pi | 部屋の Raspberry Pi（`wakepi`）。家電とプリンタ、Mac を起こす | 許可されたコマンドだけ。エージェントも Rex も動かない |
 
-今どこにいるか分からなければ `hostname` と `uname -s` を見る。シェルが無く、dev-session-mcp のツール（`open_session` など）だけがあるなら claude.ai にいる。
+今どこにいるか分からなければ `hostname` と `uname -s` を見る。シェルが無く、`oci_exec` などのコネクタの道具だけがあるなら claude.ai にいる。
 
 ## 入り方
 
 | 今いる場所 ＼ 実行場所 | oci | mac | pi |
 |---|---|---|---|
 | claude.ai（mcp.amas.dev のコネクタあり） | `oci_exec` など | `mac_exec` など | `pi_aircon` など |
-| claude.ai（dev-session-mcp だけ） | dev-session-mcp（`profile="host"`） | oci に入ってから `rex -S mac …` | oci に入ってから `ssh -F ~/.ssh/config wakepi …` |
 | oci の Claude Code | そのまま | `rex -S mac …` | `ssh -F ~/.ssh/config wakepi …` |
 | mac の Claude Code | `rex -S oci …` | そのまま | `rex -S oci …` で oci に入ってから上と同じ |
 
 - claude.ai に `oci_`・`mac_`・`pi_` で始まる道具があれば、それをじかに呼ぶ（下の「MCP ポータルの道具」）。相手の環境へ 1 回で届き、oci を経由しない。
-- その道具が無い claude.ai からは、まず dev-session-mcp で oci に入る。そこから先は oci の行と同じ。dev-session-mcp の使い方（コマンドの実行、ファイルの読み書き、添付ファイルの受け渡し）は `dev-session-cli` スキルに従う。`rex` と `ssh` は `host` プロファイルで実行する（隔離プロファイルでは届かない）。
-- mcp.amas.dev のコネクタも dev-session-mcp のコネクタも無い会話では、どの環境にも入れない。会話側のサンドボックスに CLI を入れて代用せず、コネクタを有効にしてもらう。クラウドのセッションに Mac のフォルダやリモートコントロールがつながっていれば、Mac にはそれも使える。
+- mcp.amas.dev のコネクタが無い会話では、どの環境にも入れない。会話側のサンドボックスに CLI を入れて代用せず、コネクタを有効にしてもらう。クラウドのセッションに Mac のフォルダやリモートコントロールがつながっていれば、Mac にはそれも使える。
 - oci の CLI は `host-cli-first-run` スキルに従い、あるかどうかを先に確かめずに直接実行する。
 - pi で使えるコマンドは `home` スキルにある。
 

@@ -36,16 +36,6 @@
       "description": "部屋の Raspberry Pi (wakepi) で家電とプリンタを操作し、スリープ中の Mac を起こす"
     },
     {
-      "name": "dev-session-mcp",
-      "source": {
-        "source": "github",
-        "repo": "gw31415/dev-session-mcp"
-      },
-      "description": "dev-session-mcp の先のホストで CLI を動かす（dev-session-cli）",
-      "strict": false,
-      "skills": "./skills"
-    },
-    {
       "name": "audiveris-native",
       "source": {
         "source": "github",

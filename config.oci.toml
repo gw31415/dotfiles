@@ -9,7 +9,7 @@
 # root 権限の system service は `mise bootstrap` では入れず、下の手順で手で戻す。
 # 秘密でないファイルの写しは oci/ にある。秘密の値はこの repo に置かない。
 # (★ = 秘密。控えは取っていないので、作り直すときに発行し直す・ログインし直す。
-#  bot の .env と DB だけは Cloudflare に控えがある → 手順 7)
+#  bot の .env と DB だけは Cloudflare に控えがある → 手順 5)
 #
 # 0. 新しいインスタンス (Ubuntu, arm64)。ユーザーは ubuntu (uid 1001)。
 #    iptables はイメージ既定に加えて udp 61001-61999 (tsshd) を開ける:
@@ -25,67 +25,40 @@
 #        tailscale-archive-keyring は https://pkgs.tailscale.com/stable/ubuntu/ の手順どおり。
 #    tsshd は trzsz の PPA (https://launchpad.net/~trzsz/+archive/ubuntu/ppa)。
 # 3. ★ Tailscale: `sudo tailscale up` でログインし直す (ノード名 oci-ama-private-work)。
-# 4. cgroup 委譲 (dev-session-mcp の sandbox 用):
-#      oci/systemd/user@.service.d と user.slice.d を /etc/systemd/system/ の同名ディレクトリへ。
-# 5. dev-session-mcp:
-#    - バイナリは gw31415/dev-session-mcp (Rust、GitHub Release は無い) を mise でビルドする:
-#        mise install 'cargo:https://github.com/gw31415/dev-session-mcp@rev:ab7c5e27'
-#      できたものを /opt/dev-session-mcp/releases/<rev>/dev-session-mcp に置く (現行 ab7c5e27, 0.4.0)。
-#      rev を変えたら unit と libexec/dev-session-mcp-stdio の path も合わせる。
-#    - bwrap の固定版を /usr/local/libexec/dev-session-mcp/bwrap-0.9.0-1ubuntu0.3 に置く
-#      (root:ubuntu 0750)。profiles.json がこの path を指す。
-#    - oci/dev-session-mcp/profiles.json → /etc/dev-session-mcp/ (root:ubuntu, dir 0750, file 0640)。
-#      instructions.md (ホストの約束事) も同じ場所に置く。
-#      instructions.md には wake-mac の使い方 (host-network プロファイルで実行) も書いてある。
-#    - oci/libexec/dev-session-mcp-stdio → /usr/local/libexec/ (0755)
-#    - oci/systemd/dev-session-mcp-http.service → /etc/systemd/system/
-#    - ★ Cloudflare Tunnel: ダッシュボード (remotely managed) で dev-session-mcp.amas.dev →
-#      http://127.0.0.1:8808 のトンネルの token を取り直し、/etc/cloudflared/dev-session-mcp.token
-#      (root 0600) に置く。unit は oci/systemd/cloudflared-dev-session-mcp.service。
-#    - ★ OpenAI Secure MCP Tunnel: tunnel-client (openai/tunnel-client、現行 0.0.15) を mise で取り、
-#      /usr/local/bin に置く:
-#        mise install 'github:openai/tunnel-client[asset_pattern=tunnel-client-v*-linux-arm64.zip]@0.0.15'
-#      /etc/dev-session-mcp-tunnel/config.yaml (root:ubuntu 0640。tunnel_id と
-#      command /usr/local/libexec/dev-session-mcp-stdio、health 127.0.0.1:8080) と
-#      runtime-key (root 0600) を作る。tunnel_id と runtime-key は OpenAI 側で発行し直す。
-#      unit は oci/systemd/dev-session-mcp-tunnel.service。
-#    - sudo systemctl daemon-reload
-#      sudo systemctl enable --now dev-session-mcp-http cloudflared-dev-session-mcp dev-session-mcp-tunnel
-# 6. sidestore-reflector: gw31415/sidestore-tailscale を clone し、README の Install どおり
+# 4. sidestore-reflector: gw31415/sidestore-tailscale を clone し、README の Install どおり
 #      CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o sidestore-reflector ./cmd/sidestore-reflector
 #    でビルドして /usr/local/bin に置く (Go は mise の go)。
 #    oci/systemd/sidestore-reflector.service を入れて enable --now。
 #    ★ tailnet には別ノード sidestore-reflector として参加し直す (状態は /var/lib/private/sidestore-reflector)。
-# 7. discord-secretary-bot (rustxng, wasm-compiler を含む): gw31415/discord-secretary-bot の
+# 5. discord-secretary-bot (rustxng, wasm-compiler を含む): gw31415/discord-secretary-bot の
 #    README「本番と開発」と deploy/ (botctl install, rustxng-install, unit, AppArmor) に従う。
 #    prod/dev の .env (MASTER_KEY を含む) と data/bot.db は Cloudflare に毎日控えてある
 #    (Worker discord-secretary-bot-backup が R2 と Secrets Store を束ねる)。先に bot repo で
 #    cf auth login して `deploy/backup restore prod|dev` で取り出し、置いてから botctl install。
 #    そのあと `deploy/backup install` で毎日のバックアップを入れ直す (README「バックアップと復元」)。
-# 8. Rex (クローズドベータ。パッケージの入手方法はここに書かない。β の配布で rex を入れたあと):
+# 6. Rex (クローズドベータ。パッケージの入手方法はここに書かない。β の配布で rex を入れたあと):
 #    - oci/rex/accounts.jsonc → /etc/rex/accounts.jsonc
 #    - oci/rex/rex-login-server.service.d/ → /etc/systemd/system/rex-login-server.service.d/
 #    - sudo tailscale serve --bg --https=443 unix:/run/rex/serve.sock
 #    - sudo systemctl daemon-reload && sudo systemctl enable --now rex-login-server
-# 9. ★ 認証のやり直し: gh auth login (と gh auth setup-git)、Claude Code、Codex、Copilot、npm。
-# 10. メモリ枯渇でのハング対策 (2026-12-03 に重いビルドで応答不能になったため):
+# 7. ★ 認証のやり直し: gh auth login (と gh auth setup-git)、Claude Code、Codex、Copilot、npm。
+# 8. メモリ枯渇でのハング対策 (2026-12-03 に重いビルドで応答不能になったため):
 #    - スワップ 4GB (イメージ既定はスワップ無しで、溢れると OOM killer より先に固まる):
 #        sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile
 #        sudo mkswap /swapfile && sudo swapon /swapfile
 #        echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 #    - earlyoom (手順 2 で入れる): oci/earlyoom/earlyoom → /etc/default/earlyoom (0644)。
-#      ssh・tailscale・cloudflared・dev-session-mcp は避け、rustc・ld・mbx 等のビルドを先に落とす。
+#      ssh・tailscale・cloudflared は避け、rustc・ld・mbx 等のビルドを先に落とす。
 #        sudo systemctl enable --now earlyoom (設定を変えたら restart)
 #    - bot を守る: oci/systemd/discord-secretary-bot@.service.d/ → /etc/systemd/system/ の同名へ
 #      (OOMScoreAdjust=-500。本体の unit は botctl install が上書きするので drop-in にしている)。
 #        sudo systemctl daemon-reload && sudo systemctl restart discord-secretary-bot@prod discord-secretary-bot@dev
-# 11. wakepi (部屋の Raspberry Pi。家電の操作と、Mac に USB キーボードとして挿して Mac を起こす):
+# 9. wakepi (部屋の Raspberry Pi。家電の操作と、Mac に USB キーボードとして挿して Mac を起こす):
 #    - ★ ssh-keygen -t ed25519 -N "" -C agent@vps -f ~/.ssh/agent_ed25519 を作り直し、
 #      公開鍵を pi/deploy.py の AGENT_KEYS に入れて Mac から `mise run pi:apply`
 #    - oci/ssh/config → ~/.ssh/config (0600)。`ssh -F ~/.ssh/config wakepi <コマンド>` で呼ぶ
 #    - ssh-keyscan -t ed25519 wakepi > ~/.ssh/known_hosts.wakepi
-#    - instructions.md にも呼び方を書いてある
-# 12. 在宅判定 (home-presence、user unit。下の [bootstrap.linux.systemd.units.home-presence]):
+# 10. 在宅判定 (home-presence、user unit。下の [bootstrap.linux.systemd.units.home-presence]):
 #    iPhone の位置 (OwnTracks) と、Pi の `presence watch` (家の Wi-Fi への接続) を合わせ、
 #    home / away と家からの距離を流す (GET /presence/events)。半径は家電ごとに読む側で決める。
 #    中身と設定の形は oci/presence/home-presence の先頭。
@@ -127,7 +100,7 @@ environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/local/bin:/u
 working_directory = "{{ env.HOME }}"
 restart = "on-failure"
 
-# 在宅判定 (手順 12)。設定 (~/.config/home-presence/config.json) が無ければ何もせずに終わる。
+# 在宅判定 (手順 10)。設定 (~/.config/home-presence/config.json) が無ければ何もせずに終わる。
 [bootstrap.linux.systemd.units.home-presence]
 description = "Home presence from OwnTracks and wakepi Wi-Fi"
 exec_start = "/usr/bin/python3 {{ env.HOME }}/.config/mise/oci/presence/home-presence"
