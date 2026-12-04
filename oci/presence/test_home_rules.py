@@ -35,7 +35,9 @@ class T(unittest.TestCase):
             return dict(self.ac)
         self.sent.append(" ".join(args))
         if args[:2] == ["ac", "on"]:
-            self.ac["power"] = "on"
+            self.ac.update(power="on", mode=args[3], target_temp=int(args[5]))
+        if args[:2] == ["ac", "set"]:
+            self.ac["target_temp"] = int(args[3])
 
     def test_sun(self):
         self.assertLess(hr.sun_elevation(35.68, 139.77, NIGHT), 0)
@@ -115,6 +117,28 @@ class T(unittest.TestCase):
         self.assertEqual(self.sent, [])
         self.r.morning({"state": "home"})
         self.assertEqual(self.sent, ["light on", "hue on"])
+
+    def test_night_a_little_cooler(self):
+        r = self.r
+        self.ac.update(power="on", mode="heat", target_temp=22)
+        r.to_night()
+        self.assertEqual(self.ac["target_temp"], 20)
+        r.morning({"state": "home"})
+        self.assertEqual(self.sent, ["ac set --temp 20", "ac set --temp 22", "light on", "hue on"])
+        # 夜のあいだに手で変えたら朝は戻さない
+        self.sent.clear()
+        self.ac.update(mode="cool", target_temp=26)
+        r.to_night()
+        self.ac["target_temp"] = 27
+        r.morning({"state": "away"})
+        self.assertEqual(self.sent, ["ac set --temp 25"])
+
+    def test_night_targets_when_turning_on(self):
+        r = self.r
+        night = datetime(2026, 12, 4, 16, 0, tzinfo=timezone.utc).timestamp()  # 1 時 (JST)
+        r.handle(ev("wifi", "away", False, 3000, night), night)
+        r.handle(ev("location", "away", False, 50, night + 60), night + 60)
+        self.assertIn("ac on --mode heat --temp 20", self.sent)
 
 
 if __name__ == "__main__":

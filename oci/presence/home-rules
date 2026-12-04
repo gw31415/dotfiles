@@ -17,6 +17,11 @@
 #   朝:       `home-rules morning` (毎朝 6 時に systemd の timer から)。在宅 (state が home) なら照明と Hue をつける。
 #             家で Wi-Fi を切っていても state は home のまま (位置で出かけたと分かるまで) なので、つく。
 #
+#   夜:       `home-rules night` (毎晩 0 時)。季節によらず少し涼しめにする: エアコンがついていれば
+#             設定温度を night_delta だけ下げる (暖房・自動 2 ℃、冷房 1 ℃。除湿・送風は触らない)。
+#             0〜6 時に上のルールでつけるときも、目標をその分下げる。
+#             朝 6 時の `home-rules morning` で、下げたままなら元の温度に戻す (夜のあいだに手で変えていれば触らない)。
+#
 # 値を変えるときは ~/.config/home-presence/rules.json に変えたいものだけ書く (例: {"heat_target": 21})。
 # HOME_RULES_DRY=1 なら家電に送らず、送るはずのコマンドを出すだけ。
 import fcntl
@@ -35,7 +40,8 @@ DEFAULTS = {
     "max_km": 20,          # これより遠くではつけない
     "arrive_m": 100,
     "cancel_m": 1000,
-    "check_every_s": 300,  # 近づいているあいだ室温を読む間隔の下限
+    "check_every_s": 300,
+    "night_delta": {"heat": 2, "auto": 2, "cool": 1},  # 近づいているあいだ室温を読む間隔の下限
     "homectl": ["ssh", "-F", "~/.ssh/config", "-o", "ConnectTimeout=10", "wakepi", "homectl"],
 }
 STATE = "~/.local/state/home-rules.json"
@@ -67,6 +73,7 @@ class Rules:
 
     def __init__(self, cfg, st, run, home=None, log=None):
         self.c, self.st, self.run, self.home = cfg, st, run, home
+        self.now = time.time()
         self.log = log or (lambda m: print(f"home-rules: {m}", file=sys.stderr, flush=True))
 
     def dark(self, t):
@@ -75,14 +82,21 @@ class Rules:
             return h >= 17 or h < 6
         return sun_elevation(self.home["lat"], self.home["lon"], t) < 0
 
+    def night(self, t):
+        return datetime.fromtimestamp(t, timezone(timedelta(hours=9))).hour < 6
+
+    def target(self, mode):
+        t = self.c[f"{mode}_target"]
+        return t - self.c["night_delta"].get(mode, 0) if self.night(self.now) else t
+
     def plan(self, room):
         c = self.c
         if room is None:
             return None
         if room < c["heat_below"]:
-            return "heat", c["heat_target"], c["heat_target"] - room
+            return "heat", self.target("heat"), self.target("heat") - room
         if room > c["cool_above"]:
-            return "cool", c["cool_target"], room - c["cool_target"]
+            return "cool", self.target("cool"), room - self.target("cool")
         return None
 
     def lead_min(self, diff):
@@ -109,7 +123,26 @@ class Rules:
         self.run(["ac", "on", "--mode", mode, "--temp", str(target)])
         return True
 
+    def to_night(self):
+        s = self.run(["ac", "status"])
+        if not s or s.get("power") != "on" or s.get("target_temp") is None:
+            return
+        d = self.c["night_delta"].get(s.get("mode"), 0)
+        if not d:
+            return
+        t = s["target_temp"]
+        n = max(16, t - d)
+        self.log(f"夜: {s.get('mode')} {t} ℃ → {n} ℃")
+        self.run(["ac", "set", "--temp", str(n)])
+        self.st["night"] = {"from": t, "to": n}
+
     def morning(self, presence):
+        n = self.st.pop("night", None)
+        if n:
+            s = self.run(["ac", "status"])
+            if s and s.get("power") == "on" and s.get("target_temp") == n["to"]:
+                self.log(f"朝: 夜に下げた温度を戻す ({n['to']} → {n['from']} ℃)")
+                self.run(["ac", "set", "--temp", str(n["from"])])
         if (presence or {}).get("state") != "home":
             self.log("朝: 出かけているので照明はつけない")
             return
@@ -119,6 +152,7 @@ class Rules:
 
     def handle(self, v, now):
         st, c = self.st, self.c
+        self.now = now
         loc = v.get("location") or {}
         d, acc = loc.get("distance_m"), loc.get("accuracy_m") or 0
         lt = epoch(loc["at"]) if loc.get("at") else None
@@ -203,7 +237,8 @@ def load(path, default):
 
 
 def main():
-    v = None if sys.argv[1:] == ["morning"] else json.load(sys.stdin)
+    cmd = sys.argv[1] if sys.argv[1:] in (["morning"], ["night"]) else None
+    v = None if cmd else json.load(sys.stdin)
     cfg = {**DEFAULTS, **load(CONFIG, {})}
     path = os.path.expanduser(STATE)
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -213,8 +248,10 @@ def main():
         st = load(path, {})
         presence = load(PRESENCE_STATE, {}) or {}
         r = Rules(cfg, st, make_run(cfg, os.environ.get("HOME_RULES_DRY") == "1"), presence.get("home"))
-        if v is None:
+        if cmd == "morning":
             r.morning(presence)
+        elif cmd == "night":
+            r.to_night()
         else:
             r.handle(v, time.time())
         tmp = path + ".tmp"
