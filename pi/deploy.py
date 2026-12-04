@@ -184,6 +184,7 @@ files.put(
 for d in ["/home/agent/.config", "/home/agent/.local", "/home/agent/.local/share"]:
     files.directory(name=d, path=d, user="agent", group="agent", mode="700", _sudo=True)
 # 以前は ama の下にあった。初めての 1 回だけ写す (ama の側は消さない。確かめたら手で消す)。
+# agent のホームは ama から読めないので、あるかどうかは sudo で確かめる。
 server.shell(
     name="homectl の設定と HomeKit のペアリングを ama から agent に写す",
     commands=[
@@ -192,7 +193,7 @@ server.shell(
         "if [ -d /home/ama/.local/share/homectl ]; then cp -a /home/ama/.local/share/homectl /home/agent/.local/share/; fi",
         "chown -R agent:agent /home/agent/.config /home/agent/.local",
     ],
-    _if=lambda: not host.get_fact(File, "/home/agent/.config/homectl/homectl.json")
+    _if=lambda: not host.get_fact(File, "/home/agent/.config/homectl/homectl.json", _sudo=True)
     and bool(host.get_fact(File, "/home/ama/.config/homectl/homectl.json")),
     _sudo=True,
 )
@@ -226,7 +227,7 @@ server.shell(
         " && cp -p /etc/sudoers.d/agent.new /etc/sudoers.d/agent.tmp"
         " && mv /etc/sudoers.d/agent.tmp /etc/sudoers.d/agent"
     ],
-    _if=lambda: sudoers.did_change() or not host.get_fact(File, "/etc/sudoers.d/agent"),
+    _if=lambda: sudoers.did_change() or not host.get_fact(File, "/etc/sudoers.d/agent", _sudo=True),
     _sudo=True,
 )
 
