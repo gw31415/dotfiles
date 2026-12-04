@@ -97,6 +97,13 @@ files.download(
     mode="644",
     _sudo=True,
 )
+# ─── ホスト名 ───────────────────────────────────────────────────────────
+# Imager の設定が効かず raspberrypi のまま上がったので手で直した (2026-12-03)。cloud-init を止めて
+# 起動のたびに戻されないようにし、/etc/hosts も wakepi にする (sudo の名前解決のため)。
+server.hostname(name="ホスト名 wakepi", hostname="wakepi", _sudo=True)
+put("etc/hosts")
+files.file(name="cloud-init を止める", path="/etc/cloud/cloud-init.disabled", present=True, _sudo=True)
+
 tailscale_list = files.put(
     name="Tailscale の apt source",
     src=str(HERE / "apt/tailscale.list"),
@@ -204,6 +211,7 @@ server.user(
     home="/home/agent",
     shell="/bin/sh",  # sshd が ForceCommand を `sh -c` で動かすのに要る。対話シェルにはならない
     create_home=False,
+    ensure_home=False,  # 既定の True だと毎回 /home/agent を agent のものにし、下で root に戻す往復になる
     _sudo=True,
 )
 # ホームと鍵は root のもの (sshd の StrictModes は root 所有を許す)。agent は自分の鍵を書き換えられない。

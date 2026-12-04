@@ -20,11 +20,15 @@
 #    `env = ["oci"]`、`mise bootstrap`)。そのあと `sudo loginctl enable-linger ubuntu`
 #    (rsplug-watch の user unit をログアウト後も動かすため)。
 # 2. apt: oci/apt/*.sources を /etc/apt/sources.list.d/ に置き、鍵を取ってから
-#      sudo apt install cloudflared tailscale bubblewrap acl uidmap fish earlyoom
+#      sudo apt install cloudflared tailscale bubblewrap acl uidmap fish earlyoom \
+#        build-essential pkg-config libssl-dev libbsd-dev mmdebstrap fonts-noto-cjk fonts-noto-color-emoji
+#    (2 行目は apt の履歴にある手で入れたもの。ビルド用・wasm-compiler の rootfs・描画用のフォント)
 #    鍵: https://pkg.cloudflare.com/cloudflare-main.gpg → /usr/share/keyrings/cloudflare-main.gpg
 #        tailscale-archive-keyring は https://pkgs.tailscale.com/stable/ubuntu/ の手順どおり。
 #    tsshd は trzsz の PPA (https://launchpad.net/~trzsz/+archive/ubuntu/ppa)。
-# 3. ★ Tailscale: `sudo tailscale up` でログインし直す (ノード名 oci-ama-private-work)。
+# 3. ★ Tailscale: `sudo tailscale up --advertise-exit-node` でログインし直す (ノード名 oci-ama-private-work)。
+#    今は出口ノードを広告しているが net.ipv4.ip_forward=0 のままなので、出口としては通らない
+#    (使うなら /etc/sysctl.d/ に ip_forward を足す。使わないなら --advertise-exit-node=false)。
 # 4. sidestore-reflector: gw31415/sidestore-tailscale を clone し、README の Install どおり
 #      CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o sidestore-reflector ./cmd/sidestore-reflector
 #    でビルドして /usr/local/bin に置く (Go は mise の go)。
@@ -69,6 +73,10 @@
 #    - iPhone の OwnTracks: モード HTTP、URL http://oci-ama-private-work:8765/owntracks、認証は users のもの。
 #    - 設定を変えたら systemctl --user restart dev.mise.home-presence。状態は
 #      journalctl --user -u dev.mise.home-presence か curl -u <user>:<pass> http://<listen>/presence。
+# 11. ssh でセキュリティキー (FIDO2・Secure Enclave) の鍵を通す:
+#    - oci/ssh/sshd_config.d/00-pubkey-algorithms.conf → /etc/ssh/sshd_config.d/ (0644)、
+#      sudo sshd -t && sudo systemctl reload ssh
+#    - oci/ssh/ssh_config.d/passkey.conf → /etc/ssh/ssh_config.d/ (0644)
 #
 # ─── 置かないもの ─────────────────────────────────────────────────────
 # 秘密の値と、非公開ソフトウェア (Rex 等のクローズドベータ) の入手方法
