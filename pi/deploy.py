@@ -5,7 +5,8 @@
 
 当てるのは ama (パスワードなしの sudo を持つセットアップ用のユーザー) として。ama で SSH できることが前提。
 AI 用のユーザーは agent 1 つだけ。パスワードなし・シェルなし。入口 agent-gate が
-/usr/local/lib/agent/bin/ にあるコマンド (homectl・wake-mac) だけを動かす。家電の設定と鍵、HomeKit の
+/usr/local/lib/agent/bin/ にあるコマンド (homectl・wake-mac) だけを動かす。印刷は homectl printer
+(文書は SSH の標準入力で渡す。CUPS は入れない)。家電の設定と鍵、HomeKit の
 ペアリングは agent の下にあり、agent は許可したコマンドの中からしか触れない (cat などは動かせない)。
 sudo は wake-mac (root) の 1 行だけ。Mac のキーボード /dev/hidg0 には agent は直接書けない。
 HomeKit の常駐 (homectl-homekit@agent) は systemd で /dev もシステムも見えないようにして動かす。
@@ -92,8 +93,8 @@ tailscale_list = files.put(
 apt.update(name="apt update", _if=tailscale_list.did_change, _sudo=True)
 apt.packages(
     name="パッケージ",
-    # python3 は agent-gate、bluez は Hue。
-    packages=["tailscale", "bluez", "python3"],
+    # python3 は agent-gate、bluez は Hue、mupdf-tools は印刷 (homectl printer が PDF などを mutool でラスタにする)。
+    packages=["tailscale", "bluez", "python3", "mupdf-tools"],
     _sudo=True,
 )
 held = (host.get_fact(Command, "apt-mark showhold") or "").split()

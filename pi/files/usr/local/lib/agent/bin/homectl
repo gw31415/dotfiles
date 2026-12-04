@@ -1,5 +1,5 @@
 #!/bin/sh
-# agent: 部屋の家電を操作する。homectl {ac|hue|light|discover|presence watch|version} ... (詳しくは homectl ac --help など)
+# agent: 部屋の家電とプリンタを操作する。homectl {ac|hue|light|discover|presence watch|printer|version} ... (詳しくは homectl --help)
 # 設定と鍵は agent の下 (~/.config/homectl)。agent はこのラッパー経由でしか触れない。
 # HomeKit の常駐 (homectl homekit) は systemd だけが起動するので、ここでは通さない。
 # 照明の鍵の設定 (light configure) も通さない。設定は ama が Pi で sudo -u agent homectl light configure。
@@ -7,8 +7,9 @@ case "${1-} ${2-}" in
 "ac "* | "hue "* | "discover "* | "version "* | "-h "* | "--help "*) ;;
 "light status" | "light on" | "light off" | "light set" | "light discover" | "light -h" | "light --help") ;;
 "presence watch") ;; # iPhone などが LAN につながった / 切れたを JSONL で流す
+"printer "*) ;;      # 印刷 (文書は標準入力)・状態・ジョブ。homectl が /var/tmp に一時ファイルを作って消す
 *)
-	echo "homectl: 使えるのは ac / hue / light (status|on|off|set|discover) / discover / presence watch / version" >&2
+	echo "homectl: 使えるのは ac / hue / light (status|on|off|set|discover) / discover / presence watch / printer / version" >&2
 	exit 2
 	;;
 esac

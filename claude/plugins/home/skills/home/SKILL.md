@@ -1,6 +1,6 @@
 ---
 name: home
-description: ユーザーの部屋の Raspberry Pi (wakepi) で、エアコン (ECHONET Lite)・Hue 電球 (Bluetooth)・ニトリの照明 (Tuya) を確認・操作し、computer use の前にスリープ中の Mac を起こす。「エアコンをつけて」「冷房 26 度に」「今の室温は?」「電気を消して」「明るさ 30% に」、Mac の画面操作を頼まれたが Mac が応答しないときなどに使う。
+description: ユーザーの部屋の Raspberry Pi (wakepi) で、エアコン (ECHONET Lite)・Hue 電球 (Bluetooth)・ニトリの照明 (Tuya)・プリンタ (Brother、IPP) を確認・操作し、computer use の前にスリープ中の Mac を起こす。「エアコンをつけて」「冷房 26 度に」「今の室温は?」「電気を消して」「明るさ 30% に」「これを印刷して」「トナーの残りは?」、Mac の画面操作を頼まれたが Mac が応答しないときなどに使う。
 ---
 
 # home
@@ -90,3 +90,23 @@ Smart Life アプリ (Tuya) の照明を LAN 内で操作する。1 回 10–20 
 | 明るさ・色を変える | `ssh -F ~/.ssh/config wakepi homectl light set --brightness 60 --color-temp 30` (どちらも %、色温度は 0 が電球色) |
 
 `照明の設定がない` と出たら、Pi の設定ファイルに照明の id と local_key がまだない。ユーザーに伝える。
+
+## プリンタ (Brother HL-L3230CDW、カラーレーザー、A4)
+
+文書は **標準入力** で渡す (agent は Pi にファイルを置けない)。手元 (VPS) で PDF などを用意して流し込む。
+
+| やりたいこと | コマンド |
+|---|---|
+| 状態・トナー・用紙 | `ssh -F ~/.ssh/config wakepi homectl printer status` |
+| 印刷 | `ssh -F ~/.ssh/config wakepi homectl printer print --title 名前 < doc.pdf` |
+| ページ数だけ確かめる | `ssh -F ~/.ssh/config wakepi homectl printer print --dry-run < doc.pdf` |
+| 刷り終わるまで待つ | `... homectl printer print --wait < doc.pdf` (失敗なら終了コード 1) |
+| ジョブ | `... homectl printer jobs` (`--all` で終わったものも) / `... homectl printer job 12` / `... homectl printer cancel 12` |
+
+- `print` のオプション: `--sides one|long|short` (両面。long は長辺とじ)、`--color color|mono`、`--pages 1-3,5` (N は最後のページ)、`--copies 1-20`、`--type` (中身から当てられないとき: pdf png jpg gif bmp tiff svg html txt epub xps cbz)。何も付けなければ片面・カラー・1 部。
+- 受け付けるのは PDF・画像・SVG・HTML・テキスト (UTF-8、日本語可)、32 MB まで。用紙は A4 だけ。画像と SVG は用紙いっぱいに、PDF は原寸 (大きければ縮める)、横長のページは回して縦に置く。HTML とテキストは A4 に流し込む (CSS は一部だけ効く)。見た目を決めたいものは手元で A4 の PDF にしてから送る。
+- Pi Zero で 1 ページずつラスタにするので、1 ページ 10〜30 秒ほどかかる。`print` は送り終えたところで `{"job_id": 12, "state": "processing", "pages": 3, "sheets": 3, ...}` を出す。
+- dev-session-mcp では argv にリダイレクトを書けないので `sh -c 'ssh -F ~/.ssh/config wakepi homectl printer print < /path/doc.pdf'` のようにする。
+- `status` の `supplies` はトナーの残り (%)、`low` は残りが少ない色、`state` が `stopped` や `reasons` に `media-empty` (紙切れ)・`media-jam` (紙詰まり)・`toner-empty` などがあれば、印刷できない理由。`alerts` はプリンタの表示 (「スリープ」などはふつう)。
+- 紙とトナーを使うので、ユーザーが頼んだものだけを刷る。部数・両面・カラーの指定がなければ既定 (1 部・片面・カラー) で、10 枚を超えそうなら `--dry-run` で枚数を出して一言確かめてから。
+- `プリンタ … が応答せず、LAN にも見つからない` はプリンタの電源か Wi-Fi。ユーザーに伝えて止める。何度も送らない (同じものが何枚も出る)。
