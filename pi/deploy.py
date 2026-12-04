@@ -6,7 +6,7 @@
 当てるのは ama (パスワードなしの sudo を持つセットアップ用のユーザー) として。ama で SSH できることが前提。
 権限の分け方:
   agent    AI が VPS から入る。sudo なし・書ける場所なし。入口 agent-gate が許すコマンドだけ動かせる
-  homectl  家電の設定と鍵を持つ。sudo なし・ログイン不可。bluetooth グループだけ
+  homectl  家電の設定と鍵を持つ。sudo なし・ログイン不可・ほかのグループなし
   wakepi   Mac を起こすキーボード /dev/hidg0 に書けるだけ。sudo なし・ログイン不可
   agent は sudo で homectl と wakepi にだけなれる (それぞれ 1 コマンド)。root と ama にはなれない。
 ここに書いていないもの (Tuya の鍵 /var/lib/homectl/.config/homectl/homectl.json、HomeKit のペアリング
@@ -171,14 +171,15 @@ server.shell(
     _sudo=True,
 )
 
-# homectl: 設定・Tuya の鍵・HomeKit のペアリングを持ち、Hue のために bluetooth グループに入る。
+# homectl: 設定・Tuya の鍵・HomeKit のペアリングを持つ。Hue (BlueZ) は D-Bus の既定の policy で
+# どのユーザーからも送れるので、bluetooth グループにも入れない。
 HOMECTL_HOME = "/var/lib/homectl"
 server.group(name="グループ homectl", group="homectl", system=True, _sudo=True)
 server.user(
     name="ユーザー homectl",
     user="homectl",
     group="homectl",
-    groups=["bluetooth"],
+    groups=[],
     system=True,
     shell="/usr/sbin/nologin",
     home=HOMECTL_HOME,
@@ -340,5 +341,5 @@ for marker in ['command="sudo -n /usr/local/sbin/wake-mac"', 'command="/usr/loca
         _sudo=True,
         _sudo_user="ama",
     )
-files.file(name="/usr/local/bin/homectl-ssh", path="/usr/local/bin/homectl-ssh", present=False, _sudo=True)
+files.link(name="/usr/local/bin/homectl-ssh", path="/usr/local/bin/homectl-ssh", present=False, _sudo=True)
 
