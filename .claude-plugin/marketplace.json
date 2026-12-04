@@ -1,0 +1,12 @@
+{
+  "name": "dotfiles",
+  "description": "gw31415 の環境用の Claude スキル",
+  "owner": { "name": "gw31415" },
+  "plugins": [
+    {
+      "name": "home",
+      "source": "./claude/plugins/home",
+      "description": "部屋の Raspberry Pi (wakepi) で家電を操作し、スリープ中の Mac を起こす"
+    }
+  ]
+}

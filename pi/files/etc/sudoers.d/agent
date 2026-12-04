@@ -1,3 +1,4 @@
-# agent (AI が VPS から入るユーザー) に許すのはこの 2 つだけ。入口は /usr/local/bin/agent-gate。
-agent ALL=(root) NOPASSWD: /usr/local/sbin/wake-mac
-agent ALL=(ama) NOPASSWD: /usr/local/bin/homectl
+# agent (AI が VPS から入るユーザー) に許すのはこの 2 つだけ。どちらも root でも ama でもない専用ユーザーで動く。
+# 入口は /usr/local/bin/agent-gate (許可リスト /usr/local/lib/agent/bin)。
+agent ALL=(wakepi) NOPASSWD: /usr/local/sbin/wake-mac
+agent ALL=(homectl) NOPASSWD: /usr/local/bin/homectl

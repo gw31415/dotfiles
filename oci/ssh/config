@@ -1,0 +1,12 @@
+# AI (dev-session-mcp) から Pi (wakepi) へ。agent ユーザーは許可したコマンドしか動かせない (pi/ を参照)。
+#   ssh -F ~/.ssh/config wakepi homectl ac status
+# (dev-session-mcp の中では /etc/ssh/ssh_config.d が読めず素の ssh が止まるので -F を付ける)
+Host wakepi
+  User agent
+  IdentityFile ~/.ssh/agent_ed25519
+  IdentitiesOnly yes
+  UserKnownHostsFile ~/.ssh/known_hosts.wakepi
+  StrictHostKeyChecking yes
+  BatchMode yes
+  ConnectTimeout 10
+  RequestTTY no

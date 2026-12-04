@@ -79,13 +79,12 @@
 #    - bot を守る: oci/systemd/discord-secretary-bot@.service.d/ → /etc/systemd/system/ の同名へ
 #      (OOMScoreAdjust=-500。本体の unit は botctl install が上書きするので drop-in にしている)。
 #        sudo systemctl daemon-reload && sudo systemctl restart discord-secretary-bot@prod discord-secretary-bot@dev
-# 11. wake-mac (Mac に USB キーボードとして挿した Pi Zero W「wakepi」経由で Mac をスリープから起こす):
-#    - gw31415/wakepi の vps/wake-mac → /usr/local/bin/wake-mac (0755)
-#    - /etc/wakepi/wake-mac.conf (0644): WAKEPI_HOST=wakepi、WAKEPI_USER=ama、
-#      WAKEPI_KEY=/home/ubuntu/.ssh/wakepi_ed25519、WAKEPI_KNOWN_HOSTS=/home/ubuntu/.ssh/known_hosts.wakepi
-#    - ★ ~/.ssh/wakepi_ed25519 を作り直し、公開鍵を wakepi の ~ama/.ssh/authorized_keys に
-#      `restrict,command="sudo -n /usr/local/sbin/wake-mac"` 付きで登録する
+# 11. wakepi (部屋の Raspberry Pi。家電の操作と、Mac に USB キーボードとして挿して Mac を起こす):
+#    - ★ ssh-keygen -t ed25519 -N "" -C agent@vps -f ~/.ssh/agent_ed25519 を作り直し、
+#      公開鍵を pi/deploy.py の AGENT_KEYS に入れて Mac から `mise run pi:apply`
+#    - oci/ssh/config → ~/.ssh/config (0600)。`ssh -F ~/.ssh/config wakepi <コマンド>` で呼ぶ
 #    - ssh-keyscan -t ed25519 wakepi > ~/.ssh/known_hosts.wakepi
+#    - instructions.md にも呼び方を書いてある
 #
 # ─── 置かないもの ─────────────────────────────────────────────────────
 # 秘密の値と、非公開ソフトウェア (Rex 等のクローズドベータ) の入手方法

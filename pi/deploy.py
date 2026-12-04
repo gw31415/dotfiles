@@ -3,9 +3,14 @@
     mise run pi:apply --dry     # 差分だけ見る
     mise run pi:apply           # 当てる
 
-当てるのは ama (パスワードなしの sudo) として。ama で SSH できることが前提。
-ここに書いていないもの (Tuya の鍵 ~ama/.config/homectl/homectl.json、HomeKit のペアリング
-~ama/.local/share/homectl/homekit/、Tailscale のログイン、Wi-Fi) は秘密か Pi だけが持つ状態なので、
+当てるのは ama (パスワードなしの sudo を持つセットアップ用のユーザー) として。ama で SSH できることが前提。
+権限の分け方:
+  agent    AI が VPS から入る。sudo なし・書ける場所なし。入口 agent-gate が許すコマンドだけ動かせる
+  homectl  家電の設定と鍵を持つ。sudo なし・ログイン不可。bluetooth グループだけ
+  wakepi   Mac を起こすキーボード /dev/hidg0 に書けるだけ。sudo なし・ログイン不可
+  agent は sudo で homectl と wakepi にだけなれる (それぞれ 1 コマンド)。root と ama にはなれない。
+ここに書いていないもの (Tuya の鍵 /var/lib/homectl/.config/homectl/homectl.json、HomeKit のペアリング
+/var/lib/homectl/.local/share/homectl/homekit/、Tailscale のログイン、Wi-Fi) は秘密か Pi だけが持つ状態なので、
 作り直したら手で戻す (下の「作り直す手順」)。
 
 ─── 作り直す手順 ──────────────────────────────────────────────────────────
@@ -16,8 +21,8 @@
 2. Mac で: mise run pi:apply
 3. リモートウェイク用のカーネル部品 (約 6 分。下の KERNEL_MODULES が無いとこの deploy が止まる):
    Pi で gw31415/wakepi の pi/kernel/build.sh <raspberrypi/linux の SHA> → 再起動
-4. ★ homectl の設定: homectl light configure < light.json (wakepi ではなく homectl の README)
-5. ★ Apple のホーム: journalctl -u homectl-homekit@ama | grep コード でペアリングし直す
+4. ★ homectl の設定: sudo -u homectl homectl light configure < light.json (homectl の README)
+5. ★ Apple のホーム: journalctl -u homectl-homekit@homectl | grep コード でペアリングし直す
 ─────────────────────────────────────────────────────────────────────────
 """
 
@@ -137,6 +142,67 @@ homectl = (
     else None
 )
 
+# ─── 専用ユーザー (どちらも sudo なし・ログイン不可) ──────────────────────
+# wakepi: Mac を起こすキーボード (/dev/hidg0) に書けるだけ。wake-mac はこのユーザーで動く。
+server.group(name="グループ wakepi", group="wakepi", system=True, _sudo=True)
+server.user(
+    name="ユーザー wakepi",
+    user="wakepi",
+    group="wakepi",
+    system=True,
+    shell="/usr/sbin/nologin",
+    home="/nonexistent",
+    create_home=False,
+    _sudo=True,
+)
+udev = put("etc/udev/rules.d/90-wakepi.rules")
+server.shell(
+    name="hidg0 に udev の規則を当て直す",
+    commands=["udevadm control --reload && udevadm trigger --name-match=hidg0 && udevadm settle"],
+    _if=udev.did_change,
+    _sudo=True,
+)
+tmpfiles = put("etc/tmpfiles.d/wakepi.conf")
+server.shell(
+    name="/run/wakepi を wakepi のものにする",
+    # root で動いていたころのファイル (wake-count とロック) も含めて持ち主を変える
+    commands=["systemd-tmpfiles --create /etc/tmpfiles.d/wakepi.conf && chown -R wakepi:wakepi /run/wakepi"],
+    _if=tmpfiles.did_change,
+    _sudo=True,
+)
+
+# homectl: 設定・Tuya の鍵・HomeKit のペアリングを持ち、Hue のために bluetooth グループに入る。
+HOMECTL_HOME = "/var/lib/homectl"
+server.group(name="グループ homectl", group="homectl", system=True, _sudo=True)
+server.user(
+    name="ユーザー homectl",
+    user="homectl",
+    group="homectl",
+    groups=["bluetooth"],
+    system=True,
+    shell="/usr/sbin/nologin",
+    home=HOMECTL_HOME,
+    create_home=False,
+    _sudo=True,
+)
+files.directory(
+    name=HOMECTL_HOME, path=HOMECTL_HOME, user="homectl", group="homectl", mode="700", _sudo=True
+)
+# 以前は ama の下にあった。初めての 1 回だけ写す (ama の側は消さない。確かめたら手で消す)。
+server.shell(
+    name="homectl の設定と HomeKit のペアリングを ama から homectl に写す",
+    commands=[
+        "systemctl stop homectl-homekit@ama.service || true",
+        f"install -d -o homectl -g homectl -m 700 {HOMECTL_HOME}/.config {HOMECTL_HOME}/.local {HOMECTL_HOME}/.local/share",
+        f"cp -a /home/ama/.config/homectl {HOMECTL_HOME}/.config/",
+        f"if [ -d /home/ama/.local/share/homectl ]; then cp -a /home/ama/.local/share/homectl {HOMECTL_HOME}/.local/share/; fi",
+        f"chown -R homectl:homectl {HOMECTL_HOME}",
+    ],
+    _if=lambda: not host.get_fact(File, f"{HOMECTL_HOME}/.config/homectl/homectl.json")
+    and bool(host.get_fact(File, "/home/ama/.config/homectl/homectl.json")),
+    _sudo=True,
+)
+
 # ─── systemd ─────────────────────────────────────────────────────────────
 units = [
     put("etc/systemd/system/hidgadget.service"),
@@ -149,16 +215,23 @@ systemd.service(
     name="wakepi-status", service="wakepi-status.service", running=True, enabled=True, _sudo=True
 )
 systemd.service(
-    name="homectl-homekit@ama",
+    name="homectl-homekit@ama (ama で動いていたころのもの) を止める",
     service="homectl-homekit@ama.service",
+    running=False,
+    enabled=False,
+    _sudo=True,
+)
+systemd.service(
+    name="homectl-homekit@homectl",
+    service="homectl-homekit@homectl.service",
     running=True,
     enabled=True,
     _sudo=True,
 )
 if homectl:
     systemd.service(
-        name="homectl-homekit@ama を新しい homectl で起動し直す",
-        service="homectl-homekit@ama.service",
+        name="homectl-homekit@homectl を新しい homectl で起動し直す",
+        service="homectl-homekit@homectl.service",
         restarted=True,
         _if=homectl.did_change,
         _sudo=True,
@@ -225,3 +298,47 @@ server.shell(
     _if=lambda: sudoers.did_change() or not host.get_fact(File, "/etc/sudoers.d/agent"),
     _sudo=True,
 )
+
+# sshd 側でも agent を縛る (ForceCommand・転送なし・pty なし)。壊れた設定で ama も入れなくならないよう、
+# sshd -t が通ったときだけ置き、ssh を reload する。
+sshd_new = files.put(
+    name="/etc/ssh/agent.conf.new",
+    src=str(ROOT / "etc/ssh/agent.conf"),
+    dest="/etc/ssh/agent.conf.new",
+    mode="644",
+    _sudo=True,
+)
+server.shell(
+    name="/etc/ssh/sshd_config.d/60-agent.conf (sshd -t で確かめてから)",
+    commands=[
+        "cp /etc/ssh/agent.conf.new /etc/ssh/sshd_config.d/60-agent.conf"
+        " && if sshd -t; then systemctl reload ssh; else rm -f /etc/ssh/sshd_config.d/60-agent.conf; exit 1; fi"
+    ],
+    _if=lambda: sshd_new.did_change() or not host.get_fact(File, "/etc/ssh/sshd_config.d/60-agent.conf"),
+    _sudo=True,
+)
+
+# agent のセッション (sudo で動く homectl も含む) が使えるメモリとプロセスの上限。HomeKit と wakepi-status を守る。
+agent_uid = host.get_fact(Command, "id -u agent 2>/dev/null || true")
+if agent_uid:
+    limits = files.put(
+        name=f"user-{agent_uid}.slice の上限",
+        src=StringIO("[Slice]\nMemoryMax=96M\nTasksMax=32\n"),
+        dest=f"/etc/systemd/system/user-{agent_uid}.slice.d/limits.conf",
+        mode="644",
+        _sudo=True,
+    )
+    systemd.daemon_reload(name="daemon-reload (上限)", _if=limits.did_change, _sudo=True)
+
+# ─── 片付け: 以前の入口 (鍵 2 本・homectl-ssh) ───────────────────────────
+for marker in ['command="sudo -n /usr/local/sbin/wake-mac"', 'command="/usr/local/bin/homectl-ssh"']:
+    files.line(
+        name=f"ama の authorized_keys から {marker} の鍵を外す",
+        path="/home/ama/.ssh/authorized_keys",
+        line=f".*{marker}.*",
+        present=False,
+        _sudo=True,
+        _sudo_user="ama",
+    )
+files.file(name="/usr/local/bin/homectl-ssh", path="/usr/local/bin/homectl-ssh", present=False, _sudo=True)
+

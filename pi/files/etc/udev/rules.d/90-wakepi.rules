@@ -1,0 +1,2 @@
+# wakepi のキーボード (hidg0) は wakepi ユーザーが書ける。wake-mac を root でなく wakepi で動かすため。
+KERNEL=="hidg0", GROUP="wakepi", MODE="0660"
