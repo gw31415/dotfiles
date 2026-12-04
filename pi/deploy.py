@@ -308,7 +308,11 @@ systemd.service(
     _sudo=True,
 )
 # サブコマンド式だったころの 1 本の homectl を片付ける (HomeKit が homekit で動き出してから)。
-for path in ["/usr/local/bin/homectl", "/usr/local/bin/homectl.new"]:
+# hue・light は名前を lamp・mainlight に変える前に一度入ったもの。
+for name in ["homectl", "hue", "light"]:
+    path = f"/usr/local/bin/{name}"
+    files.file(name=f"以前の {path} を消す", path=path, present=False, _sudo=True)
+    path = f"/usr/local/bin/{name}.new"
     files.file(name=f"以前の {path} を消す", path=path, present=False, _sudo=True)
 systemd.service(
     name="bluetooth-unblock", service="bluetooth-unblock.service", running=True, enabled=True, _sudo=True
