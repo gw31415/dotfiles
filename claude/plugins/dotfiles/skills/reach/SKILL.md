@@ -1,46 +1,86 @@
 ---
 name: reach
-description: スキルや依頼が、今いる場所とは別の環境（OCI サーバー・部屋の Raspberry Pi・Mac）での実行を前提にしているときに使う。どの環境からどの環境へどう入るかの対応表。スキルの冒頭に「実行場所: oci」のように書いてあるとき、手元のシェルや CLI が前提なのに今の会話にそれが無いとき、「OCI で」「VPS で実行して」と言われたときに使う。
+description: スキルや依頼が、今いる場所とは別の環境（OCI サーバー・部屋の Raspberry Pi・Mac）での実行を前提にしているときに使う。どの環境からどの環境へどう入るかの対応表と、Rex で別の環境のコマンドを実行する手順。スキルの冒頭に「実行場所: oci」のように書いてあるとき、手元のシェルや CLI が前提なのに今の会話にそれが無いとき、「OCI で」「VPS で実行して」「Mac で実行して」と言われたときに使う。
 ---
 
 # 別の環境で実行する
 
 gw31415 のスキルは、動くのに必要な環境ごとに置いてある（claude.ai だけで済むもの・OCI が要るもの・Mac が要るもの・Pi が要るもの）。スキルの一覧はどの環境の Claude にも同じものが届くので、実行場所が今いる場所と違うことがある。そのときは下の表で実行場所へ入り、スキルの手順をそこで進める。
 
+Mac・OCI・Pi は Tailscale でじかにつながっている。Mac と OCI は Rex で、Pi は許可されたコマンドだけの ssh で呼ぶ。
+
 ## 環境
 
 | 名前 | 実体 | 入っているもの |
 |---|---|---|
-| claude.ai | Web・デスクトップ・モバイルのチャット、クラウドのセッション | ホストのシェルは無い。あるのは会話ごとに消えるサンドボックスとコネクタ |
+| claude.ai | Web・デスクトップ・モバイルのチャット、クラウドのセッション | ホストのシェルは無い。あるのは会話ごとに消えるサンドボックスとコネクタ。tailnet には入っていない |
 | oci | OCI のサーバー（ubuntu、arm64、ホスト名 `oci-ama-private-work`）。dev-session-mcp の先にあるホスト | CLI 一式（mise、gh、cf、rex など）、wakepi への ssh |
-| mac | Ama の Mac（`amacbook`） | GUI アプリ、Homebrew |
-| pi | 部屋の Raspberry Pi（`wakepi`）。家電とプリンタ、Mac を起こす | 許可されたコマンドだけ。エージェントは動かない |
+| mac | Ama の Mac（`amacbook`） | GUI アプリ、Homebrew、rex |
+| pi | 部屋の Raspberry Pi（`wakepi`）。家電とプリンタ、Mac を起こす | 許可されたコマンドだけ。エージェントも Rex も動かない |
 
 今どこにいるか分からなければ `hostname` と `uname -s` を見る。シェルが無く、dev-session-mcp のツール（`open_session` など）だけがあるなら claude.ai にいる。
 
 ## 入り方
 
-| 今いる場所 ＼ 実行場所 | oci | pi | mac |
+| 今いる場所 ＼ 実行場所 | oci | mac | pi |
 |---|---|---|---|
-| claude.ai | dev-session-mcp（`profile="host"`） | dev-session-mcp の `admin:host-network` で `ssh -F ~/.ssh/config wakepi …` | 下の「Mac で実行する」 |
-| oci の Claude Code | そのまま | `ssh -F ~/.ssh/config wakepi …` | 下の「Mac で実行する」 |
-| mac の Claude Code | dev-session-mcp のコネクタ | oci に入ってから上と同じ | そのまま |
+| claude.ai | dev-session-mcp（`profile="host"`） | oci に入ってから `rex -S mac …` | oci に入ってから `ssh -F ~/.ssh/config wakepi …` |
+| oci の Claude Code | そのまま | `rex -S mac …` | `ssh -F ~/.ssh/config wakepi …` |
+| mac の Claude Code | `rex -S oci …` | そのまま | `rex -S oci …` で oci に入ってから上と同じ |
 
-- dev-session-mcp の使い方（コマンドの実行、ファイルの読み書き、添付ファイルの受け渡し）は `dev-session-cli` スキルに従う。
+- claude.ai からは、まず dev-session-mcp で oci に入る。そこから先は oci の行と同じ。dev-session-mcp の使い方（コマンドの実行、ファイルの読み書き、添付ファイルの受け渡し）は `dev-session-cli` スキルに従う。`rex` と `ssh` は `host` プロファイルで実行する（隔離プロファイルでは届かない）。
+- dev-session-mcp のコネクタが無い会話では、どの環境にも入れない。会話側のサンドボックスに CLI を入れて代用せず、コネクタを有効にしてもらう。クラウドのセッションに Mac のフォルダやリモートコントロールがつながっていれば、Mac にはそれも使える。
 - oci の CLI は `host-cli-first-run` スキルに従い、あるかどうかを先に確かめずに直接実行する。
 - pi で使えるコマンドは `home` スキルにある。
-- dev-session-mcp のコネクタが無い会話では oci にも pi にも入れない。会話側のサンドボックスに CLI を入れて代用せず、コネクタを有効にしてもらう。
 
-## Mac で実行する
+## Rex で実行する（mac・oci）
 
-oci や claude.ai から Mac のシェルへ入る経路は作っていない（2026-12 時点）。
+`rex -S <ラベル>` で相手の Rex サーバーにつなぐ。ラベルは `mac` と `oci`。認証は Tailscale の本人確認だけで、鍵やパスワードは要らない。Rex の細かい使い方は `rex` スキルにある。
 
-- Mac の画面操作でよければ、Mac を起こして（`home` スキルの wake-mac）computer use を使う。
-- クラウドのセッションに Mac のフォルダやリモートコントロールがつながっていれば、それを使う。
-- どちらも無ければ、Mac でしかできないことを伝えて止める。oci から Mac へ ssh する設定を勝手に足さない。
+結果を読みたいコマンドは、専用のセッションを作り、読み、消す。
+
+```sh
+c=$(rex -S mac new <作業の名前> --json --keep-open -- sh -c '<コマンド>')
+s=$(printf '%s' "$c" | jq -r .session_id)
+b=$(printf '%s' "$c" | jq -r '.initial_windows[0].block_ids[0]')
+rex -S mac capture -b "$b" --trim     # 出力を読む。終わっていなければ少し待って読み直す
+rex -S mac kill "$s"                  # 読み終えたら必ず消す
+```
+
+- `--keep-open` を付ける。付けないと、コマンドが終わった時点で端末が消えて読めなくなる。
+- 終了コードだけ要るなら、既にあるセッションで `rex -S mac run -s "$s" --wait --focus=false -- <コマンド>`。rex の終了コードがそのコマンドの終了コードになる。
+- コマンドはログインシェルの環境で動く（mac なら Homebrew・mise に PATH が通り、キーチェーンの認証も使える）。
+- 出力は端末の画面を読み取ったもの。標準出力と標準エラーは分かれず、長い行は折り返される。大きな出力・正確さが要る出力・バイナリは、相手側でファイルに書いて `rex cp mac:<ファイル> .` で持ってくる。送るときは `rex cp <ファイル> mac:<フォルダ>/`。
+- 自分で作ったセッションだけを消す。Ama が使っているセッション（`rex -S mac ls` に元からあるもの）には触らない。
+- `rex forward ssh-agent`（手元の ssh 鍵を相手に貸す）は使わない。
+- ラベルが見つからないと言われたら `rex hosts` で確かめる。無ければ `rex hosts add <ラベル> https://<相手の Rex のノード名>.<tailnet の名前>` で足す。ノード名は `tailscale status` に出る（mac は `amacbook-rex`、oci は `oci-ama-private-work`）。tailnet の名前は `tailscale status --json | jq -r .MagicDNSSuffix`。短い名前だけでは証明書が合わず失敗する。
+
+## Mac が応答しないとき
+
+`rex -S mac …` が時間切れや接続失敗になったら、Mac はスリープしている。Pi から起こしてやり直す。
+
+```sh
+ssh -F ~/.ssh/config wakepi wake-mac   # oci で実行。成功すると "wake-mac: sent"
+sleep 5
+rex -S mac whoami
+```
+
+2 回試しても届かなければ、Mac の電源かネットワークが切れている。Ama に伝えて止める。画面操作（computer use）をする前に起こすときも同じ。
+
+## Pi で実行する
+
+```sh
+ssh -F ~/.ssh/config wakepi <コマンド> [引数...]
+ssh -F ~/.ssh/config wakepi help
+```
+
+- oci で実行する。Tailscale 越しに `agent` ユーザーで入り、許可されたコマンドを 1 回に 1 つだけ動かせる。シェルは無い。
+- Mac には `agent` 用の鍵を置いていない。Mac にある Pi への ssh は Pi を管理するとき（`mise run pi:apply`）のためのもので、家電の操作や wake-mac には使わない。Mac からは oci 経由で呼ぶ。
+- OCI が落ちている間は、Pi にも、スリープ中の Mac にも届かない。そのときは Ama に伝える。
 
 ## スキルを書く側の決まり
 
 - 実行場所が claude.ai 以外のスキルは、本文の最初に「実行場所: oci」のように 1 行で書く。
 - 新しく作るときは、できるだけ上の環境だけで動く形にする（claude.ai だけで完結 > oci > mac・pi）。
+- 入り方はこのスキルにだけ書き、各スキルには書かない。
 - 置き場所と配り方は `publish-skill` スキルにある。
