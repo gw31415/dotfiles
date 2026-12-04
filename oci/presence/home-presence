@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
 # 在宅判定。iPhone の位置 (OwnTracks) と、家の Wi-Fi への接続 (Pi の presence watch) を合わせる。
-# 部屋の出入りは、Pi が出す iBeacon (homectl の beacon) を iPhone の OwnTracks がビーコン領域として見て、
-# 入った / 出たを transition (t: "b") で送ってくる。
 #
 # 半径は家電ごとに違う (照明は家のそば、エアコンは室温しだいで数 km 手前から) ので、ここでは決めない。
 # 位置が届くたびに家からの距離・精度・速さを流し、どこで何をするかは読む側が決める。
@@ -9,12 +7,10 @@
 #   state  home  家の Wi-Fi につながった (Pi が connected を出した)
 #          away  家から leave_radius_m より離れた位置が届いた。Wi-Fi が切れただけでは away にしない
 #                (Pi の切断はロック中の iPhone で誤ることがある)
-#   room  {"in": true/false, "name": 領域の名前, "at": 時刻}。Pi の iBeacon の領域に入った / 出た。
-#         入ったときは state も home にする (Pi のそばにいるので)。出ただけでは away にしない
 #   家の位置は、Wi-Fi につながっているあいだに届いた位置のうち、精度のいちばんよいものを覚える
 #   (状態ファイルに残す)。設定の home に書けばそちらを使う。
 #
-# 出すもの (どれも同じ形の JSON。event が何が変わったか: location / wifi / state / home / room):
+# 出すもの (どれも同じ形の JSON。event が何が変わったか: location / wifi / state / home):
 #   - 標準出力に 1 行ずつ (journal に残る)
 #   - GET /presence/events: つないでいるあいだ 1 行ずつ流す (JSONL)。最初に今の状態を 1 行
 #   - GET /presence: 今の状態
@@ -74,7 +70,6 @@ class Presence:
         self.lock = threading.Lock()
         self.s = saved or {"state": "away", "since": None, "previous": None,
                            "home": None, "location": None, "wifi": None}
-        self.s.setdefault("room", None)  # 部屋 (iBeacon) を足す前の状態ファイル
         if home:
             self.s["home"] = {"lat": home["lat"], "lon": home["lon"], "accuracy_m": 0, "fixed": True}
 
@@ -85,8 +80,7 @@ class Presence:
                "home_known": s["home"] is not None,
                "location": None if not loc else {k: loc[k] for k in (
                    "distance_m", "accuracy_m", "velocity_kmh", "at") if k in loc},
-               "wifi": None if not s["wifi"] else {k: v for k, v in s["wifi"].items() if k != "t"},
-               "room": None if not s["room"] else {k: v for k, v in s["room"].items() if k != "t"}}
+               "wifi": None if not s["wifi"] else {k: v for k, v in s["wifi"].items() if k != "t"}}
         if event:
             out = {"event": event, **out}
         return out
@@ -134,20 +128,6 @@ class Presence:
                 # (Pi は変わったときしか出さないので、connected がもう一度来るとは限らない)
                 if self._set("home", t):
                     out.append("state")
-            views = [self.view(e) for e in out]
-        for v in views:
-            self.emit(v)
-
-    def room(self, name, entered, t):
-        """Pi の iBeacon の領域に入った / 出た (OwnTracks の transition、t: "b")。"""
-        with self.lock:
-            old = self.s["room"]
-            if old and t < old["t"]:
-                return  # 送れなかった分が後から届いた
-            self.s["room"] = {"in": entered, "name": name, "at": iso(t), "t": t}
-            out = ["room"]
-            if entered and self._set("home", t):
-                out.append("state")
             views = [self.view(e) for e in out]
         for v in views:
             self.emit(v)
@@ -333,11 +313,7 @@ def make_handler(cfg, p, hub):
             except ValueError:
                 self.send_error(400)
                 return
-            if isinstance(m, dict) and m.get("_type") == "transition" and m.get("t") == "b":
-                # ビーコン (部屋)。一緒に付いてくる lat/lon は古い位置のことがあるので位置には使わない
-                if m.get("event") in ("enter", "leave"):
-                    p.room(m.get("desc"), m["event"] == "enter", float(m.get("tst") or time.time()))
-            elif isinstance(m, dict) and m.get("_type") in ("location", "transition") and "lat" in m and "lon" in m:
+            if isinstance(m, dict) and m.get("_type") in ("location", "transition") and "lat" in m and "lon" in m:
                 vel = m.get("vel")
                 p.location(float(m["lat"]), float(m["lon"]),
                            None if m.get("acc") is None else float(m["acc"]),

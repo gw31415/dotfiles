@@ -73,30 +73,6 @@ class T(unittest.TestCase):
         self.assertNotIn("home", self.events())
         self.assertEqual(self.ev[-1]["location"]["distance_m"], 111)
 
-    def test_room_beacon(self):
-        p, t = self.p, 1_800_000_000
-        p.location(*HOME, 10, t)
-        # 部屋に入った → room と、away からの home
-        p.room("room", True, t + 10)
-        self.assertEqual(self.events()[-2:], ["room", "state"])
-        self.assertEqual(self.ev[-1]["state"], "home")
-        self.assertEqual(self.ev[-1]["room"]["in"], True)
-        self.assertNotIn("t", self.ev[-1]["room"])
-        # 出ただけでは away にしない
-        p.room("room", False, t + 100)
-        self.assertEqual(self.events()[-1], "room")
-        self.assertEqual(self.ev[-1]["state"], "home")
-        self.assertEqual(self.ev[-1]["room"]["in"], False)
-        # 古い transition が後から届いても戻さない
-        n = len(self.ev)
-        p.room("room", True, t + 50)
-        self.assertEqual(len(self.ev), n)
-
-    def test_old_state_file_without_room(self):
-        p = hp.Presence(saved={"state": "home", "since": None, "previous": None,
-                               "home": None, "location": None, "wifi": None})
-        self.assertIsNone(p.snapshot()["room"])
-
 
 if __name__ == "__main__":
     unittest.main()
