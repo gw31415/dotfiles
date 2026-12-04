@@ -77,7 +77,13 @@ module はマシンごとの git 管理外のファイル `miserc.local.toml`（
 
 ## dotfiles に入れないもの
 
-この repo は public。下のものは値を置かず、作り直す手順に「何を・どこに・どう戻すか」だけを書く。値は作り直すときに発行し直すかログインし直す（パスワードマネージャーにも移さない方針）。
+この repo は public。下のものは値を置かず、作り直す手順に「何を・どこに・どう戻すか」だけを書く。
+
+秘密のうち、一時的なものと発行し直すのが簡単なもの（ログイン、mcp-bridge のトークンやトンネルの資格情報、agent の ssh 鍵など）は控えず、作り直すときに発行し直す。それ以外（取り直すのが手間な鍵やペアリング、設定と一体の秘密）は Cloudflare Secrets Store に控える（2026-12-05 Ama）:
+- 一覧と仕組みは `cloudflare/machine-secrets/`（`secrets.json` に名前・マシン・パスを足し、`node secrets.mjs deploy` で Worker を当て直す）。cf のログインがある OCI で動かす。
+- 控える: OCI は `mise run secrets:save`、Pi は Mac で `mise run pi:secrets-save`。戻す: `secrets:restore` / `pi:secrets-restore`。
+- 控えてあるものを変えたら、同じ作業で save し直す。
+- bot の `.env` と DB は bot repo の `deploy/backup` が別に控えている。
 
 - **秘密**: トークン、鍵、`.env`、ログイン（gh、Claude Code、Tailscale、cloudflared）。例: `~/.config/mcp-bridge/` の token・tunnel.json・tunnel.yml、Pi の `/etc/mcp-bridge/token`、Tuya の鍵、HomeKit のペアリング。手順では ★ を付ける。
 - **個人情報**: 家の位置、端末の MAC アドレス、tailnet の名前。

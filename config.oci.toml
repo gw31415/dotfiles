@@ -8,8 +8,10 @@
 # ─── サーバーを作り直す手順 ──────────────────────────────────────────────
 # root 権限の system service は `mise bootstrap` では入れず、下の手順で手で戻す。
 # 秘密でないファイルの写しは oci/ にある。秘密の値はこの repo に置かない。
-# (★ = 秘密。控えは取っていないので、作り直すときに発行し直す・ログインし直す。
-#  bot の .env と DB だけは Cloudflare に控えがある → 手順 5)
+# (★ = 秘密。作り直すのが手間なものは Cloudflare Secrets Store に控えてある:
+#  bot の .env と DB → 手順 5、そのほか → cloudflare/machine-secrets/secrets.json の一覧
+#  (`mise run secrets:restore`、Pi の分は Mac の pi:secrets-restore)。
+#  ログインや、発行し直すのが簡単なトークンは控えず、作り直すときに発行し直す)
 #
 # 0. 新しいインスタンス (Ubuntu, arm64)。ユーザーは ubuntu (uid 1001)。
 #    iptables はイメージ既定に加えて udp 61001-61999 (tsshd) を開ける:
@@ -26,9 +28,8 @@
 #    鍵: https://pkg.cloudflare.com/cloudflare-main.gpg → /usr/share/keyrings/cloudflare-main.gpg
 #        tailscale-archive-keyring は https://pkgs.tailscale.com/stable/ubuntu/ の手順どおり。
 #    tsshd は trzsz の PPA (https://launchpad.net/~trzsz/+archive/ubuntu/ppa)。
-# 3. ★ Tailscale: `sudo tailscale up --advertise-exit-node` でログインし直す (ノード名 oci-ama-private-work)。
-#    今は出口ノードを広告しているが net.ipv4.ip_forward=0 のままなので、出口としては通らない
-#    (使うなら /etc/sysctl.d/ に ip_forward を足す。使わないなら --advertise-exit-node=false)。
+# 3. ★ Tailscale: `sudo tailscale up` でログインし直す (ノード名 oci-ama-private-work)。
+#    出口ノードにはしない (2026-12-05 にやめた。--advertise-exit-node は付けない)。
 # 4. sidestore-reflector: gw31415/sidestore-tailscale を clone し、README の Install どおり
 #      CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o sidestore-reflector ./cmd/sidestore-reflector
 #    でビルドして /usr/local/bin に置く (Go は mise の go)。
@@ -66,7 +67,8 @@
 #    iPhone の位置 (OwnTracks) と、Pi の `presence watch` (家の Wi-Fi への接続) を合わせ、
 #    home / away と家からの距離を流す (GET /presence/events)。半径は家電ごとに読む側で決める。
 #    中身と設定の形は oci/presence/home-presence の先頭。
-#    - ★ ~/.config/home-presence/config.json (0600) を書く: listen は VPS の tailnet の IP:8765、
+#    - ★ ~/.config/home-presence/config.json (0600) は `cf auth login` してから `mise run secrets:restore` で戻す
+#      (変えたら `mise run secrets:save`)。中身: listen は VPS の tailnet の IP:8765、
 #      iPhone の Wi-Fi アドレス (mac)、Basic 認証 (users)。家の位置は書かなくてよい (Wi-Fi に
 #      つながっているあいだの位置から覚え、~/.local/state/home-presence.json に残す)。
 #      家の位置と mac は個人の情報なので、この public な repo には置かない。

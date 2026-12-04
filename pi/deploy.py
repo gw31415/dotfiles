@@ -25,8 +25,12 @@ HomeKit の常駐 (homectl-homekit@agent) は systemd で /dev もシステム�
 2. Mac で: mise run pi:apply
 3. リモートウェイク用のカーネル部品 (約 6 分。下の KERNEL_MODULES が無いとこの deploy が止まる):
    Pi で gw31415/wakepi の pi/kernel/build.sh <raspberrypi/linux の SHA> → 再起動
-4. ★ homectl の設定: sudo -u agent mainlight configure < light.json (homectl の README)
-5. ★ Apple のホーム: journalctl -u homectl-homekit@agent | grep コード でペアリングし直す
+4. ★ 家電の設定 (Tuya の鍵) と HomeKit のペアリング: Mac で mise run pi:secrets-restore
+   (Cloudflare Secrets Store の控えから戻す。OCI に cf のログインが要る)。控えが無いときは
+   sudo -u agent mainlight configure < light.json (homectl の README) と、
+   journalctl -u homectl-homekit@agent | grep コード でホームにペアリングし直す。
+   家電の設定やペアリングを変えたら Mac で mise run pi:secrets-save。
+5. (欠番)
 6. ★ mcp-bridge: Mac で `mise run pi:mcp-bridge` し、トークン (32 文字以上の乱数) をファイルに作って
    mise run pi:apply --data mcp_bridge_bin=~/.cache/mcp-bridge/mcp-bridge-linux-armv6 --data mcp_bridge_token=<ファイル>。
    同じトークンを Cloudflare の MCP サーバー pi の Bearer に入れ直す
