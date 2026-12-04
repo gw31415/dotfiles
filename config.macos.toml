@@ -9,6 +9,8 @@
 # リリースの zip は WakepiScreenlock.app を 1 つだけ含むので、strip_components = 0 で .app の形のまま展開させる。
 # 版を上げるとアプリの署名 (cdhash) が変わり、初回だけキーチェーンが保存済みパスワードの使用許可を求める。
 "github:gw31415/wakepi" = { version = "0.4.0", strip_components = 0 }
+# claude.ai からの入口 (下の launchd agent mcp-bridge-tunnel) が使う Cloudflare Tunnel。OCI は apt の cloudflared。
+cloudflared = "latest"
 
 # APFS のクローンで重複ファイルを置き換える。brew formula が無いので GitHub Releases から入れる。
 # tag が release-X.Y.Z なので version_prefix で外す。リリースが全て prerelease で latest が解決できないため版を固定する。
@@ -460,11 +462,11 @@ stdout_path = "~/Library/Logs/rsplug-watch.log"
 stderr_path = "~/Library/Logs/rsplug-watch.log"
 
 # claude.ai からの入口 (config.toml の tasks.mcp-bridge)。~/.config/mcp-bridge/ の token・tunnel.json・tunnel.yml は手で置く。
-# tailscale は nix-darwin (/run/current-system/sw/bin)、rex は Rex.app が入れる CLI、go と cloudflared は mise。
+# tailscale は nix-darwin (/run/current-system/sw/bin)、rex は Rex.app が持つ CLI (Application Support の下)、go と cloudflared は mise。
 [bootstrap.macos.launchd.agents.mcp-bridge]
 program = "/bin/bash"
 args = ["-c", "exec mise run mcp-bridge"]
-environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:{{ env.HOME }}/.local/bin:/opt/homebrew/bin:/run/current-system/sw/bin:/usr/local/bin:/usr/bin:/bin" }
+environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:{{ env.HOME }}/.local/bin:/opt/homebrew/bin:/run/current-system/sw/bin:{{ env.HOME }}/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS:/usr/bin:/bin" }
 working_directory = "~"
 run_at_load = true
 keep_alive = true
