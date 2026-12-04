@@ -155,6 +155,14 @@ homectl = (
     if HOMECTL_BIN
     else None
 )
+# homectl presence watch (iPhone が Wi-Fi につないだ瞬間を DHCP で知る) が UDP 67 を開くため。
+# ファイルを置き換えると消えるので、無ければ付け直す。
+server.shell(
+    name="homectl に CAP_NET_BIND_SERVICE を付ける",
+    commands=["setcap cap_net_bind_service=+ep /usr/local/bin/homectl"],
+    _if=lambda: "cap_net_bind_service" not in (host.get_fact(Command, "getcap /usr/local/bin/homectl") or ""),
+    _sudo=True,
+)
 
 # ─── agent (AI が VPS から入る、ただ 1 つのユーザー) ─────────────────────
 #   ssh agent@wakepi homectl ac status
