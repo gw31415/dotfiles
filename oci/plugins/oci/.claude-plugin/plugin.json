@@ -1,0 +1,4 @@
+{
+  "name": "oci",
+  "description": "OCI サーバーにある CLI を使うスキル（Cloudflare の cf、Rex の rex など）"
+}

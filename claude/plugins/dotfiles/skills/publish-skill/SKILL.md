@@ -1,41 +1,46 @@
 ---
 name: publish-skill
-description: gw31415 のスキルを claude.ai や Claude Code に入れるときに使う。zip のアップロードではなく、dotfiles リポジトリ（github.com/gw31415/dotfiles）をマーケットプレイスにして、その中のプラグインとして置く。「スキルを claude.ai に入れて」「このスキルを移して」「新しいスキルを作って配って」と頼まれたときに使う。
+description: gw31415 のスキルを作る・移す・claude.ai や Claude Code に入れるときに使う。zip のアップロードではなく、dotfiles リポジトリ（github.com/gw31415/dotfiles）の目録に載せて配る。「スキルを claude.ai に入れて」「このスキルを移して」「新しいスキルを作って配って」「他人のスキルを追加して」と頼まれたときに使う。
 ---
 
-# スキルは dotfiles のマーケットプレイスで配る
+# スキルは dotfiles の目録で配る
 
-claude.ai にスキルを入れるときは、zip のアップロードや `propose_skills` のカードより、dotfiles のマーケットプレイスを優先する。Git の履歴が残り、push すれば claude.ai（Web・デスクトップ・モバイル）と、同じアカウントでログインした Claude Code（Mac・OCI）に同期される。
-
-例外: 他人のリポジトリにあるスキル（yomiyasu など）は、そのリポジトリを claude.ai でマーケットプレイスとして直接追加する。dotfiles に写さない。
+使うスキルは、自作も他人のものも、dotfiles の `.claude-plugin/marketplace.json`（マーケットプレイス名 dotfiles）に全部書く。push すれば claude.ai（Web・デスクトップ・モバイル）と、同じアカウントでログインした Claude Code（Mac・OCI）に同期されるので、どの環境の Claude にも同じ一覧が届く。zip のアップロードや `propose_skills` のカード、ローカルへの手置きは使わない。
 
 ## 置き場所
 
-```
-.claude-plugin/marketplace.json      # マーケットプレイスの目録（name: dotfiles）
-claude/plugins/<plugin>/
-  .claude-plugin/plugin.json         # {"name": "<plugin>", "description": "…"}
-  skills/<skill>/SKILL.md            # スキル本体（references/ や scripts/ も同じフォルダに）
-```
+本体は、動くのに必要な環境のフォルダに置く。
 
-- プラグインは用途のまとまりで分ける（例: `home` は家電と Mac の起動、`medical` は医学の勉強、`dev` は開発の進め方、`dotfiles` はこのリポジトリの運用）。既存のプラグインに合うものはそこへ足し、合わなければ新しいプラグインを作る。
-- スキルは claude.ai 上で `<plugin>:<skill>` の名前で見える。
-- この repo は public。秘密の値、個人情報、非公開ソフトの入手手順は置かない。置けないスキルは claude.ai のアカウントスキルにする。
+| 動くのに必要なもの | 置き場所 | プラグイン |
+|---|---|---|
+| claude.ai だけで済む（文章の規則、手順など） | `claude/plugins/<plugin>/skills/<skill>/` | 用途ごと（`dev`、`writing`、`medical`、`dotfiles`） |
+| OCI サーバーの CLI やファイル | `oci/plugins/oci/skills/<skill>/` | `oci` |
+| Mac のアプリや設定 | `macos/plugins/macos/skills/<skill>/` | `macos`（最初の 1 つを置くときに作る） |
+| 部屋の Pi（wakepi） | `pi/plugins/home/skills/<skill>/` | `home` |
+| 他のリポジトリにある | 写さない。目録から指す | そのリポジトリの名前 |
+
+- 新しく作るときは、できるだけ上の行で済む形にする（claude.ai > OCI > Mac = Pi）。Mac でしか動かないものは、OCI や claude.ai から呼んでも実行できない。
+- claude.ai 以外が実行場所のスキルは、本文の最初に「実行場所: oci」のように 1 行で書く。別の環境からの入り方は `reach` スキルにまとめてあるので、各スキルには書かない。
+- スキルは `<plugin>:<skill>` の名前で見える。
+- この repo は public。秘密の値、個人情報、非公開ソフトの入手手順は置かない。public に置けないスキルは、名前も参照もこの repo に書かない。
 
 ## 手順
 
-1. `claude/plugins/<plugin>/skills/<skill>/` にスキルを置く。SKILL.md の frontmatter は `name` と `description`（いつ使うかを 1〜2 文、1024 文字以内）。
-2. 新しいプラグインなら `claude/plugins/<plugin>/.claude-plugin/plugin.json` を作り、`.claude-plugin/marketplace.json` の `plugins` に `{"name", "source": "./claude/plugins/<plugin>", "description"}` を足す。
-3. `jq . .claude-plugin/marketplace.json` などで JSON を確かめ、main に直接コミットして push する（dotfiles は PR にしない）。
-4. claude.ai の反映:
-   - マーケットプレイスは追加済み（Customize → Plugins に dotfiles がある）。Sync automatically が有効なら自動で取り込まれる。急ぐときは「Check for updates」。
-   - 新しいプラグインはそのあと Plugins の一覧から「インストール」する（既存プラグインへのスキル追加なら不要）。
-   - 未追加のときは Customize → Plugins → Add → Add marketplace に `gw31415/dotfiles` を入れる。
-5. Claude Code は起動時に同期する（v2.1.273 以降、claude.ai アカウントでログインしていること）。`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` を設定すると同期が止まるので付けない。動いている会話では `/reload-plugins`。
-6. 同じスキルのローカル版（`~/.claude/skills/`、`~/.agents/skills/`）やアカウントスキルが残っていれば消す。二重に読み込まれるため。
-7. 確認: `claude -p '使えるスキルの名前を列挙して' </dev/null` で `<plugin>:<skill>` が出るか見る。claude.ai 側は Customize → Plugins でプラグインを開いてスキルが載っているか見る。
+1. スキルを上の表の場所に置く。SKILL.md の frontmatter は `name`（フォルダ名と同じ）と `description`（いつ使うかを 1〜2 文、1024 文字以内）。
+2. 新しいプラグインなら `<場所>/.claude-plugin/plugin.json`（`{"name", "description"}`）を作り、目録の `plugins` に `{"name", "source": "./<場所>", "description"}` を足す。
+3. 他のリポジトリのスキルは、目録に `{"name": "<そのプラグインの名前>", "source": {"source": "github", "repo": "<owner>/<repo>"}, "description"}` を足す。相手に `.claude-plugin/plugin.json` が無く `skills/` だけのときは `"strict": false, "skills": "./skills"` も付ける。
+4. `mise run skills:check` で確かめ、main に直接コミットして push する（dotfiles は PR にしない）。
+5. claude.ai の反映: Customize → Plugins の dotfiles で「Check for updates」。新しいプラグインはそこから「インストール」する（既存プラグインへのスキル追加なら不要）。マーケットプレイスが未追加なら Add → Add marketplace に `gw31415/dotfiles`。
+6. Claude Code は起動時に同期する（v2.1.273 以降、claude.ai アカウントでログインしていること）。`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` を設定すると同期が止まるので付けない。動いている会話では `/reload-plugins`。
+7. 同じスキルの古い版（アカウントの zip スキル、別に追加したマーケットプレイス、`~/.claude/skills/` の手置き）が残っていれば、新しい方が見えたのを確かめてから消す。二重に読み込まれるため。
+8. 確認: `mise run skills:check` の警告が消えたか（OCI で Claude Code を一度起動した後）。`claude -p '使えるスキルの名前を列挙して' </dev/null` で `<plugin>:<skill>` が出るか。
+
+## Claude 以外のエージェント
+
+Codex など `~/.agents/skills` を読むエージェントにも要るスキルは、同じフォルダを `config.toml` の `[dotfiles]` で `~/.agents/skills/<skill>` にリンクする（rex がこの形）。`~/.claude/skills/` にはリンクしない。反映は `git pull` のあと `mise bootstrap dotfiles apply <リンク先のパス>` と対象を絞って実行する（Mac では全体の apply が macSKK のコピーで止まることがある）。
 
 ## やらないこと
 
 - zip をアップロードしない（更新が止まり、履歴も残らない）。Ama が明示したときだけ使う。
-- Mac や OCI のローカルにスキルを手で置かない。Claude Code 以外のエージェント専用で、マーケットプレイスでは届かないもの（Rex の CLI 用スキルなど）だけは、`config/agent-skills/<skill>/` に置き、`config.macos.toml` の `[dotfiles]` で `~/.agents/skills/` と `~/.claude/skills/` にリンクして Mac に配る（rex がこの形）。反映は Mac で `git pull` のあと `mise bootstrap dotfiles apply <リンク先のパス>…` と対象を絞って実行する（全体の apply は macSKK のコピーで「フルディスクアクセス」の無い端末だと止まる）。
+- 他人のリポジトリのスキルを dotfiles に写さない。
+- 別のマーケットプレイスを claude.ai に足して済ませない。目録に書く。

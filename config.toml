@@ -191,6 +191,9 @@ ssh = "tssh"
 # その他 CLI
 "~/.config/fd/ignore" = { source = "config/fd/ignore", mode = "symlink" }
 "~/.config/freeze" = { source = "config/freeze", mode = "symlink" }
+# Claude 以外のエージェント (Codex など) が ~/.agents/skills から読む Rex の CLI 用スキル。
+# Claude には目録 (.claude-plugin/marketplace.json) の oci プラグインとして届くので ~/.claude/skills には置かない。
+"~/.agents/skills/rex" = { source = "oci/plugins/oci/skills/rex", mode = "symlink" }
 
 # [tools] を導入した後だけ必要な pez 操作は native bootstrap hook に置く。
 [bootstrap.hooks.post-tools]
@@ -247,6 +250,15 @@ go build -o "$bin" .
 # goda-skk で覚えた変換が myhugejisyo の候補より前に来る。逆向き (macSKK の学習を goda-skk へ) は渡さない。
 exec "$bin" "$HOME/.skk/user-jisyo.utf8" "$HOME/.skk/SKK-JISYO.myhugejisyo.utf8"
 '''
+
+# スキルの目録 (.claude-plugin/marketplace.json) と実態のずれを調べる。
+# 目録の相対パスの先にプラグインとスキルがあるか、目録に無いプラグインが repo に無いか、
+# claude.ai から同期されたプラグイン (~/.claude/plugins/synced) と目録の差、~/.claude/skills への手置きを見る。
+# claude.ai 側の「インストール」と zip のスキルの削除は画面でしかできないので、ここで気づけるようにする。
+[tasks."skills:check"]
+description = "Check the skill catalog (.claude-plugin/marketplace.json) against the repo and what Claude Code has synced"
+dir = "{{ env.HOME }}/.config/mise"
+run = "sh claude/skills-check.sh"
 
 # goda-anymotion.vim の kasane エンジン (config/goda-anymotion/main.go) が本文の漢字に
 [tasks.update]

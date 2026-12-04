@@ -5,6 +5,8 @@ description: ユーザーの部屋の Raspberry Pi (wakepi) で、エアコン (
 
 # home
 
+実行場所: pi (wakepi)。oci から ssh で入る。oci にいなければ `reach` スキルの表で oci に入ってから実行する。
+
 部屋の Raspberry Pi「wakepi」には、AI 用のユーザー agent が SSH で入れる。シェルは無く、許可されたコマンドを 1 回に 1 つだけ動かせる (Pi の構成は https://github.com/gw31415/dotfiles の pi/)。
 
 ## 呼び方

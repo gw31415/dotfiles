@@ -1,14 +1,24 @@
 {
   "name": "dotfiles",
-  "description": "gw31415 の Claude 用スキル（claude.ai と Claude Code に同期する）",
+  "description": "gw31415 の Claude 用スキルの目録（claude.ai と Claude Code に同期する）。自作も他人のものも、使うスキルはここに全部書く",
   "owner": {
     "name": "gw31415"
   },
   "plugins": [
     {
-      "name": "home",
-      "source": "./claude/plugins/home",
-      "description": "部屋の Raspberry Pi (wakepi) で家電とプリンタを操作し、スリープ中の Mac を起こす"
+      "name": "dotfiles",
+      "source": "./claude/plugins/dotfiles",
+      "description": "dotfiles リポジトリ自体の運用（スキルの置き場所と配り方、別の環境への入り方）"
+    },
+    {
+      "name": "dev",
+      "source": "./claude/plugins/dev",
+      "description": "開発作業の進め方（Git 運用など）"
+    },
+    {
+      "name": "writing",
+      "source": "./claude/plugins/writing",
+      "description": "返答や文章の形式（結論を線の下に置くなど）"
     },
     {
       "name": "medical",
@@ -16,14 +26,48 @@
       "description": "医学の勉強用（教材から短答の復習カードを作る）"
     },
     {
-      "name": "dotfiles",
-      "source": "./claude/plugins/dotfiles",
-      "description": "dotfiles リポジトリ自体の運用（スキルをマーケットプレイスとして配る手順など）"
+      "name": "oci",
+      "source": "./oci/plugins/oci",
+      "description": "OCI サーバーにある CLI を使うスキル（Cloudflare の cf、Rex の rex など）"
     },
     {
-      "name": "dev",
-      "source": "./claude/plugins/dev",
-      "description": "開発作業の進め方（Git 運用など）"
+      "name": "home",
+      "source": "./pi/plugins/home",
+      "description": "部屋の Raspberry Pi (wakepi) で家電とプリンタを操作し、スリープ中の Mac を起こす"
+    },
+    {
+      "name": "dev-session-mcp",
+      "source": {
+        "source": "github",
+        "repo": "gw31415/dev-session-mcp"
+      },
+      "description": "dev-session-mcp の先のホストで CLI を動かす（dev-session-cli）",
+      "strict": false,
+      "skills": "./skills"
+    },
+    {
+      "name": "audiveris-native",
+      "source": {
+        "source": "github",
+        "repo": "gw31415/audiveris-native"
+      },
+      "description": "楽譜の画像を MusicXML に書き起こす（score-transcription）"
+    },
+    {
+      "name": "yomiyasu",
+      "source": {
+        "source": "github",
+        "repo": "nanaism/yomiyasu"
+      },
+      "description": "AI が生成した日本語を読みやすく整える"
+    },
+    {
+      "name": "imozuru",
+      "source": {
+        "source": "github",
+        "repo": "MaryCache/imozuru"
+      },
+      "description": "知らない分野を、原文にたどりつくまで芋づる式に掘る"
     }
   ]
 }
