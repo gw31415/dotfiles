@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+# 家電のルール。home-presence の on_event から 1 件ずつ呼ばれる (標準入力に 1 件の JSON)。
+#
+#   出かけた: state が away (家から 200 m より離れた位置) で、Wi-Fi もつながっていない
+#             → エアコン・照明・Hue を消す
+#             Wi-Fi が切れただけでは何もしない (家で Wi-Fi を切ることがある)。逆に Wi-Fi がつながったままの
+#             away は位置の誤りかもしれないので待つ (家を出れば 10 分ほどで Pi が disconnected を出す)。
+#   近づいた: 家へ向かって動いていて、着くまでの時間が「今の室温を目標まで変えるのにかかる時間」以下になったら
+#             エアコンをつける。かかる時間は 1 ℃ あたり min_per_degree 分 (lead_min〜lead_max 分)。
+#             速さは位置 2 つの家までの距離の縮み方から出す (止まっている・離れていくあいだはつけない)。
+#             室温が heat_below 未満なら暖房 heat_target、cool_above より上なら冷房 cool_target、
+#             あいだなら何もしない。エアコンがもうついていたら触らない (手で決めた設定を上書きしない)。
+#             つけたあと家から離れていったら (つけたときより cancel_m 遠く) 消す。
+#   着いた:   Wi-Fi で home になった、または家から arrive_m 以内の位置
+#             → 暗ければ (日の入り後) 照明をつける。エアコンがまだならここで同じ判定でつける。
+#
+# 値を変えるときは ~/.config/home-presence/rules.json に変えたいものだけ書く (例: {"heat_target": 21})。
+# HOME_RULES_DRY=1 なら家電に送らず、送るはずのコマンドを出すだけ。
+import fcntl
+import json
+import math
+import os
+import subprocess
+import sys
+import time
+from datetime import datetime, timedelta, timezone
+
+DEFAULTS = {
+    "heat_below": 18, "heat_target": 22,
+    "cool_above": 27, "cool_target": 26,
+    "min_per_degree": 3, "lead_min": 10, "lead_max": 40,
+    "max_km": 20,          # これより遠くではつけない
+    "arrive_m": 100,
+    "cancel_m": 1000,
+    "check_every_s": 300,  # 近づいているあいだ室温を読む間隔の下限
+    "homectl": ["ssh", "-F", "~/.ssh/config", "-o", "ConnectTimeout=10", "wakepi", "homectl"],
+}
+STATE = "~/.local/state/home-rules.json"
+PRESENCE_STATE = "~/.local/state/home-presence.json"
+CONFIG = "~/.config/home-presence/rules.json"
+
+
+def epoch(s):
+    return datetime.fromisoformat(s).timestamp()
+
+
+def sun_elevation(lat, lon, t):
+    """度。簡易式 (誤差 1 度ほど) で十分。"""
+    d = datetime.fromtimestamp(t, timezone.utc)
+    n = d.timetuple().tm_yday
+    h = d.hour + d.minute / 60
+    g = 2 * math.pi / 365 * (n - 1 + (h - 12) / 24)
+    decl = (0.006918 - 0.399912 * math.cos(g) + 0.070257 * math.sin(g) - 0.006758 * math.cos(2 * g)
+            + 0.000907 * math.sin(2 * g) - 0.002697 * math.cos(3 * g) + 0.00148 * math.sin(3 * g))
+    eqt = 229.18 * (0.000075 + 0.001868 * math.cos(g) - 0.032077 * math.sin(g)
+                    - 0.014615 * math.cos(2 * g) - 0.040849 * math.sin(2 * g))
+    ha = math.radians((h * 60 + eqt + 4 * lon) / 4 - 180)
+    la = math.radians(lat)
+    return math.degrees(math.asin(math.sin(la) * math.sin(decl) + math.cos(la) * math.cos(decl) * math.cos(ha)))
+
+
+class Rules:
+    """判定だけ。家電へのコマンドは run (引数のリスト → JSON か None) に任せる。"""
+
+    def __init__(self, cfg, st, run, home=None, log=None):
+        self.c, self.st, self.run, self.home = cfg, st, run, home
+        self.log = log or (lambda m: print(f"home-rules: {m}", file=sys.stderr, flush=True))
+
+    def dark(self, t):
+        if not self.home:
+            h = datetime.fromtimestamp(t, timezone(timedelta(hours=9))).hour  # 家の位置が分からなければ時刻で (日本)
+            return h >= 17 or h < 6
+        return sun_elevation(self.home["lat"], self.home["lon"], t) < 0
+
+    def plan(self, room):
+        c = self.c
+        if room is None:
+            return None
+        if room < c["heat_below"]:
+            return "heat", c["heat_target"], c["heat_target"] - room
+        if room > c["cool_above"]:
+            return "cool", c["cool_target"], room - c["cool_target"]
+        return None
+
+    def lead_min(self, diff):
+        c = self.c
+        return min(max(diff * c["min_per_degree"], c["lead_min"]), c["lead_max"])
+
+    def ac_on_if_needed(self, why, eta_min=None):
+        """エアコンが消えていて、室温が外れていれば、つける。つけたら True。"""
+        s = self.run(["ac", "status"])
+        if not s:
+            return False
+        if s.get("power") == "on":
+            self.log(f"{why}: エアコンはもうついている。触らない")
+            self.st["ac"] = "user"
+            return False
+        p = self.plan(s.get("room_temp"))
+        if not p:
+            return False
+        mode, target, diff = p
+        if eta_min is not None and eta_min > self.lead_min(diff):
+            return False
+        self.log(f"{why}: 室温 {s.get('room_temp')} ℃ → {mode} {target} ℃"
+                 + ("" if eta_min is None else f" (着くまで約 {eta_min:.0f} 分)"))
+        self.run(["ac", "on", "--mode", mode, "--temp", str(target)])
+        return True
+
+    def handle(self, v, now):
+        st, c = self.st, self.c
+        loc = v.get("location") or {}
+        d, acc = loc.get("distance_m"), loc.get("accuracy_m") or 0
+        lt = epoch(loc["at"]) if loc.get("at") else None
+        wifi = bool((v.get("wifi") or {}).get("connected"))
+        st.setdefault("phase", "in" if v.get("state") == "home" else "out")
+
+        # 近づく速さ (家までの距離の縮み方)
+        speed, prev = None, st.get("last")
+        if v.get("event") == "location" and d is not None and lt is not None:
+            if prev and lt <= prev["t"]:
+                return  # 古い位置
+            if prev and 30 <= lt - prev["t"] <= 1800:
+                speed = (prev["d"] - d) / (lt - prev["t"])  # m/s。正なら近づいている
+            st["last"] = {"d": d, "t": lt}
+
+        if st["phase"] == "in":
+            if v.get("state") == "away" and not wifi:
+                st.update(phase="out", ac=None)
+                self.log(f"出かけた ({d} m): エアコンと照明を消す")
+                self.run(["ac", "off"])
+                self.run(["light", "off"])
+                self.run(["hue", "off"])
+            return
+
+        arrived = (v.get("state") == "home" and wifi) or \
+            (d is not None and acc <= 100 and d <= c["arrive_m"])
+        if arrived:
+            st["phase"] = "in"
+            if self.dark(now):
+                self.log("着いた: 暗いので照明をつける")
+                self.run(["light", "on"])
+            if not st.get("ac"):
+                self.ac_on_if_needed("着いた")
+            st["ac"] = None
+            return
+
+        if d is None or v.get("event") != "location":
+            return
+        if st.get("ac") == "rules" and d > st.get("ac_d", d) + c["cancel_m"]:
+            self.log(f"エアコンをつけたあと離れた ({d} m): 消す")
+            self.run(["ac", "off"])
+            st["ac"] = None
+            return
+        if st.get("ac") or speed is None or speed < 0.5 or d > c["max_km"] * 1000:
+            return
+        eta = d / speed / 60
+        if eta > c["lead_max"] or now - st.get("checked", 0) < c["check_every_s"]:
+            return
+        st["checked"] = now
+        if self.ac_on_if_needed("近づいている", eta):
+            st.update(ac="rules", ac_d=d)
+
+
+def make_run(cfg, dry):
+    base = [os.path.expanduser(a) for a in cfg["homectl"]]
+
+    def run(args):
+        if dry:
+            print("home-rules: (dry)", " ".join(["homectl"] + args), file=sys.stderr, flush=True)
+            return {"power": "off", "room_temp": None} if args == ["ac", "status"] else None
+        try:
+            r = subprocess.run(base + args, capture_output=True, text=True, timeout=60)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            print(f"home-rules: homectl {' '.join(args)}: {e}", file=sys.stderr, flush=True)
+            return None
+        if r.returncode:
+            print(f"home-rules: homectl {' '.join(args)}: {r.stderr.strip()}", file=sys.stderr, flush=True)
+            return None
+        try:
+            return json.loads(r.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            return None
+    return run
+
+
+def load(path, default):
+    try:
+        with open(os.path.expanduser(path)) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def main():
+    v = json.load(sys.stdin)
+    cfg = {**DEFAULTS, **load(CONFIG, {})}
+    path = os.path.expanduser(STATE)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    # 位置がまとめて届くと同時に何本も呼ばれるので、1 本ずつ順に
+    with open(os.open(path + ".lock", os.O_WRONLY | os.O_CREAT, 0o600)) as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        st = load(path, {})
+        home = (load(PRESENCE_STATE, {}) or {}).get("home")
+        Rules(cfg, st, make_run(cfg, os.environ.get("HOME_RULES_DRY") == "1"), home).handle(v, time.time())
+        tmp = path + ".tmp"
+        with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+            json.dump(st, f)
+        os.replace(tmp, path)
+
+
+if __name__ == "__main__":
+    main()

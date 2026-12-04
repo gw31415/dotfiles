@@ -1,0 +1,115 @@
+# python3 -m unittest oci/presence/test_home_rules.py
+import importlib.machinery
+import importlib.util
+import os
+import unittest
+from datetime import datetime, timezone
+
+_p = os.path.join(os.path.dirname(__file__), "home-rules")
+_l = importlib.machinery.SourceFileLoader("home_rules", _p)
+hr = importlib.util.module_from_spec(importlib.util.spec_from_loader("home_rules", _l))
+_l.exec_module(hr)
+
+TOKYO = {"lat": 35.68, "lon": 139.77}
+NIGHT = datetime(2026, 12, 4, 10, 0, tzinfo=timezone.utc).timestamp()  # 19 時 (JST)
+NOON = datetime(2026, 12, 4, 3, 0, tzinfo=timezone.utc).timestamp()  # 12 時 (JST)
+
+
+def iso(t):
+    return datetime.fromtimestamp(t, timezone.utc).isoformat()
+
+
+def ev(event, state, wifi, d=None, t=None, acc=10):
+    return {"event": event, "state": state, "wifi": {"connected": wifi},
+            "location": None if d is None else {"distance_m": d, "accuracy_m": acc, "at": iso(t)}}
+
+
+class T(unittest.TestCase):
+    def setUp(self):
+        self.ac = {"power": "off", "room_temp": 12}
+        self.sent, self.st = [], {}
+        self.r = hr.Rules(dict(hr.DEFAULTS), self.st, self.fake, TOKYO, log=lambda m: None)
+
+    def fake(self, args):
+        if args == ["ac", "status"]:
+            return dict(self.ac)
+        self.sent.append(" ".join(args))
+        if args[:2] == ["ac", "on"]:
+            self.ac["power"] = "on"
+
+    def test_sun(self):
+        self.assertLess(hr.sun_elevation(35.68, 139.77, NIGHT), 0)
+        self.assertGreater(hr.sun_elevation(35.68, 139.77, NOON), 20)
+
+    def test_wifi_off_at_home_does_nothing(self):
+        r, t = self.r, NIGHT
+        r.handle(ev("wifi", "home", True), t)
+        r.handle(ev("wifi", "home", False), t + 60)  # 家で Wi-Fi を切った
+        r.handle(ev("location", "home", False, 20, t + 120), t + 120)
+        r.handle(ev("wifi", "home", True), t + 600)  # つなぎ直しても照明はつけない
+        self.assertEqual(self.sent, [])
+
+    def test_away_waits_for_wifi(self):
+        r, t = self.r, NIGHT
+        r.handle(ev("wifi", "home", True), t)
+        # 位置は away だが Wi-Fi がつながったまま: 位置の誤りかもしれないので待つ
+        r.handle(ev("location", "away", True, 400, t + 60), t + 60)
+        self.assertEqual(self.sent, [])
+        r.handle(ev("wifi", "away", False, 400, t + 60), t + 600)
+        self.assertEqual(self.sent, ["ac off", "light off", "hue off"])
+
+    def test_precondition_on_the_way_home(self):
+        r, t = self.r, NIGHT
+        r.handle(ev("wifi", "away", False, 5000, t), t)  # 出かけている
+        self.sent.clear()
+        # 止まっているあいだ・離れていくあいだはつけない
+        r.handle(ev("location", "away", False, 5000, t + 600), t + 600)
+        r.handle(ev("location", "away", False, 6000, t + 1200), t + 1200)
+        self.assertEqual(self.sent, [])
+        # 時速 18 km で近づく。室温 12 ℃ → 暖房 22 ℃、10 ℃差で 30 分前から
+        r.handle(ev("location", "away", False, 2000, t + 2000), t + 2000)  # 約 7 分 → つける
+        self.assertEqual(self.sent, ["ac on --mode heat --temp 22"])
+        # 着いたら暗いので照明。エアコンはもうつけたので触らない
+        r.handle(ev("wifi", "home", True, 2000, t + 2000), t + 2400)
+        self.assertEqual(self.sent[1:], ["light on"])
+
+    def test_far_and_slow_waits(self):
+        r, t = self.r, NIGHT
+        r.handle(ev("wifi", "away", False, 20000, t), t)
+        # 歩きで 10 km 先: 着くまで 2 時間以上なのでまだ
+        r.handle(ev("location", "away", False, 10000, t + 100), t + 100)
+        r.handle(ev("location", "away", False, 9900, t + 200), t + 200)
+        self.assertEqual(self.sent, [])
+
+    def test_cancel_when_turning_back(self):
+        r, t = self.r, NOON
+        r.handle(ev("wifi", "away", False, 3000, t), t)
+        r.handle(ev("location", "away", False, 3000, t + 60), t + 60)
+        r.handle(ev("location", "away", False, 2500, t + 120), t + 120)
+        self.assertEqual(self.sent, ["ac on --mode heat --temp 22"])
+        r.handle(ev("location", "away", False, 4000, t + 900), t + 900)
+        self.assertEqual(self.sent[-1], "ac off")
+
+    def test_user_setting_kept_and_mild_room(self):
+        r, t = self.r, NOON
+        self.ac["room_temp"] = 21  # ちょうどよい
+        r.handle(ev("wifi", "away", False, 3000, t), t)
+        r.handle(ev("location", "away", False, 3000, t + 60), t + 60)
+        r.handle(ev("location", "away", False, 2500, t + 120), t + 120)
+        r.handle(ev("wifi", "home", True), t + 600)  # 昼なので照明もつけない
+        self.assertEqual(self.sent, [])
+        # 手でつけたエアコンは触らない
+        self.ac.update(power="on", room_temp=30)
+        r.handle(ev("wifi", "home", True), t + 700)
+        self.assertEqual(self.sent, [])
+
+    def test_arrive_without_wifi(self):
+        r, t = self.r, NIGHT
+        self.ac["room_temp"] = 30
+        r.handle(ev("wifi", "away", False, 3000, t), t)
+        r.handle(ev("location", "away", False, 50, t + 60), t + 60)  # Wi-Fi を切ったまま帰った
+        self.assertEqual(self.sent, ["light on", "ac on --mode cool --temp 26"])
+
+
+if __name__ == "__main__":
+    unittest.main()
