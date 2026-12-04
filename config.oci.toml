@@ -85,6 +85,16 @@
 #    - oci/ssh/config → ~/.ssh/config (0600)。`ssh -F ~/.ssh/config wakepi <コマンド>` で呼ぶ
 #    - ssh-keyscan -t ed25519 wakepi > ~/.ssh/known_hosts.wakepi
 #    - instructions.md にも呼び方を書いてある
+# 12. 在宅判定 (home-presence、user unit。下の [bootstrap.linux.systemd.units.home-presence]):
+#    iPhone の位置 (OwnTracks) と、Pi の `homectl presence watch` (家の Wi-Fi への接続) を合わせて
+#    home / near / away を出す。中身と設定の形は oci/presence/home-presence の先頭。
+#    - ★ ~/.config/home-presence/config.json (0600) を書く: listen は VPS の tailnet の IP:8765、
+#      家の緯度経度と半径、iPhone の Wi-Fi アドレス (mac)、OwnTracks の Basic 認証 (users)。
+#      家の位置と mac は秘密ではないが個人の情報なので、この public な repo には置かない。
+#    - iPhone の OwnTracks: モード HTTP、URL http://oci-ama-private-work:8765/owntracks、
+#      認証は users のもの。家に Region を "home" (config の region) という名前で作る。
+#    - 設定を書いたら systemctl --user restart home-presence。状態は journalctl --user -u home-presence
+#      か curl -u <user>:<pass> http://<listen>/presence。
 #
 # ─── 置かないもの ─────────────────────────────────────────────────────
 # 秘密の値と、非公開ソフトウェア (Rex 等のクローズドベータ) の入手方法
@@ -113,5 +123,13 @@ restart = "on-failure"
 description = "Shared SKK server for goda-skk"
 exec_start = "/usr/local/bin/mise run skkserv"
 environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
+working_directory = "{{ env.HOME }}"
+restart = "on-failure"
+
+# 在宅判定 (手順 12)。設定 (~/.config/home-presence/config.json) が無ければ何もせずに終わる。
+[bootstrap.linux.systemd.units.home-presence]
+description = "Home presence from OwnTracks and wakepi Wi-Fi"
+exec_start = "/usr/bin/python3 {{ env.HOME }}/.config/mise/oci/presence/home-presence"
+environment = { PATH = "/usr/local/bin:/usr/bin:/bin" }
 working_directory = "{{ env.HOME }}"
 restart = "on-failure"

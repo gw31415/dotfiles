@@ -1,0 +1,272 @@
+#!/usr/bin/env python3
+# 在宅判定。iPhone の位置 (OwnTracks) と、家の Wi-Fi への接続 (Pi の homectl presence watch) を合わせる。
+#
+#   home  家の Wi-Fi にいる (Pi が connected を出した)。いったん home になったら、Wi-Fi が切れただけでは
+#         home のまま (Pi の切断はロック中の iPhone で誤ることがある)。家の外の位置が届いたら away。
+#   near  家の円の中にいるが、まだ Wi-Fi に来ていない (帰る途中、家の前)
+#   away  家の円の外
+#
+# 状態が変わるたびに 1 行の JSON を標準出力に書き、on_change のコマンドがあれば標準入力に同じ JSON を渡す。
+# GET /presence で今の状態を返す。家電をどう動かすかはここでは決めない。
+#
+#   home-presence [--config ~/.config/home-presence/config.json]
+#
+# 設定 (この repo は public なので置かない。0600):
+#   {"listen": "<VPS の tailnet の IP>:8765",
+#    "home": {"lat": 35.0, "lon": 139.0, "radius_m": 300},
+#    "region": "home",                       # OwnTracks の Region の名前。この Region の enter/leave を位置より優先する
+#    "mac": "aa:bb:cc:dd:ee:ff",             # iPhone の家の Wi-Fi でのアドレス (プライベートアドレスは「固定」)
+#    "users": {"iphone": "<パスワード>"},     # Basic 認証 (OwnTracks も GET /presence も)
+#    "watch": ["ssh", "-F", "~/.ssh/config", "-o", "ServerAliveInterval=30", "wakepi",
+#              "homectl", "presence", "watch"],   # 省略時はこれ。末尾に --mac <mac> を付ける
+#    "on_change": ["/path/to/script"],        # 省略可
+#    "state_file": "~/.local/state/home-presence.json"}
+import argparse
+import base64
+import hmac
+import json
+import math
+import os
+import subprocess
+import sys
+import threading
+import time
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+DEFAULT_WATCH = ["ssh", "-F", "~/.ssh/config", "-o", "ServerAliveInterval=30", "wakepi",
+                 "homectl", "presence", "watch"]
+
+
+def now_iso(t=None):
+    return datetime.fromtimestamp(time.time() if t is None else t, timezone.utc).astimezone().isoformat(timespec="seconds")
+
+
+def distance_m(lat1, lon1, lat2, lon2):
+    r = 6371000.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp, dl = p2 - p1, math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(min(1.0, math.sqrt(a)))
+
+
+class Presence:
+    """状態の判定。時刻は引数で受け、HTTP や ssh を知らない (テストしやすいように)。"""
+
+    def __init__(self, home, region="home", on_change=None, state=None):
+        self.home = home
+        self.region = region
+        self.on_change = on_change or (lambda st: None)
+        self.lock = threading.Lock()
+        self.st = state or {"state": "near", "since": None, "previous": None,
+                            "location": None, "wifi": None}
+
+    def snapshot(self):
+        with self.lock:
+            return json.loads(json.dumps(self.st))
+
+    def _set(self, state, t):
+        if self.st["state"] == state:
+            return
+        self.st.update(previous=self.st["state"], state=state, since=now_iso(t))
+        self.on_change(json.loads(json.dumps(self.st)))
+
+    def _inside(self):
+        loc = self.st["location"]
+        return loc is None or loc["inside"]  # 位置がまだ無ければ中として扱う (Wi-Fi だけで判定)
+
+    def location(self, lat, lon, acc, t, region_event=None):
+        """位置 (t は端末の時刻)。region_event は家の Region の "enter" / "leave"。"""
+        d = distance_m(self.home["lat"], self.home["lon"], lat, lon)
+        if region_event in ("enter", "leave"):
+            inside = region_event == "enter"
+        else:
+            inside = d - (acc or 0) <= self.home.get("radius_m", 300)  # 精度の円が家の円に掛かれば中
+        with self.lock:
+            old = self.st["location"]
+            if old and t < old["t"]:
+                return  # 送れなかった分がまとめて後から届いた
+            self.st["location"] = {"lat": lat, "lon": lon, "accuracy_m": acc, "distance_m": round(d),
+                                   "inside": inside, "via": region_event or "location", "at": now_iso(t), "t": t}
+            wifi = self.st["wifi"]
+            if not inside:
+                # Wi-Fi でつながったより前の位置 (帰る途中のもの) が遅れて届いたなら無視する
+                if self.st["state"] == "home" and wifi and wifi.get("connected") and t <= wifi["t"]:
+                    return
+                self._set("away", t)
+            elif self.st["state"] == "away":
+                self._set("near", t)
+
+    def wifi(self, ev, t):
+        """Pi の homectl presence watch の 1 行。"""
+        connected = ev.get("state") == "connected"
+        with self.lock:
+            self.st["wifi"] = {"connected": connected, "ip": ev.get("ip"), "via": ev.get("via"),
+                               "at": now_iso(t), "t": t}
+            if connected:
+                self._set("home", t)
+            elif self.st["state"] != "home" and not self._inside():
+                self._set("away", t)
+            # 切れただけでは home をやめない。外の位置が届いたら away になる
+
+
+def load_config(path):
+    path = os.path.expanduser(path)
+    if not os.path.exists(path):
+        # まだ設定していないサーバーで unit が起動し直し続けないよう、正常に終わる
+        print(f"home-presence: 設定 {path} が無いので何もしない", file=sys.stderr)
+        sys.exit(0)
+    with open(path) as f:
+        c = json.load(f)
+    for k in ("listen", "home", "mac", "users"):
+        if k not in c:
+            sys.exit(f"home-presence: 設定 {path} に {k} が無い")
+    c.setdefault("region", "home")
+    c.setdefault("watch", DEFAULT_WATCH)
+    c.setdefault("state_file", "~/.local/state/home-presence.json")
+    return c
+
+
+def run_hook(cmd, st):
+    if not cmd:
+        return
+    try:
+        subprocess.run([os.path.expanduser(a) for a in cmd], input=json.dumps(st, ensure_ascii=False).encode(),
+                       timeout=120, check=False,
+                       env={**os.environ, "PRESENCE_STATE": st["state"], "PRESENCE_PREVIOUS": st["previous"] or ""})
+    except Exception as e:  # noqa: BLE001 フックの失敗で止めない
+        print(f"home-presence: on_change: {e}", file=sys.stderr, flush=True)
+
+
+def watch_pi(cfg, p, stop):
+    """Pi の homectl presence watch を動かし続ける。切れたらつなぎ直す。"""
+    cmd = [os.path.expanduser(a) for a in cfg["watch"]] + ["--mac", cfg["mac"]]
+    backoff = 5
+    while not stop.is_set():
+        started = time.time()
+        try:
+            proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            for line in proc.stdout:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    ev = json.loads(line)
+                except ValueError:
+                    print(f"home-presence: watch の行を読めない: {line!r}", file=sys.stderr, flush=True)
+                    continue
+                p.wifi(ev, time.time())
+            proc.wait()
+            err = proc.stderr.read().strip()
+        except OSError as e:
+            err = str(e)
+        if time.time() - started > 300:
+            backoff = 5
+        print(f"home-presence: watch が切れた ({err}) {backoff} 秒後につなぎ直す", file=sys.stderr, flush=True)
+        stop.wait(backoff)
+        backoff = min(backoff * 2, 300)
+
+
+def make_handler(cfg, p):
+    users = cfg["users"]
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def _auth(self):
+            h = self.headers.get("Authorization", "")
+            if h.startswith("Basic "):
+                try:
+                    u, _, pw = base64.b64decode(h[6:]).decode().partition(":")
+                except ValueError:
+                    u, pw = "", ""
+                if u in users and hmac.compare_digest(pw, users[u]):
+                    return True
+            self.send_response(401)
+            self.send_header("WWW-Authenticate", 'Basic realm="presence"')
+            self.end_headers()
+            return False
+
+        def _json(self, v):
+            b = json.dumps(v, ensure_ascii=False).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(b)))
+            self.end_headers()
+            self.wfile.write(b)
+
+        def do_GET(self):
+            if not self._auth():
+                return
+            if self.path != "/presence":
+                self.send_error(404)
+                return
+            st = p.snapshot()
+            for k in ("location", "wifi"):
+                if st[k]:
+                    st[k].pop("t", None)
+            self._json(st)
+
+        def do_POST(self):
+            if not self._auth():
+                return
+            if self.path != "/owntracks":
+                self.send_error(404)
+                return
+            try:
+                n = min(int(self.headers.get("Content-Length", 0)), 1 << 16)
+                m = json.loads(self.rfile.read(n) or b"{}")
+            except ValueError:
+                self.send_error(400)
+                return
+            if isinstance(m, dict) and m.get("_type") in ("location", "transition") and "lat" in m and "lon" in m:
+                ev = None
+                if m["_type"] == "transition" and m.get("desc") == cfg["region"]:
+                    ev = m.get("event")
+                p.location(float(m["lat"]), float(m["lon"]), float(m.get("acc") or 0),
+                           float(m.get("tst") or time.time()), ev)
+            self._json([])  # OwnTracks は配列の返事を待つ
+
+    return H
+
+
+def main():
+    ap = argparse.ArgumentParser(description="iPhone の位置と家の Wi-Fi で在宅を判定する")
+    ap.add_argument("--config", default="~/.config/home-presence/config.json")
+    a = ap.parse_args()
+    cfg = load_config(a.config)
+    state_file = os.path.expanduser(cfg["state_file"])
+    state = None
+    try:
+        with open(state_file) as f:
+            state = json.load(f)
+    except (OSError, ValueError):
+        pass
+
+    def changed(st):
+        out = {k: v for k, v in st.items() if k not in ("location", "wifi")}
+        print(json.dumps(out, ensure_ascii=False), flush=True)
+        os.makedirs(os.path.dirname(state_file), exist_ok=True)
+        tmp = state_file + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(st, f, ensure_ascii=False)
+        os.replace(tmp, state_file)
+        threading.Thread(target=run_hook, args=(cfg.get("on_change"), st), daemon=True).start()
+
+    p = Presence(cfg["home"], cfg["region"], changed, state)
+    stop = threading.Event()
+    threading.Thread(target=watch_pi, args=(cfg, p, stop), daemon=True).start()
+    host, _, port = cfg["listen"].rpartition(":")
+    srv = ThreadingHTTPServer((host, int(port)), make_handler(cfg, p))
+    print(f"home-presence: {cfg['listen']} で待つ", file=sys.stderr, flush=True)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        stop.set()
+
+
+if __name__ == "__main__":
+    main()
