@@ -1,6 +1,6 @@
 ---
 name: home
-description: ユーザーの部屋の Raspberry Pi (wakepi) で、エアコン (ECHONET Lite)・Hue 電球 (Bluetooth)・ニトリの照明 (Tuya)・プリンタ (Brother、IPP) を確認・操作し、computer use の前にスリープ中の Mac を起こす。「エアコンをつけて」「冷房 26 度に」「今の室温は?」「電気を消して」「明るさ 30% に」「これを印刷して」「トナーの残りは?」、Mac の画面操作を頼まれたが Mac が応答しないときなどに使う。
+description: ユーザーの部屋の Raspberry Pi (wakepi) で、エアコン (ECHONET Lite)・吊り下げの Hue 電球 (Bluetooth)・ニトリのシーリングライト (Tuya)・プリンタ (Brother、IPP) を確認・操作し、computer use の前にスリープ中の Mac を起こす。「エアコンをつけて」「冷房 26 度に」「今の室温は?」「電気を消して」「シーリングを暗く」「ペンダントをつけて」「明るさ 30% に」「これを印刷して」「トナーの残りは?」、Mac の画面操作を頼まれたが Mac が応答しないときなどに使う。
 ---
 
 # home
@@ -19,6 +19,21 @@ ssh -F ~/.ssh/config wakepi help          # 使えるコマンドの一覧と説
 - 引数はシェルと同じようにクォートで区切られるが、シェルは通らない。`|` `;` `$()` `>` は使えないので、組み合わせは呼ぶ側でする。入力は標準入力で渡せる。
 - どのホストから呼べるか分からなければ、ユーザーに聞く。
 
+## 呼び方の揺れ
+
+ユーザーは機器をいろいろな言い方で呼ぶ。次のように読み替えてコマンドを選ぶ。
+
+| コマンド | 機器 | ユーザーの言い方の例 |
+|---|---|---|
+| `aircon` | エアコン (エオリア) | エアコン、クーラー、冷房、暖房、空調、エアコンの温度、部屋の温度・室温 |
+| `mainlight` | ニトリのシーリングライト (Tuya) | シーリング、シーリングライト、天井の電気・照明、メインの照明、部屋の電気、ニトリの照明、ネクト |
+| `lamp` | 吊り下げの Hue 電球 | 吊り下げ、ペンダント、ペンダントライト、Hue、ランプ、電球、小さい方の照明 |
+| `printer` | Brother のプリンタ | プリンタ、プリンター、印刷、トナー |
+| `wake-mac` | Mac を起こす | Mac を起こして、画面をつけて |
+
+- 「電気」「照明」「明かり」だけで、どちらか分からないとき: 「全部消して」「電気を消して」のように部屋全体の話なら両方 (`mainlight` と `lamp`)。明るさや色温度の指定だけなら、色温度を変えられるのは `mainlight` なので、どちらのつもりか一言確かめる。
+- 以前のコマンド名 (`homectl ac` / `homectl hue` / `homectl light`) は使えない。今の名前を使う。
+
 ## Mac を起こす
 
 computer use の前に、スリープ中かもしれない Mac を起こす。Mac には wakepi が USB キーボードとして挿してあり、Shift を 1 回送る。
@@ -33,7 +48,7 @@ ssh -F ~/.ssh/config wakepi wake-mac      # 成功すると wake-mac: sent
 - Pi が疎通 OK の間は、スリープから起きても画面ロックはかからない。ロック画面が出ていたら Pi の疎通が切れていたということなので、ユーザーにロック解除を頼む。
 - Mac がすでに起きていて computer use が動くとき、Claude Code をその Mac 自体で動かしているときは起こさなくてよい。作業後も何もしなくてよい (Mac は自分でスリープする)。
 
-## エアコン
+## エアコン (aircon)
 
 | やりたいこと | コマンド |
 |---|---|
@@ -55,17 +70,17 @@ ssh -F ~/.ssh/config wakepi wake-mac      # 成功すると wake-mac: sent
 
 `room_temp` は室温、`outdoor_temp` は外気温。ユーザーにはこの JSON を貼らず、要点を文章で伝える。
 
-## Hue 電球
+## 吊り下げの Hue 電球 (lamp)
 
 | やりたいこと | コマンド |
 |---|---|
-| 状態を見る | `ssh -F ~/.ssh/config wakepi hue status` |
-| つける / 消す | `ssh -F ~/.ssh/config wakepi hue on` / `ssh -F ~/.ssh/config wakepi hue off` |
-| 明るさを決めてつける | `ssh -F ~/.ssh/config wakepi hue on --brightness 30` (1–100 %) |
-| 電源はそのまま変える | `ssh -F ~/.ssh/config wakepi hue set --brightness 80` / `--ct 370` |
-| 近くの電球を探す | `ssh -F ~/.ssh/config wakepi hue discover` |
+| 状態を見る | `ssh -F ~/.ssh/config wakepi lamp status` |
+| つける / 消す | `ssh -F ~/.ssh/config wakepi lamp on` / `ssh -F ~/.ssh/config wakepi lamp off` |
+| 明るさを決めてつける | `ssh -F ~/.ssh/config wakepi lamp on --brightness 30` (1–100 %) |
+| 電源はそのまま変える | `ssh -F ~/.ssh/config wakepi lamp set --brightness 80` / `--ct 370` |
+| 近くの電球を探す | `ssh -F ~/.ssh/config wakepi lamp discover` |
 
-- 名前を付けない (`ssh -F ~/.ssh/config wakepi hue off`) と設定にある電球すべて。1 つだけなら `ssh -F ~/.ssh/config wakepi hue off desk` のように名前を付ける。名前は `status` の `name` で分かる。
+- 名前を付けない (`ssh -F ~/.ssh/config wakepi lamp off`) と設定にある電球すべて。1 つだけなら `ssh -F ~/.ssh/config wakepi lamp off desk` のように名前を付ける。名前は `status` の `name` で分かる。
 - `--ct` は色温度 (mired、153–500、小さいほど青白い)。白色だけの電球 (`ct` が null) では使えない。
 - 電球ごとに 1 行 JSON を出す: `{"name": "desk", "power": "on", "brightness": 50, "ct": null, ...}`。
 - 1 回 5–20 秒かかる。
@@ -79,19 +94,19 @@ ssh -F ~/.ssh/config wakepi wake-mac      # 成功すると wake-mac: sent
 - `ssh: …` で失敗したら、Pi が Tailscale に出ていない。ユーザーに伝えて止める。
 - `agent-gate: … は使えない` は、許可されていないコマンド。別の手段を探さず、ユーザーに伝える。
 
-## ニトリの照明 (Smart Life / Tuya)
+## ニトリのシーリングライト (mainlight、Smart Life / Tuya)
 
 Smart Life アプリ (Tuya) の照明を LAN 内で操作する。1 回 10–20 秒かかる。`Connection reset` などで失敗したら 1 回だけやり直し、それでも失敗したらユーザーに伝えて止める。
 
 | やりたいこと | コマンド |
 |---|---|
-| 状態を見る | `ssh -F ~/.ssh/config wakepi light status` |
-| つける / 消す | `ssh -F ~/.ssh/config wakepi light on` / `ssh -F ~/.ssh/config wakepi light off` |
-| 明るさ・色を変える | `ssh -F ~/.ssh/config wakepi light set --brightness 60 --color-temp 30` (どちらも %、色温度は 0 が電球色) |
+| 状態を見る | `ssh -F ~/.ssh/config wakepi mainlight status` |
+| つける / 消す | `ssh -F ~/.ssh/config wakepi mainlight on` / `ssh -F ~/.ssh/config wakepi mainlight off` |
+| 明るさ・色を変える | `ssh -F ~/.ssh/config wakepi mainlight set --brightness 60 --color-temp 30` (どちらも %、色温度は 0 が電球色) |
 
 `照明の設定がない` と出たら、Pi の設定ファイルに照明の id と local_key がまだない。ユーザーに伝える。
 
-## プリンタ (Brother HL-L3230CDW、カラーレーザー、A4)
+## プリンタ (printer、Brother HL-L3230CDW、カラーレーザー、A4)
 
 文書は **標準入力** で渡す (agent は Pi にファイルを置けない)。手元 (VPS) で PDF などを用意して流し込む。
 

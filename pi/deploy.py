@@ -5,7 +5,7 @@
 
 当てるのは ama (パスワードなしの sudo を持つセットアップ用のユーザー) として。ama で SSH できることが前提。
 AI 用のユーザーは agent 1 つだけ。パスワードなし・シェルなし。入口 agent-gate が
-/usr/local/lib/agent/bin/ にあるコマンド (家電ごとの aircon・hue・light・
+/usr/local/lib/agent/bin/ にあるコマンド (家電ごとの aircon・lamp・mainlight・
 printer・presence と wake-mac) だけを動かす。印刷は printer
 (文書は SSH の標準入力で渡す。CUPS も mupdf-tools も入れない。printer だけ `mise run pi:homectl` で
 MuPDF を静的リンクしてビルドする)。家電の設定と鍵、HomeKit の
@@ -24,7 +24,7 @@ HomeKit の常駐 (homectl-homekit@agent) は systemd で /dev もシステム�
 2. Mac で: mise run pi:apply
 3. リモートウェイク用のカーネル部品 (約 6 分。下の KERNEL_MODULES が無いとこの deploy が止まる):
    Pi で gw31415/wakepi の pi/kernel/build.sh <raspberrypi/linux の SHA> → 再起動
-4. ★ homectl の設定: sudo -u agent light configure < light.json (homectl の README)
+4. ★ homectl の設定: sudo -u agent mainlight configure < light.json (homectl の README)
 5. ★ Apple のホーム: journalctl -u homectl-homekit@agent | grep コード でペアリングし直す
 ─────────────────────────────────────────────────────────────────────────
 """
@@ -48,7 +48,7 @@ WAKEPI_BIN = host.data.get("wakepi_bin")
 HOMECTL_DIST = host.data.get("homectl_dist")
 # Pi に入れる homectl の CLI。/usr/local/bin/ に置く。agent に見せるのは agent/bin のラッパーがあるものだけ
 # (homekit は systemd だけが動かす)。
-HOMECTL_CMDS = ["aircon", "hue", "light", "printer", "presence", "homekit"]
+HOMECTL_CMDS = ["aircon", "lamp", "mainlight", "printer", "presence", "homekit"]
 # Go にする前の wakepi のスクリプト。片付ける (wake-mac は wakepi へのリンクに置き換える)。
 WAKEPI_OLD_SCRIPTS = ["hidgadget.sh", "wakepi-ready-check", "wakepi-status"]
 

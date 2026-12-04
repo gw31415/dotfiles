@@ -1,0 +1,11 @@
+#!/bin/sh
+# agent: ニトリの照明 (Tuya)。mainlight {status|on|off|set|discover} [--brightness ..] [--color-temp ..]
+# 鍵の設定 (configure) は通さない。設定は ama が Pi で sudo -u agent mainlight configure < light.json。
+case "${1-}" in
+status | on | off | set | discover | -h | --help | version | --version) ;;
+*)
+	echo "mainlight: 使えるのは status / on / off / set / discover" >&2
+	exit 2
+	;;
+esac
+exec /usr/local/bin/mainlight "$@"

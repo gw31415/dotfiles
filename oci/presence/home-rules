@@ -147,8 +147,8 @@ class Rules:
             self.log("朝: 出かけているので照明はつけない")
             return
         self.log("朝: 在宅なので照明と Hue をつける")
-        self.run(["light", "on"])
-        self.run(["hue", "on"])
+        self.run(["mainlight", "on"])
+        self.run(["lamp", "on"])
 
     def handle(self, v, now):
         st, c = self.st, self.c
@@ -173,8 +173,8 @@ class Rules:
                 st.update(phase="out", ac=None)
                 self.log(f"出かけた ({d} m): エアコンと照明を消す")
                 self.run(["aircon", "off"])
-                self.run(["light", "off"])
-                self.run(["hue", "off"])
+                self.run(["mainlight", "off"])
+                self.run(["lamp", "off"])
             return
 
         arrived = (v.get("state") == "home" and wifi) or \
@@ -183,7 +183,7 @@ class Rules:
             st["phase"] = "in"
             if self.dark(now):
                 self.log("着いた: 暗いので照明をつける")
-                self.run(["light", "on"])
+                self.run(["mainlight", "on"])
             if not st.get("ac"):
                 self.ac_on_if_needed("着いた")
             st["ac"] = None

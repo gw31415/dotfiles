@@ -1,5 +1,5 @@
 #!/bin/sh
-# Pi Zero (ARMv6) 向けの homectl の CLI (aircon・hue など家電ごと) をまとめてビルドする。
+# Pi Zero (ARMv6) 向けの homectl の CLI (aircon・lamp など家電ごと) をまとめてビルドする。
 #
 #   mise run pi:homectl [homectl のリポジトリ]     # 既定は ~/src/homectl
 #   → <repo>/dist/linux-armv6/homectl-* (どれも 1 バイナリ)

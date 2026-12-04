@@ -31,12 +31,12 @@ class T(unittest.TestCase):
         self.r = hr.Rules(dict(hr.DEFAULTS), self.st, self.fake, TOKYO, log=lambda m: None)
 
     def fake(self, args):
-        if args == ["ac", "status"]:
+        if args == ["aircon", "status"]:
             return dict(self.ac)
         self.sent.append(" ".join(args))
-        if args[:2] == ["ac", "on"]:
+        if args[:2] == ["aircon", "on"]:
             self.ac.update(power="on", mode=args[3], target_temp=int(args[5]))
-        if args[:2] == ["ac", "set"]:
+        if args[:2] == ["aircon", "set"]:
             self.ac["target_temp"] = int(args[3])
 
     def test_sun(self):
@@ -58,7 +58,7 @@ class T(unittest.TestCase):
         r.handle(ev("location", "away", True, 400, t + 60), t + 60)
         self.assertEqual(self.sent, [])
         r.handle(ev("wifi", "away", False, 400, t + 60), t + 600)
-        self.assertEqual(self.sent, ["ac off", "light off", "hue off"])
+        self.assertEqual(self.sent, ["aircon off", "mainlight off", "lamp off"])
 
     def test_precondition_on_the_way_home(self):
         r, t = self.r, NIGHT
@@ -70,10 +70,10 @@ class T(unittest.TestCase):
         self.assertEqual(self.sent, [])
         # 時速 18 km で近づく。室温 12 ℃ → 暖房 22 ℃、10 ℃差で 30 分前から
         r.handle(ev("location", "away", False, 2000, t + 2000), t + 2000)  # 約 7 分 → つける
-        self.assertEqual(self.sent, ["ac on --mode heat --temp 22"])
+        self.assertEqual(self.sent, ["aircon on --mode heat --temp 22"])
         # 着いたら暗いので照明。エアコンはもうつけたので触らない
         r.handle(ev("wifi", "home", True, 2000, t + 2000), t + 2400)
-        self.assertEqual(self.sent[1:], ["light on"])
+        self.assertEqual(self.sent[1:], ["mainlight on"])
 
     def test_far_and_slow_waits(self):
         r, t = self.r, NIGHT
@@ -88,9 +88,9 @@ class T(unittest.TestCase):
         r.handle(ev("wifi", "away", False, 3000, t), t)
         r.handle(ev("location", "away", False, 3000, t + 60), t + 60)
         r.handle(ev("location", "away", False, 2500, t + 120), t + 120)
-        self.assertEqual(self.sent, ["ac on --mode heat --temp 22"])
+        self.assertEqual(self.sent, ["aircon on --mode heat --temp 22"])
         r.handle(ev("location", "away", False, 4000, t + 900), t + 900)
-        self.assertEqual(self.sent[-1], "ac off")
+        self.assertEqual(self.sent[-1], "aircon off")
 
     def test_user_setting_kept_and_mild_room(self):
         r, t = self.r, NOON
@@ -110,13 +110,13 @@ class T(unittest.TestCase):
         self.ac["room_temp"] = 30
         r.handle(ev("wifi", "away", False, 3000, t), t)
         r.handle(ev("location", "away", False, 50, t + 60), t + 60)  # Wi-Fi を切ったまま帰った
-        self.assertEqual(self.sent, ["light on", "ac on --mode cool --temp 26"])
+        self.assertEqual(self.sent, ["mainlight on", "aircon on --mode cool --temp 26"])
 
     def test_morning(self):
         self.r.morning({"state": "away"})
         self.assertEqual(self.sent, [])
         self.r.morning({"state": "home"})
-        self.assertEqual(self.sent, ["light on", "hue on"])
+        self.assertEqual(self.sent, ["mainlight on", "lamp on"])
 
     def test_night_a_little_cooler(self):
         r = self.r
@@ -124,21 +124,21 @@ class T(unittest.TestCase):
         r.to_night()
         self.assertEqual(self.ac["target_temp"], 20)
         r.morning({"state": "home"})
-        self.assertEqual(self.sent, ["ac set --temp 20", "ac set --temp 22", "light on", "hue on"])
+        self.assertEqual(self.sent, ["aircon set --temp 20", "aircon set --temp 22", "mainlight on", "lamp on"])
         # 夜のあいだに手で変えたら朝は戻さない
         self.sent.clear()
         self.ac.update(mode="cool", target_temp=26)
         r.to_night()
         self.ac["target_temp"] = 27
         r.morning({"state": "away"})
-        self.assertEqual(self.sent, ["ac set --temp 25"])
+        self.assertEqual(self.sent, ["aircon set --temp 25"])
 
     def test_night_targets_when_turning_on(self):
         r = self.r
         night = datetime(2026, 12, 4, 16, 0, tzinfo=timezone.utc).timestamp()  # 1 時 (JST)
         r.handle(ev("wifi", "away", False, 3000, night), night)
         r.handle(ev("location", "away", False, 50, night + 60), night + 60)
-        self.assertIn("ac on --mode heat --temp 20", self.sent)
+        self.assertIn("aircon on --mode heat --temp 20", self.sent)
 
 
 if __name__ == "__main__":
