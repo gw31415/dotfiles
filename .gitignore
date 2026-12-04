@@ -10,3 +10,8 @@
 __pycache__/
 # pi:apply (pyinfra) が異常終了や確認の中断で pi/ に書くクラッシュログ。出力先は変えられない。
 /pi/pyinfra-debug.log
+# OrbStack は起動のたびに ~/.config/fish/completions (= config/fish_completions) へ
+# アプリ内の補完を指す絶対パスの symlink を作る。止める設定が無く、OCI では切れたリンクになるので除く。
+# orbctl の補完は Homebrew の vendor_completions.d にもある。
+/config/fish_completions/kubectl.fish
+/config/fish_completions/orbctl.fish
