@@ -19,6 +19,11 @@
       "name": "dotfiles",
       "source": "./claude/plugins/dotfiles",
       "description": "dotfiles リポジトリ自体の運用（スキルをマーケットプレイスとして配る手順など）"
+    },
+    {
+      "name": "dev",
+      "source": "./claude/plugins/dev",
+      "description": "開発作業の進め方（Git 運用など）"
     }
   ]
 }
