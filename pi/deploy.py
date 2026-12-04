@@ -92,8 +92,8 @@ tailscale_list = files.put(
 apt.update(name="apt update", _if=tailscale_list.did_change, _sudo=True)
 apt.packages(
     name="パッケージ",
-    # python3 は agent-gate、bluez は Hue。
-    packages=["tailscale", "bluez", "python3"],
+    # python3 は agent-gate、bluez は Hue、libcap2-bin は homectl の setcap。
+    packages=["tailscale", "bluez", "python3", "libcap2-bin"],
     _sudo=True,
 )
 held = (host.get_fact(Command, "apt-mark showhold") or "").split()
@@ -144,23 +144,30 @@ for name in WAKEPI_OLD_SCRIPTS:
 put("etc/wakepi/wakepi.conf")
 
 # ─── homectl (家電) ──────────────────────────────────────────────────────
+# HomeKit の常駐が動いていると上書きできない (Text file busy) ので、.new に置いて名前を付け替える。
 homectl = (
     files.put(
-        name="/usr/local/bin/homectl",
+        name="/usr/local/bin/homectl.new",
         src=HOMECTL_BIN,
-        dest="/usr/local/bin/homectl",
+        dest="/usr/local/bin/homectl.new",
         mode="755",
         _sudo=True,
     )
     if HOMECTL_BIN
     else None
 )
+if homectl:
+    server.shell(
+        name="/usr/local/bin/homectl を入れ替える",
+        commands=["cmp -s /usr/local/bin/homectl.new /usr/local/bin/homectl || { cp -p /usr/local/bin/homectl.new /usr/local/bin/homectl.tmp && mv /usr/local/bin/homectl.tmp /usr/local/bin/homectl; }"],
+        _sudo=True,
+    )
 # homectl presence watch (iPhone が Wi-Fi につないだ瞬間を DHCP で知る) が UDP 67 を開くため。
 # ファイルを置き換えると消えるので、無ければ付け直す。
 server.shell(
     name="homectl に CAP_NET_BIND_SERVICE を付ける",
-    commands=["setcap cap_net_bind_service=+ep /usr/local/bin/homectl"],
-    _if=lambda: "cap_net_bind_service" not in (host.get_fact(Command, "getcap /usr/local/bin/homectl") or ""),
+    commands=["/usr/sbin/setcap cap_net_bind_service=+ep /usr/local/bin/homectl"],
+    _if=lambda: "cap_net_bind_service" not in (host.get_fact(Command, "/usr/sbin/getcap /usr/local/bin/homectl || true") or ""),
     _sudo=True,
 )
 
