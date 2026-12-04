@@ -251,6 +251,29 @@ go build -o "$bin" .
 exec "$bin" "$HOME/.skk/user-jisyo.utf8" "$HOME/.skk/SKK-JISYO.myhugejisyo.utf8"
 '''
 
+# claude.ai からこのマシンを操作する入口 (config/mcp-bridge、Go の 1 バイナリ、状態を持たない MCP サーバー)。
+# Cloudflare の MCP ポータル (claude.ai に足すコネクタはこの 1 つ) の上流になり、手元の Rex の操作をそのまま道具に出す。
+# このマシンの Tailscale のアドレス:8809 で待ち受ける (Cloudflare のトンネルはループバック宛てを通さない)。
+# git に置かないもの (どれも ~/.config/mcp-bridge/、0600):
+#   token        このマシンの固定トークン (32 文字以上)。Cloudflare の MCP サーバーの設定にも同じ値を入れる
+#   tunnel.json  トンネルの credentials (全マシンで同じトンネルのレプリカ)
+#   tunnel.yml   tunnel: <id> / credentials-file: <tunnel.json> / warp-routing: {enabled: true} / ingress: [{service: http_status:404}]
+# Mac は launchd、OCI は systemd user unit から起動する。Pi は同じバイナリの gate モード (pi/deploy.py)。
+[tasks.mcp-bridge]
+description = "Build and run the MCP bridge that exposes this machine's Rex server"
+dir = "{{ env.HOME }}/.config/mise/config/mcp-bridge"
+run = '''
+set -eu
+bin="${XDG_CACHE_HOME:-$HOME/.cache}/mcp-bridge/mcp-bridge"
+CGO_ENABLED=0 go build -o "$bin" .
+exec "$bin" rex
+'''
+
+# mcp-bridge を Cloudflare につなぐトンネル。どのマシンのレプリカからでも、tailnet 越しにほかのマシンの mcp-bridge へ届く。
+[tasks."mcp-bridge:tunnel"]
+description = "Run the Cloudflare Tunnel replica that reaches the MCP bridges"
+run = 'exec cloudflared tunnel --no-autoupdate --config "$HOME/.config/mcp-bridge/tunnel.yml" run'
+
 # スキルの目録 (.claude-plugin/marketplace.json) と実態のずれを調べる。
 # 目録の相対パスの先にプラグインとスキルがあるか、目録に無いプラグインが repo に無いか、
 # claude.ai から同期されたプラグイン (~/.claude/plugins/synced) と目録の差、~/.claude/skills への手置きを見る。

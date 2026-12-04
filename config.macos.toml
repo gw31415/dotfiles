@@ -459,6 +459,30 @@ throttle_interval = 30
 stdout_path = "~/Library/Logs/rsplug-watch.log"
 stderr_path = "~/Library/Logs/rsplug-watch.log"
 
+# claude.ai からの入口 (config.toml の tasks.mcp-bridge)。~/.config/mcp-bridge/ の token・tunnel.json・tunnel.yml は手で置く。
+# tailscale は nix-darwin (/run/current-system/sw/bin)、rex は Rex.app が入れる CLI、go と cloudflared は mise。
+[bootstrap.macos.launchd.agents.mcp-bridge]
+program = "/bin/bash"
+args = ["-c", "exec mise run mcp-bridge"]
+environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:{{ env.HOME }}/.local/bin:/opt/homebrew/bin:/run/current-system/sw/bin:/usr/local/bin:/usr/bin:/bin" }
+working_directory = "~"
+run_at_load = true
+keep_alive = true
+throttle_interval = 30
+stdout_path = "~/Library/Logs/mcp-bridge.log"
+stderr_path = "~/Library/Logs/mcp-bridge.log"
+
+[bootstrap.macos.launchd.agents.mcp-bridge-tunnel]
+program = "/bin/bash"
+args = ["-c", "exec mise run mcp-bridge:tunnel"]
+environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:{{ env.HOME }}/.local/bin:/opt/homebrew/bin:/usr/bin:/bin" }
+working_directory = "~"
+run_at_load = true
+keep_alive = true
+throttle_interval = 30
+stdout_path = "~/Library/Logs/mcp-bridge-tunnel.log"
+stderr_path = "~/Library/Logs/mcp-bridge-tunnel.log"
+
 # goda-skk と macSKK が myhugejisyo と goda-skk の学習を引く共有の SKK サーバー (config.toml の tasks.skkserv、127.0.0.1:1178)。
 # launchd はシェルの環境を引き継がないので、mise と go (shims) を PATH で渡す。
 [bootstrap.macos.launchd.agents.skkserv]

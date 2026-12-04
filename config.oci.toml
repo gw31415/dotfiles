@@ -177,3 +177,19 @@ wanted_by = []
 description = "10:00 normal room temperature"
 on_calendar = "*-*-* 10:00:00 Asia/Tokyo"
 unit = "home-day"
+
+# claude.ai からの入口 (config.toml の tasks.mcp-bridge)。~/.config/mcp-bridge/ の token・tunnel.json・tunnel.yml は手で置く。
+# rex と tailscale は /usr/bin、cloudflared は /usr/local/bin (apt)。
+[bootstrap.linux.systemd.units.mcp-bridge]
+description = "MCP bridge for the local Rex server"
+exec_start = "/usr/local/bin/mise run mcp-bridge"
+environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
+working_directory = "{{ env.HOME }}"
+restart = "always"
+
+[bootstrap.linux.systemd.units.mcp-bridge-tunnel]
+description = "Cloudflare Tunnel replica for the MCP bridges"
+exec_start = "/usr/local/bin/mise run mcp-bridge:tunnel"
+environment = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+working_directory = "{{ env.HOME }}"
+restart = "always"
