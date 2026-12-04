@@ -37,16 +37,13 @@ from pyinfra.operations import apt, files, server, systemd
 HERE = Path(__file__).parent
 ROOT = HERE / "files"
 
-# gw31415/wakepi (Pi 側の 4 本のスクリプト) と gw31415/homectl の版。上げたらハッシュも直す。
-WAKEPI_REV = "603a7e6ba13ac070b3341f44abcaa3f87295d854"  # v0.4.0
-WAKEPI_SCRIPTS = {
-    "hidgadget.sh": "0f77dad4b0d29c7f2b3093284d1d86abbbb149edb29039c151a3a4eefdb1ee4f",
-    "wake-mac": "c6bff0b8ca235545d601eeceac0acf8bba0feefd37ec0df6326e40a856d96a39",
-    "wakepi-ready-check": "6cb83ee46b77fa339f7f15b3ad5339d2ac7195f5e6b0801070726aa59d05eaf7",
-    "wakepi-status": "e1974edc95dd3c2271e0eccaaf64a7b13915def947b428fe34ba6cbfc2fbc174",
-}
-# mise の pi:apply が Mac でこの版をビルドして HOMECTL_BIN に置く。
+# gw31415/wakepi と gw31415/homectl は Go の 1 バイナリ。Mac で `make pi` したものを
+# `mise run pi:apply --data wakepi_bin=<wakepi-linux-armv6> --data homectl_bin=<homectl-linux-armv6>` で渡す。
+# 渡さなければ Pi に今あるものをそのまま使う。
+WAKEPI_BIN = host.data.get("wakepi_bin")
 HOMECTL_BIN = host.data.get("homectl_bin")
+# Go にする前の wakepi のスクリプト。片付ける (wake-mac は wakepi へのリンクに置き換える)。
+WAKEPI_OLD_SCRIPTS = ["hidgadget.sh", "wakepi-ready-check", "wakepi-status"]
 
 # VPS から入る鍵。この鍵でできるのは agent-gate が許すことだけ。
 AGENT_KEYS = [
@@ -95,7 +92,7 @@ tailscale_list = files.put(
 apt.update(name="apt update", _if=tailscale_list.did_change, _sudo=True)
 apt.packages(
     name="パッケージ",
-    # python3 は agent-gate と wakepi-status、bluez は Hue。
+    # python3 は agent-gate、bluez は Hue。
     packages=["tailscale", "bluez", "python3"],
     _sudo=True,
 )
@@ -118,15 +115,32 @@ for ko in KERNEL_MODULES:
             f"/lib/modules/{kver}/updates/wakemod/{ko} が無い。"
             " gw31415/wakepi の pi/kernel/build.sh を Pi で流してからもう一度 (deploy.py の作り直す手順 3)"
         )
-for name, sha in WAKEPI_SCRIPTS.items():
-    files.download(
-        name=f"/usr/local/sbin/{name} (wakepi {WAKEPI_REV[:7]})",
-        src=f"https://raw.githubusercontent.com/gw31415/wakepi/{WAKEPI_REV}/pi/{name}",
-        dest=f"/usr/local/sbin/{name}",
-        sha256sum=sha,
+if not WAKEPI_BIN and not host.get_fact(File, "/usr/local/sbin/wakepi"):
+    raise SystemExit(
+        "Pi に /usr/local/sbin/wakepi が無い。gw31415/wakepi で make pi して"
+        " --data wakepi_bin=dist/wakepi-linux-armv6 を付けてもう一度"
+    )
+wakepi_bin = (
+    files.put(
+        name="/usr/local/sbin/wakepi",
+        src=WAKEPI_BIN,
+        dest="/usr/local/sbin/wakepi",
         mode="755",
         _sudo=True,
     )
+    if WAKEPI_BIN
+    else None
+)
+# wake-mac の名前で呼ぶと `wakepi wake` (引数は受け付けない)。sudoers で許すのはこの名前だけ。
+# 以前のスクリプト (普通のファイル) が残っていると files.link は止まるので、ln -sf で置き換える。
+if host.get_fact(Command, "readlink /usr/local/sbin/wake-mac || true") != "/usr/local/sbin/wakepi":
+    server.shell(
+        name="/usr/local/sbin/wake-mac → wakepi",
+        commands=["ln -sf /usr/local/sbin/wakepi /usr/local/sbin/wake-mac"],
+        _sudo=True,
+    )
+for name in WAKEPI_OLD_SCRIPTS:
+    files.file(name=f"以前の /usr/local/sbin/{name} を消す", path=f"/usr/local/sbin/{name}", present=False, _sudo=True)
 put("etc/wakepi/wakepi.conf")
 
 # ─── homectl (家電) ──────────────────────────────────────────────────────
@@ -226,7 +240,18 @@ units = [
 systemd.daemon_reload(_if=lambda: any(u.did_change() for u in units), _sudo=True)
 systemd.service(name="hidgadget", service="hidgadget.service", enabled=True, _sudo=True)
 systemd.service(
-    name="wakepi-status", service="wakepi-status.service", running=True, enabled=True, _sudo=True
+    name="wakepi-status",
+    service="wakepi-status.service",
+    running=True,
+    enabled=True,
+    _sudo=True,
+)
+systemd.service(
+    name="wakepi-status を新しい wakepi で起動し直す",
+    service="wakepi-status.service",
+    restarted=True,
+    _if=lambda: units[1].did_change() or bool(wakepi_bin and wakepi_bin.did_change()),
+    _sudo=True,
 )
 systemd.service(
     name="homectl-homekit@ama (ama で動いていたころのもの) を止める",

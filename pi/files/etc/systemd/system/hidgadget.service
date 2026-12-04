@@ -9,7 +9,7 @@ Before=sysinit.target
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/local/sbin/hidgadget.sh
+ExecStart=/usr/local/sbin/wakepi gadget
 
 [Install]
 WantedBy=sysinit.target
