@@ -1,12 +1,24 @@
 {
   "name": "dotfiles",
-  "description": "gw31415 の環境用の Claude スキル",
-  "owner": { "name": "gw31415" },
+  "description": "gw31415 の Claude 用スキル（claude.ai と Claude Code に同期する）",
+  "owner": {
+    "name": "gw31415"
+  },
   "plugins": [
     {
       "name": "home",
       "source": "./claude/plugins/home",
       "description": "部屋の Raspberry Pi (wakepi) で家電を操作し、スリープ中の Mac を起こす"
+    },
+    {
+      "name": "medical",
+      "source": "./claude/plugins/medical",
+      "description": "医学の勉強用（教材から短答の復習カードを作る）"
+    },
+    {
+      "name": "dotfiles",
+      "source": "./claude/plugins/dotfiles",
+      "description": "dotfiles リポジトリ自体の運用（スキルをマーケットプレイスとして配る手順など）"
     }
   ]
 }

@@ -31,6 +31,10 @@ SSH_SK_PROVIDER = "/usr/lib/ssh-keychain.dylib"
 # ログインシェルは Homebrew の fish。ng.app の ng-launcher は `/bin/zsh -lc` で nvim を起動するため、
 # その PATH (mise shims 等) を ~/.zshenv で渡す。OCI には zsh が無い。
 "~/.zshenv" = { source = "files/zshenv", mode = "symlink" }
+# Rex の CLI 用スキル (Rex の「rex skill setup」が置くスタブと同じ中身)。Claude Code 以外のエージェントも
+# ~/.agents/skills を読むので両方に置く。他のスキルは claude.ai のマーケットプレイス (claude/plugins/) で配る。
+"~/.agents/skills/rex" = { source = "config/agent-skills/rex", mode = "symlink" }
+"~/.claude/skills/rex" = { source = "config/agent-skills/rex", mode = "symlink" }
 # macSKK のローマ字表 (goda-skk・goda-anymotion も同じファイルを読む)。macSKK はサンドボックスで
 # コンテナの外を読めないため、シンボリックリンクではなくコピー。コンテナへの書き込みには、
 # bootstrap を実行する端末に「フルディスクアクセス」か「ほかのアプリのデータへのアクセス」が要る。

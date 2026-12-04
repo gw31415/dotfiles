@@ -1,0 +1,13 @@
+interface:
+  display_name: 医学の短答復習カード
+  short_description: 医学教材の知識と判断を自然な短答問題に変えレビューで改善する
+  default_prompt: $create-medical-recall-cards でこの医学教材から、独立して答えられる短答復習カードを指定形式で作ってください。
+  icon_small: assets/icon.svg
+  icon_large: assets/icon.svg
+policy:
+  products:
+  - chatgpt
+  - codex
+  - api
+  - atlas
+  allow_implicit_invocation: true
