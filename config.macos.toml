@@ -500,8 +500,8 @@ stdout_path = "~/Library/Logs/wakepi-screenlock.log"
 stderr_path = "~/Library/Logs/wakepi-screenlock.log"
 
 # wakepi (Raspberry Pi Zero W) の構成を pi/ から pyinfra で当てる。dotfiles は Pi に置かない。
-# `mise run pi:apply --dry` で差分だけ見る。homectl を入れ替えるときは --data homectl_bin=<ビルドしたもの>。
+# `mise run pi:apply --dry` で差分だけ見る。当てるときは確認が出る (-y で省く)。homectl を入れ替えるときは --data homectl_bin=<ビルドしたもの>。
 [tasks."pi:apply"]
 description = "Apply pi/ to the Raspberry Pi (wakepi) with pyinfra"
 dir = "{{ env.HOME }}/.config/mise/pi"
-run = "uvx --from pyinfra==3.11.3 pyinfra -y inventory.py deploy.py"
+run = "uvx --from pyinfra==3.11.3 pyinfra --diff inventory.py deploy.py"

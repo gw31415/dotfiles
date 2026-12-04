@@ -79,19 +79,19 @@ files.download(
     mode="644",
     _sudo=True,
 )
-files.put(
+tailscale_list = files.put(
     name="Tailscale の apt source",
     src=str(HERE / "apt/tailscale.list"),
     dest="/etc/apt/sources.list.d/tailscale.list",
     mode="644",
     _sudo=True,
 )
+# apt update は source を置いたときだけ (Pi Zero では 1 分ほどかかる)。
+apt.update(name="apt update", _if=tailscale_list.did_change, _sudo=True)
 apt.packages(
     name="パッケージ",
     # python3 は agent-gate と wakepi-status、bluez は Hue。
     packages=["tailscale", "bluez", "python3"],
-    update=True,
-    cache_time=86400,
     _sudo=True,
 )
 held = (host.get_fact(Command, "apt-mark showhold") or "").split()
