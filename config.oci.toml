@@ -174,3 +174,16 @@ exec_start = "/usr/local/bin/mise run mcp-bridge:tunnel"
 environment = { PATH = "/usr/local/bin:/usr/bin:/bin" }
 working_directory = "{{ env.HOME }}"
 restart = "always"
+
+# 秘密の控え (cloudflare/machine-secrets)。作り直すのが手間な秘密を Cloudflare Secrets Store に置く。
+# 控える: home-presence の設定を変えたら `mise run secrets:save`。戻す: 作り直したら `mise run secrets:restore`。
+# どちらも cf のログイン (cf auth login) が要る。Pi の分は Mac の pi:secrets-save / pi:secrets-restore。
+[tasks."secrets:save"]
+description = "Save this server's secrets to the Cloudflare Secrets Store"
+dir = "{{ env.HOME }}/.config/mise/cloudflare/machine-secrets"
+run = "test -d node_modules || npm ci --no-audit --no-fund --loglevel=error; node secrets.mjs save-host oci"
+
+[tasks."secrets:restore"]
+description = "Restore this server's secrets from the Cloudflare Secrets Store"
+dir = "{{ env.HOME }}/.config/mise/cloudflare/machine-secrets"
+run = "test -d node_modules || npm ci --no-audit --no-fund --loglevel=error; node secrets.mjs restore-host oci"
