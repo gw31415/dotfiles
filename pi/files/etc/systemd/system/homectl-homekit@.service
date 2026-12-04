@@ -1,0 +1,20 @@
+# homectl の家電を Apple の「ホーム」に出す HomeKit ブリッジ。
+# %i は homectl の設定 (~/.config/homectl/homectl.json) を持つユーザー。
+#   sudo systemctl enable --now homectl-homekit@<ユーザー>
+[Unit]
+Description=homectl HomeKit bridge (%i)
+Wants=network-online.target
+After=network-online.target bluetooth.service
+
+[Service]
+User=%i
+# Hue 用。Bluetooth が rfkill でソフトブロックされていたら外す (失敗しても続ける)
+ExecStartPre=-+/usr/sbin/rfkill unblock bluetooth
+ExecStart=/usr/local/bin/homectl homekit
+Restart=on-failure
+RestartSec=10
+Nice=5
+MemoryMax=100M
+
+[Install]
+WantedBy=multi-user.target

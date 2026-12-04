@@ -1,0 +1,12 @@
+#!/bin/sh
+# agent: 部屋の家電を操作する。homectl {ac|hue|light|discover|version} ... (詳しくは homectl ac --help など)
+# 設定・Tuya の鍵・Bluetooth のペアリングは ama の下にあるので ama として動かす (/etc/sudoers.d/agent)。
+# HomeKit の常駐 (homectl homekit) は systemd だけが起動するので、ここでは通さない。
+case ${1-} in
+ac | hue | light | discover | version | -h | --help) ;;
+*)
+	echo "homectl: 使えるのは ac / hue / light / discover / version" >&2
+	exit 2
+	;;
+esac
+exec sudo -n -u ama /usr/local/bin/homectl "$@"

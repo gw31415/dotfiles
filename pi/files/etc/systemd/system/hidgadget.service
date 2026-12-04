@@ -1,0 +1,15 @@
+[Unit]
+Description=USB HID keyboard gadget (wakepi)
+# ネットワーク等を待たず、起動のごく早い段階で Mac にキーボードとして現れる
+DefaultDependencies=no
+After=sys-kernel-config.mount systemd-modules-load.service
+Requires=sys-kernel-config.mount
+Before=sysinit.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/hidgadget.sh
+
+[Install]
+WantedBy=sysinit.target

@@ -1,0 +1,12 @@
+[Unit]
+Description=Report wakepi readiness to the Mac over USB (wakepi)
+After=hidgadget.service tailscaled.service
+Requires=hidgadget.service
+
+[Service]
+ExecStart=/usr/local/sbin/wakepi-status
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

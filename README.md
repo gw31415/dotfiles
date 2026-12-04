@@ -13,6 +13,7 @@ Nix は「はみ出る部分」の薄い wrapper のみに縮小している。
 | `config.macos.toml` | Mac            | brew / cask / mas、zsh・audiorouter 等   |
 | `config.oci.toml`   | OCI サーバー   | OCI 専用の追加分と、サーバーを作り直す手順 (system service は手で戻す) |
 | `oci/`              | OCI サーバー   | 手順が参照する unit・apt source 等の写し (秘密は含まない)             |
+| `pi/`               | Mac から当てる | wakepi (Raspberry Pi) の構成。pyinfra で `mise run pi:apply` (Pi に dotfiles は置かない) |
 | `miserc.local.toml` | (git 管理外)   | そのマシンで読む module の選択                                        |
 | `mise.lock` / `mise.<env>.lock` | —  | 各 config ファイルに対応する lockfile                                 |
 | `flake.nix`, `nix/` | Mac (+任意で Linux) | nix-darwin の root 権限設定・フォント・Tailscale、Linux の任意共有層 |

@@ -1,0 +1,55 @@
+#!/usr/bin/python3 -I
+# agent ユーザーの入口。authorized_keys の command= から呼ばれる。
+#
+#   ssh home <コマンド> [引数...]
+#
+# SSH_ORIGINAL_COMMAND をシェルを通さずに単語に分け (POSIX の shlex)、先頭の名前が
+# /usr/local/lib/agent/bin/ にあればそれを exec する。無ければ断る。許可リストはこのフォルダの中身だけ。
+# パイプ・リダイレクト・変数展開などのシェルの機能は使えない (呼ぶ側で組み合わせる)。標準入力はそのまま渡す。
+# `help` (引数なしも) で使えるコマンドと、各ファイルの `# agent: ` 行の説明を出す。
+import os
+import shlex
+import sys
+
+ALLOW = "/usr/local/lib/agent/bin"
+
+
+def commands():
+    out = []
+    for name in sorted(os.listdir(ALLOW)):
+        path = os.path.join(ALLOW, name)
+        if name.startswith(".") or not os.access(path, os.X_OK):
+            continue
+        desc = ""
+        try:
+            with open(path, "rb") as f:
+                for line in f.read(4096).decode("utf-8", "replace").splitlines():
+                    if line.startswith("# agent: "):
+                        desc = line[len("# agent: "):].strip()
+                        break
+        except OSError:
+            pass
+        out.append((name, desc))
+    return out
+
+
+def main():
+    try:
+        argv = shlex.split(os.environ.get("SSH_ORIGINAL_COMMAND", ""))
+    except ValueError as e:
+        print(f"agent-gate: コマンドを読めない: {e}", file=sys.stderr)
+        return 2
+    if not argv or argv[0] in ("help", "--help", "-h"):
+        for name, desc in commands():
+            print(f"{name}\t{desc}" if desc else name)
+        return 0
+    name = argv[0]
+    if "/" in name or name.startswith(".") or name not in dict(commands()):
+        print(f"agent-gate: {name} は使えない。使えるコマンドは `help` で見られる", file=sys.stderr)
+        return 126
+    path = os.path.join(ALLOW, name)
+    os.execv(path, [path] + argv[1:])
+
+
+if __name__ == "__main__":
+    sys.exit(main())
