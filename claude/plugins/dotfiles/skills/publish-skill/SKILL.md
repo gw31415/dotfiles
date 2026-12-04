@@ -38,4 +38,4 @@ claude/plugins/<plugin>/
 ## やらないこと
 
 - zip をアップロードしない（更新が止まり、履歴も残らない）。Ama が明示したときだけ使う。
-- Mac や OCI のローカルにスキルを手で置かない。Claude Code 以外のエージェント専用で、マーケットプレイスでは届かないもの（Rex の CLI 用スキルなど）だけは、`config/agent-skills/<skill>/` に置き、`config.macos.toml` の `[dotfiles]` で `~/.agents/skills/` と `~/.claude/skills/` にリンクして Mac に配る（rex がこの形）。
+- Mac や OCI のローカルにスキルを手で置かない。Claude Code 以外のエージェント専用で、マーケットプレイスでは届かないもの（Rex の CLI 用スキルなど）だけは、`config/agent-skills/<skill>/` に置き、`config.macos.toml` の `[dotfiles]` で `~/.agents/skills/` と `~/.claude/skills/` にリンクして Mac に配る（rex がこの形）。反映は Mac で `git pull` のあと `mise bootstrap dotfiles apply <リンク先のパス>…` と対象を絞って実行する（全体の apply は macSKK のコピーで「フルディスクアクセス」の無い端末だと止まる）。
