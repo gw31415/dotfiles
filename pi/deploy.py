@@ -221,6 +221,7 @@ units = [
     put("etc/systemd/system/hidgadget.service"),
     put("etc/systemd/system/wakepi-status.service"),
     put("etc/systemd/system/homectl-homekit@.service"),
+    put("etc/systemd/system/bluetooth-unblock.service"),
 ]
 systemd.daemon_reload(_if=lambda: any(u.did_change() for u in units), _sudo=True)
 systemd.service(name="hidgadget", service="hidgadget.service", enabled=True, _sudo=True)
@@ -249,6 +250,9 @@ if homectl:
         _if=homectl.did_change,
         _sudo=True,
     )
+systemd.service(
+    name="bluetooth-unblock", service="bluetooth-unblock.service", running=True, enabled=True, _sudo=True
+)
 systemd.service(name="bluetooth", service="bluetooth.service", running=True, enabled=True, _sudo=True)
 
 # sshd 側でも agent を縛る (ForceCommand・転送なし・pty なし)。壊れた設定で ama も入れなくならないよう、

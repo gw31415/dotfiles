@@ -4,12 +4,11 @@
 [Unit]
 Description=homectl HomeKit bridge (%i)
 Wants=network-online.target
-After=network-online.target bluetooth.service
+Wants=bluetooth-unblock.service
+After=network-online.target bluetooth.service bluetooth-unblock.service
 
 [Service]
 User=%i
-# Hue 用。Bluetooth が rfkill でソフトブロックされていたら外す (失敗しても続ける)
-ExecStartPre=-+/usr/sbin/rfkill unblock bluetooth
 ExecStart=/usr/local/bin/homectl homekit
 Restart=on-failure
 RestartSec=10

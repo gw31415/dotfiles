@@ -1,0 +1,13 @@
+# Bluetooth が rfkill でソフトブロックされていたら外す (Hue 用)。
+# homectl-homekit@ は /dev を見せずに動かすので、root のこのユニットに分けている。
+[Unit]
+Description=Unblock Bluetooth (rfkill)
+Before=bluetooth.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=-/usr/sbin/rfkill unblock bluetooth
+
+[Install]
+WantedBy=bluetooth.target
