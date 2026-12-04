@@ -8,3 +8,5 @@
 /.claude/DONE
 /.claude/WAITING
 __pycache__/
+# pi:apply (pyinfra) が異常終了や確認の中断で pi/ に書くクラッシュログ。出力先は変えられない。
+/pi/pyinfra-debug.log

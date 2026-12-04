@@ -168,16 +168,18 @@ ssh = "tssh"
 
 # mise の宣言的 dotfile 管理。`mise bootstrap --adopt` はこの repository を
 # ~/.config/mise に clone するため、source は repository root からの相対パス。
-# fish の conf.d・functions・themes は pez が管理外の plugin ファイルを配置するため
-# symlink-each にし、mise が所有する leaf だけを更新する。
-# completions は pez の plugin が使わないのでディレクトリごと symlink にし、
-# ツールやアプリが書き出した補完がそのまま repo に入るようにする。
+# fish の conf.d・functions・themes・completions は symlink-each にし、mise が所有する
+# leaf だけを更新する。conf.d・functions・themes には pez が plugin のファイルを置き、
+# completions には OrbStack が起動のたびに kubectl.fish・orbctl.fish の symlink
+# (/Applications/OrbStack.app を指す) を置く。ディレクトリごと symlink にすると
+# それらが repo に入るので、~/.config/fish/completions は実ディレクトリのままにする。
+# repo に足した補完は次の `dot` で張られる。
 [dotfiles]
 # エディタ
 "~/.config/nvim" = { source = "config/nvim", mode = "symlink" }
 "~/.config/kakehashi" = { source = "config/kakehashi", mode = "symlink" }
 # fish
-"~/.config/fish/completions" = { source = "config/fish_completions", mode = "symlink" }
+"~/.config/fish/completions" = { source = "config/fish_completions", mode = "symlink-each" }
 "~/.config/fish/conf.d" = { source = "config/fish/conf.d", mode = "symlink-each" }
 "~/.config/fish/functions" = { source = "config/fish_functions", mode = "symlink-each" }
 "~/.config/fish/pez-lock.toml" = { source = "config/fish/pez-lock.toml", mode = "symlink" }
