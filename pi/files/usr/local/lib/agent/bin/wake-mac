@@ -1,4 +1,4 @@
 #!/bin/sh
 # agent: Mac をスリープから起こす (wakepi が USB キーボードとして Shift を 1 回送る)。成功すると "wake-mac: sent"
-# wakepi ユーザー (hidg0 に書けるだけ) として動かす (/etc/sudoers.d/agent)。
-exec sudo -n -u wakepi /usr/local/sbin/wake-mac
+# /dev/hidg0 (Mac のキーボード) は root のもの。sudo で許すのはこのスクリプトだけ (/etc/sudoers.d/agent)。
+exec sudo -n /usr/local/sbin/wake-mac

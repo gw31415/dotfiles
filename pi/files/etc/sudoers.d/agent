@@ -1,4 +1,4 @@
-# agent (AI が VPS から入るユーザー) に許すのはこの 2 つだけ。どちらも root でも ama でもない専用ユーザーで動く。
-# 入口は /usr/local/bin/agent-gate (許可リスト /usr/local/lib/agent/bin)。
-agent ALL=(wakepi) NOPASSWD: /usr/local/sbin/wake-mac
-agent ALL=(homectl) NOPASSWD: /usr/local/bin/homectl
+# agent (AI が VPS から入る、ただ 1 つのユーザー) に許す sudo はこの 1 行だけ。
+# Mac につながったキーボード (/dev/hidg0) は root のままにして、Shift を 1 回送るこのスクリプトだけを通す
+# (agent が hidg0 に直接書けると、Mac に好きなキー入力を送れてしまう)。
+agent ALL=(root) NOPASSWD: /usr/local/sbin/wake-mac

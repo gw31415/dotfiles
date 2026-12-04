@@ -15,6 +15,19 @@ Restart=on-failure
 RestartSec=10
 Nice=5
 MemoryMax=100M
+# LAN に向けて待ち受けるので絞る。/dev (Mac のキーボード hidg0 も) は見えず、書けるのは homectl の設定と状態だけ。
+# Hue は D-Bus (BlueZ) 経由なので /dev は要らない。
+PrivateDevices=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=-/home/%i/.config/homectl -/home/%i/.local/share/homectl
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 
 [Install]
 WantedBy=multi-user.target

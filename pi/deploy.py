@@ -4,13 +4,13 @@
     mise run pi:apply           # 当てる
 
 当てるのは ama (パスワードなしの sudo を持つセットアップ用のユーザー) として。ama で SSH できることが前提。
-権限の分け方:
-  agent    AI が VPS から入る。sudo なし・書ける場所なし。入口 agent-gate が許すコマンドだけ動かせる
-  homectl  家電の設定と鍵を持つ。sudo なし・ログイン不可・ほかのグループなし
-  wakepi   Mac を起こすキーボード /dev/hidg0 に書けるだけ。sudo なし・ログイン不可
-  agent は sudo で homectl と wakepi にだけなれる (それぞれ 1 コマンド)。root と ama にはなれない。
-ここに書いていないもの (Tuya の鍵 /var/lib/homectl/.config/homectl/homectl.json、HomeKit のペアリング
-/var/lib/homectl/.local/share/homectl/homekit/、Tailscale のログイン、Wi-Fi) は秘密か Pi だけが持つ状態なので、
+AI 用のユーザーは agent 1 つだけ。パスワードなし・シェルなし。入口 agent-gate が
+/usr/local/lib/agent/bin/ にあるコマンド (homectl・wake-mac) だけを動かす。家電の設定と鍵、HomeKit の
+ペアリングは agent の下にあり、agent は許可したコマンドの中からしか触れない (cat などは動かせない)。
+sudo は wake-mac (root) の 1 行だけ。Mac のキーボード /dev/hidg0 には agent は直接書けない。
+HomeKit の常駐 (homectl-homekit@agent) は systemd で /dev もシステムも見えないようにして動かす。
+ここに書いていないもの (Tuya の鍵 /home/agent/.config/homectl/homectl.json、HomeKit のペアリング
+/home/agent/.local/share/homectl/homekit/、Tailscale のログイン、Wi-Fi) は秘密か Pi だけが持つ状態なので、
 作り直したら手で戻す (下の「作り直す手順」)。
 
 ─── 作り直す手順 ──────────────────────────────────────────────────────────
@@ -21,8 +21,8 @@
 2. Mac で: mise run pi:apply
 3. リモートウェイク用のカーネル部品 (約 6 分。下の KERNEL_MODULES が無いとこの deploy が止まる):
    Pi で gw31415/wakepi の pi/kernel/build.sh <raspberrypi/linux の SHA> → 再起動
-4. ★ homectl の設定: sudo -u homectl homectl light configure < light.json (homectl の README)
-5. ★ Apple のホーム: journalctl -u homectl-homekit@homectl | grep コード でペアリングし直す
+4. ★ homectl の設定: sudo -u agent homectl light configure < light.json (homectl の README)
+5. ★ Apple のホーム: journalctl -u homectl-homekit@agent | grep コード でペアリングし直す
 ─────────────────────────────────────────────────────────────────────────
 """
 
@@ -142,65 +142,77 @@ homectl = (
     else None
 )
 
-# ─── 専用ユーザー (どちらも sudo なし・ログイン不可) ──────────────────────
-# wakepi: Mac を起こすキーボード (/dev/hidg0) に書けるだけ。wake-mac はこのユーザーで動く。
-server.group(name="グループ wakepi", group="wakepi", system=True, _sudo=True)
+# ─── agent (AI が VPS から入る、ただ 1 つのユーザー) ─────────────────────
+#   ssh agent@wakepi homectl ac status
 server.user(
-    name="ユーザー wakepi",
-    user="wakepi",
-    group="wakepi",
-    system=True,
-    shell="/usr/sbin/nologin",
-    home="/nonexistent",
+    name="ユーザー agent",
+    user="agent",
+    home="/home/agent",
+    shell="/bin/sh",  # sshd が ForceCommand を `sh -c` で動かすのに要る。対話シェルにはならない
     create_home=False,
     _sudo=True,
 )
-udev = put("etc/udev/rules.d/90-wakepi.rules")
-server.shell(
-    name="hidg0 に udev の規則を当て直す",
-    commands=["udevadm control --reload && udevadm trigger --name-match=hidg0 && udevadm settle"],
-    _if=udev.did_change,
-    _sudo=True,
-)
-tmpfiles = put("etc/tmpfiles.d/wakepi.conf")
-server.shell(
-    name="/run/wakepi を wakepi のものにする",
-    # root で動いていたころのファイル (wake-count とロック) も含めて持ち主を変える
-    commands=["systemd-tmpfiles --create /etc/tmpfiles.d/wakepi.conf && chown -R wakepi:wakepi /run/wakepi"],
-    _if=tmpfiles.did_change,
-    _sudo=True,
-)
-
-# homectl: 設定・Tuya の鍵・HomeKit のペアリングを持つ。Hue (BlueZ) は D-Bus の既定の policy で
-# どのユーザーからも送れるので、bluetooth グループにも入れない。
-HOMECTL_HOME = "/var/lib/homectl"
-server.group(name="グループ homectl", group="homectl", system=True, _sudo=True)
-server.user(
-    name="ユーザー homectl",
-    user="homectl",
-    group="homectl",
-    groups=[],
-    system=True,
-    shell="/usr/sbin/nologin",
-    home=HOMECTL_HOME,
-    create_home=False,
-    _sudo=True,
-)
+# ホームと鍵は root のもの (sshd の StrictModes は root 所有を許す)。agent は自分の鍵を書き換えられない。
+# agent のものは homectl の設定 (.config) と状態 (.local) だけ。
+files.directory(name="/home/agent", path="/home/agent", user="root", group="root", mode="755", _sudo=True)
 files.directory(
-    name=HOMECTL_HOME, path=HOMECTL_HOME, user="homectl", group="homectl", mode="700", _sudo=True
+    name="/home/agent/.ssh", path="/home/agent/.ssh", user="root", group="root", mode="755", _sudo=True
 )
+files.put(
+    name="/home/agent/.ssh/authorized_keys",
+    src=StringIO("".join(f'restrict,command="/usr/local/bin/agent-gate" {k}\n' for k in AGENT_KEYS)),
+    dest="/home/agent/.ssh/authorized_keys",
+    user="root",
+    group="root",
+    mode="644",
+    _sudo=True,
+)
+for d in ["/home/agent/.config", "/home/agent/.local", "/home/agent/.local/share"]:
+    files.directory(name=d, path=d, user="agent", group="agent", mode="700", _sudo=True)
 # 以前は ama の下にあった。初めての 1 回だけ写す (ama の側は消さない。確かめたら手で消す)。
 server.shell(
-    name="homectl の設定と HomeKit のペアリングを ama から homectl に写す",
+    name="homectl の設定と HomeKit のペアリングを ama から agent に写す",
     commands=[
         "systemctl stop homectl-homekit@ama.service || true",
-        f"install -d -o homectl -g homectl -m 700 {HOMECTL_HOME}/.config {HOMECTL_HOME}/.local {HOMECTL_HOME}/.local/share",
-        f"cp -a /home/ama/.config/homectl {HOMECTL_HOME}/.config/",
-        f"if [ -d /home/ama/.local/share/homectl ]; then cp -a /home/ama/.local/share/homectl {HOMECTL_HOME}/.local/share/; fi",
-        f"chown -R homectl:homectl {HOMECTL_HOME}",
+        "cp -a /home/ama/.config/homectl /home/agent/.config/",
+        "if [ -d /home/ama/.local/share/homectl ]; then cp -a /home/ama/.local/share/homectl /home/agent/.local/share/; fi",
+        "chown -R agent:agent /home/agent/.config /home/agent/.local",
     ],
-    _if=lambda: not host.get_fact(File, f"{HOMECTL_HOME}/.config/homectl/homectl.json")
+    _if=lambda: not host.get_fact(File, "/home/agent/.config/homectl/homectl.json")
     and bool(host.get_fact(File, "/home/ama/.config/homectl/homectl.json")),
+    _sudo=True,
+)
+put("usr/local/bin/agent-gate", mode="755")
+files.sync(
+    name="許可リスト /usr/local/lib/agent/bin",
+    src=str(ROOT / "usr/local/lib/agent/bin"),
+    dest="/usr/local/lib/agent/bin",
+    mode="755",
+    dir_mode="755",
+    user="root",
+    group="root",
+    delete=True,
+    _sudo=True,
+)
+# sudo は wake-mac の 1 行だけ。壊れた sudoers を置くと ama の sudo も止まるので、"." 付きの名前
+# (sudo は読まない) で置いて visudo で確かめてから入れ替える。
+sudoers = files.put(
+    name="/etc/sudoers.d/agent.new",
+    src=str(ROOT / "etc/sudoers.d/agent"),
+    dest="/etc/sudoers.d/agent.new",
+    mode="440",
+    user="root",
+    group="root",
+    _sudo=True,
+)
+server.shell(
+    name="/etc/sudoers.d/agent (visudo で確かめてから)",
+    commands=[
+        "visudo -cqf /etc/sudoers.d/agent.new"
+        " && cp -p /etc/sudoers.d/agent.new /etc/sudoers.d/agent.tmp"
+        " && mv /etc/sudoers.d/agent.tmp /etc/sudoers.d/agent"
+    ],
+    _if=lambda: sudoers.did_change() or not host.get_fact(File, "/etc/sudoers.d/agent"),
     _sudo=True,
 )
 
@@ -223,82 +235,21 @@ systemd.service(
     _sudo=True,
 )
 systemd.service(
-    name="homectl-homekit@homectl",
-    service="homectl-homekit@homectl.service",
+    name="homectl-homekit@agent",
+    service="homectl-homekit@agent.service",
     running=True,
     enabled=True,
     _sudo=True,
 )
 if homectl:
     systemd.service(
-        name="homectl-homekit@homectl を新しい homectl で起動し直す",
-        service="homectl-homekit@homectl.service",
+        name="homectl-homekit@agent を新しい homectl で起動し直す",
+        service="homectl-homekit@agent.service",
         restarted=True,
         _if=homectl.did_change,
         _sudo=True,
     )
 systemd.service(name="bluetooth", service="bluetooth.service", running=True, enabled=True, _sudo=True)
-
-# ─── agent (AI が VPS から入るユーザー) ──────────────────────────────────
-# sudo グループに入れず、パスワードも無く、書ける場所も持たせない。入口は agent-gate だけで、
-# 使えるコマンドは /usr/local/lib/agent/bin/ にあるものだけ (シェルも任意のプログラムも動かせない)。
-#   ssh agent@wakepi homectl ac status
-server.user(
-    name="ユーザー agent",
-    user="agent",
-    home="/home/agent",
-    shell="/bin/sh",  # sshd が command= を `sh -c` で動かすのに要る。対話シェルにはならない
-    groups=[],
-    create_home=False,
-    _sudo=True,
-)
-# ホームと鍵は root のもの (sshd の StrictModes は root 所有を許す)。agent は自分の鍵も書き換えられない。
-files.directory(name="/home/agent", path="/home/agent", user="root", group="root", mode="755", _sudo=True)
-files.directory(
-    name="/home/agent/.ssh", path="/home/agent/.ssh", user="root", group="root", mode="755", _sudo=True
-)
-files.put(
-    name="/home/agent/.ssh/authorized_keys",
-    src=StringIO("".join(f'restrict,command="/usr/local/bin/agent-gate" {k}\n' for k in AGENT_KEYS)),
-    dest="/home/agent/.ssh/authorized_keys",
-    user="root",
-    group="root",
-    mode="644",
-    _sudo=True,
-)
-put("usr/local/bin/agent-gate", mode="755")
-files.sync(
-    name="許可リスト /usr/local/lib/agent/bin",
-    src=str(ROOT / "usr/local/lib/agent/bin"),
-    dest="/usr/local/lib/agent/bin",
-    mode="755",
-    dir_mode="755",
-    user="root",
-    group="root",
-    delete=True,
-    _sudo=True,
-)
-# 壊れた sudoers を置くと ama の sudo も止まるので、"." 付きの名前 (sudo は読まない) で置いて
-# visudo で確かめてから入れ替える。
-sudoers = files.put(
-    name="/etc/sudoers.d/agent.new",
-    src=str(ROOT / "etc/sudoers.d/agent"),
-    dest="/etc/sudoers.d/agent.new",
-    mode="440",
-    user="root",
-    group="root",
-    _sudo=True,
-)
-server.shell(
-    name="/etc/sudoers.d/agent (visudo で確かめてから)",
-    commands=[
-        "visudo -cqf /etc/sudoers.d/agent.new"
-        " && cp -p /etc/sudoers.d/agent.new /etc/sudoers.d/agent.tmp"
-        " && mv /etc/sudoers.d/agent.tmp /etc/sudoers.d/agent"
-    ],
-    _if=lambda: sudoers.did_change() or not host.get_fact(File, "/etc/sudoers.d/agent"),
-    _sudo=True,
-)
 
 # sshd 側でも agent を縛る (ForceCommand・転送なし・pty なし)。壊れた設定で ama も入れなくならないよう、
 # sshd -t が通ったときだけ置き、ssh を reload する。
@@ -319,7 +270,7 @@ server.shell(
     _sudo=True,
 )
 
-# agent のセッション (sudo で動く homectl も含む) が使えるメモリとプロセスの上限。HomeKit と wakepi-status を守る。
+# agent の SSH のセッション (homectl も含む) が使えるメモリとプロセスの上限。HomeKit と wakepi-status を守る。
 agent_uid = host.get_fact(Command, "id -u agent 2>/dev/null || true")
 if agent_uid:
     limits = files.put(
