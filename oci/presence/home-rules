@@ -14,6 +14,9 @@
 #   着いた:   Wi-Fi で home になった、または家から arrive_m 以内の位置
 #             → 暗ければ (日の入り後) 照明をつける。エアコンがまだならここで同じ判定でつける。
 #
+#   朝:       `home-rules morning` (毎朝 6 時に systemd の timer から)。在宅 (state が home) なら照明と Hue をつける。
+#             家で Wi-Fi を切っていても state は home のまま (位置で出かけたと分かるまで) なので、つく。
+#
 # 値を変えるときは ~/.config/home-presence/rules.json に変えたいものだけ書く (例: {"heat_target": 21})。
 # HOME_RULES_DRY=1 なら家電に送らず、送るはずのコマンドを出すだけ。
 import fcntl
@@ -106,6 +109,14 @@ class Rules:
         self.run(["ac", "on", "--mode", mode, "--temp", str(target)])
         return True
 
+    def morning(self, presence):
+        if (presence or {}).get("state") != "home":
+            self.log("朝: 出かけているので照明はつけない")
+            return
+        self.log("朝: 在宅なので照明と Hue をつける")
+        self.run(["light", "on"])
+        self.run(["hue", "on"])
+
     def handle(self, v, now):
         st, c = self.st, self.c
         loc = v.get("location") or {}
@@ -192,7 +203,7 @@ def load(path, default):
 
 
 def main():
-    v = json.load(sys.stdin)
+    v = None if sys.argv[1:] == ["morning"] else json.load(sys.stdin)
     cfg = {**DEFAULTS, **load(CONFIG, {})}
     path = os.path.expanduser(STATE)
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -200,8 +211,12 @@ def main():
     with open(os.open(path + ".lock", os.O_WRONLY | os.O_CREAT, 0o600)) as lk:
         fcntl.flock(lk, fcntl.LOCK_EX)
         st = load(path, {})
-        home = (load(PRESENCE_STATE, {}) or {}).get("home")
-        Rules(cfg, st, make_run(cfg, os.environ.get("HOME_RULES_DRY") == "1"), home).handle(v, time.time())
+        presence = load(PRESENCE_STATE, {}) or {}
+        r = Rules(cfg, st, make_run(cfg, os.environ.get("HOME_RULES_DRY") == "1"), presence.get("home"))
+        if v is None:
+            r.morning(presence)
+        else:
+            r.handle(v, time.time())
         tmp = path + ".tmp"
         with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
             json.dump(st, f)

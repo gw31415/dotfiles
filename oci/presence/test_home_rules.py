@@ -110,6 +110,12 @@ class T(unittest.TestCase):
         r.handle(ev("location", "away", False, 50, t + 60), t + 60)  # Wi-Fi を切ったまま帰った
         self.assertEqual(self.sent, ["light on", "ac on --mode cool --temp 26"])
 
+    def test_morning(self):
+        self.r.morning({"state": "away"})
+        self.assertEqual(self.sent, [])
+        self.r.morning({"state": "home"})
+        self.assertEqual(self.sent, ["light on", "hue on"])
+
 
 if __name__ == "__main__":
     unittest.main()
