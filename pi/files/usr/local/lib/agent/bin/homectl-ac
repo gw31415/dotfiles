@@ -1,3 +1,0 @@
-#!/bin/sh
-# agent: エアコン (ECHONET Lite)。homectl-ac {status|on|off|set|discover} [--mode ..] [--temp ..] [--fan ..]
-exec /usr/local/bin/homectl-ac "$@"

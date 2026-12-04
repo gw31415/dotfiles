@@ -42,7 +42,7 @@ DEFAULTS = {
     "cancel_m": 1000,
     "check_every_s": 300,
     "night_delta": {"heat": 2, "auto": 2, "cool": 1},  # 近づいているあいだ室温を読む間隔の下限
-    "wakepi": ["ssh", "-F", "~/.ssh/config", "-o", "ConnectTimeout=10", "wakepi"],  # この後ろに homectl-ac などを付ける
+    "wakepi": ["ssh", "-F", "~/.ssh/config", "-o", "ConnectTimeout=10", "wakepi"],  # この後ろに aircon などを付ける
 }
 STATE = "~/.local/state/home-rules.json"
 PRESENCE_STATE = "~/.local/state/home-presence.json"
@@ -105,7 +105,7 @@ class Rules:
 
     def ac_on_if_needed(self, why, eta_min=None):
         """エアコンが消えていて、室温が外れていれば、つける。つけたら True。"""
-        s = self.run(["homectl-ac", "status"])
+        s = self.run(["aircon", "status"])
         if not s:
             return False
         if s.get("power") == "on":
@@ -120,11 +120,11 @@ class Rules:
             return False
         self.log(f"{why}: 室温 {s.get('room_temp')} ℃ → {mode} {target} ℃"
                  + ("" if eta_min is None else f" (着くまで約 {eta_min:.0f} 分)"))
-        self.run(["homectl-ac", "on", "--mode", mode, "--temp", str(target)])
+        self.run(["aircon", "on", "--mode", mode, "--temp", str(target)])
         return True
 
     def to_night(self):
-        s = self.run(["homectl-ac", "status"])
+        s = self.run(["aircon", "status"])
         if not s or s.get("power") != "on" or s.get("target_temp") is None:
             return
         d = self.c["night_delta"].get(s.get("mode"), 0)
@@ -133,22 +133,22 @@ class Rules:
         t = s["target_temp"]
         n = max(16, t - d)
         self.log(f"夜: {s.get('mode')} {t} ℃ → {n} ℃")
-        self.run(["homectl-ac", "set", "--temp", str(n)])
+        self.run(["aircon", "set", "--temp", str(n)])
         self.st["night"] = {"from": t, "to": n}
 
     def morning(self, presence):
         n = self.st.pop("night", None)
         if n:
-            s = self.run(["homectl-ac", "status"])
+            s = self.run(["aircon", "status"])
             if s and s.get("power") == "on" and s.get("target_temp") == n["to"]:
                 self.log(f"朝: 夜に下げた温度を戻す ({n['to']} → {n['from']} ℃)")
-                self.run(["homectl-ac", "set", "--temp", str(n["from"])])
+                self.run(["aircon", "set", "--temp", str(n["from"])])
         if (presence or {}).get("state") != "home":
             self.log("朝: 出かけているので照明はつけない")
             return
         self.log("朝: 在宅なので照明と Hue をつける")
-        self.run(["homectl-light", "on"])
-        self.run(["homectl-hue", "on"])
+        self.run(["light", "on"])
+        self.run(["hue", "on"])
 
     def handle(self, v, now):
         st, c = self.st, self.c
@@ -172,9 +172,9 @@ class Rules:
             if v.get("state") == "away" and not wifi:
                 st.update(phase="out", ac=None)
                 self.log(f"出かけた ({d} m): エアコンと照明を消す")
-                self.run(["homectl-ac", "off"])
-                self.run(["homectl-light", "off"])
-                self.run(["homectl-hue", "off"])
+                self.run(["aircon", "off"])
+                self.run(["light", "off"])
+                self.run(["hue", "off"])
             return
 
         arrived = (v.get("state") == "home" and wifi) or \
@@ -183,7 +183,7 @@ class Rules:
             st["phase"] = "in"
             if self.dark(now):
                 self.log("着いた: 暗いので照明をつける")
-                self.run(["homectl-light", "on"])
+                self.run(["light", "on"])
             if not st.get("ac"):
                 self.ac_on_if_needed("着いた")
             st["ac"] = None
@@ -193,7 +193,7 @@ class Rules:
             return
         if st.get("ac") == "rules" and d > st.get("ac_d", d) + c["cancel_m"]:
             self.log(f"エアコンをつけたあと離れた ({d} m): 消す")
-            self.run(["homectl-ac", "off"])
+            self.run(["aircon", "off"])
             st["ac"] = None
             return
         if st.get("ac") or speed is None or speed < 0.5 or d > c["max_km"] * 1000:
@@ -212,7 +212,7 @@ def make_run(cfg, dry):
     def run(args):
         if dry:
             print("home-rules: (dry)", " ".join(args), file=sys.stderr, flush=True)
-            return {"power": "off", "room_temp": None} if args == ["homectl-ac", "status"] else None
+            return {"power": "off", "room_temp": None} if args == ["aircon", "status"] else None
         try:
             r = subprocess.run(base + args, capture_output=True, text=True, timeout=60)
         except (OSError, subprocess.TimeoutExpired) as e:

@@ -1,0 +1,3 @@
+#!/bin/sh
+# agent: エアコン (ECHONET Lite)。aircon {status|on|off|set|discover} [--mode ..] [--temp ..] [--fan ..]
+exec /usr/local/bin/aircon "$@"

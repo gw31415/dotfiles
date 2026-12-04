@@ -1,11 +1,11 @@
 #!/bin/sh
-# Pi Zero (ARMv6) 向けの homectl の CLI (homectl-ac・homectl-hue など家電ごと) をまとめてビルドする。
+# Pi Zero (ARMv6) 向けの homectl の CLI (aircon・hue など家電ごと) をまとめてビルドする。
 #
 #   mise run pi:homectl [homectl のリポジトリ]     # 既定は ~/src/homectl
 #   → <repo>/dist/linux-armv6/homectl-* (どれも 1 バイナリ)
 #   mise run pi:apply --data homectl_dist=<repo>/dist/linux-armv6
 #
-# 印刷込みの homectl-printer だけは、MuPDF (C、AGPL-3.0) を cgo で静的リンクする。MuPDF は homectl のリポジトリに
+# 印刷込みの printer だけは、MuPDF (C、AGPL-3.0) を cgo で静的リンクする。MuPDF は homectl のリポジトリに
 # 入れない方針なので、ここで版を決めて取ってきて (sha256 で確かめる)、zig で ARMv6 + musl 向けにビルドし、
 # homectl の `make pi-mupdf` に渡す。ビルドした MuPDF は ~/.cache/wakepi/ に残し、2 回目からは使い回す。
 # Pi には何も足さない (mupdf-tools などの apt は要らない)。

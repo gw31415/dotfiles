@@ -5,9 +5,9 @@
 
 当てるのは ama (パスワードなしの sudo を持つセットアップ用のユーザー) として。ama で SSH できることが前提。
 AI 用のユーザーは agent 1 つだけ。パスワードなし・シェルなし。入口 agent-gate が
-/usr/local/lib/agent/bin/ にあるコマンド (家電ごとの homectl-ac・homectl-hue・homectl-light・
-homectl-printer・homectl-presence と wake-mac) だけを動かす。印刷は homectl-printer
-(文書は SSH の標準入力で渡す。CUPS も mupdf-tools も入れない。homectl-printer だけ `mise run pi:homectl` で
+/usr/local/lib/agent/bin/ にあるコマンド (家電ごとの aircon・hue・light・
+printer・presence と wake-mac) だけを動かす。印刷は printer
+(文書は SSH の標準入力で渡す。CUPS も mupdf-tools も入れない。printer だけ `mise run pi:homectl` で
 MuPDF を静的リンクしてビルドする)。家電の設定と鍵、HomeKit の
 ペアリングは agent の下にあり、agent は許可したコマンドの中からしか触れない (cat などは動かせない)。
 sudo は wake-mac (root) の 1 行だけ。Mac のキーボード /dev/hidg0 には agent は直接書けない。
@@ -24,7 +24,7 @@ HomeKit の常駐 (homectl-homekit@agent) は systemd で /dev もシステム�
 2. Mac で: mise run pi:apply
 3. リモートウェイク用のカーネル部品 (約 6 分。下の KERNEL_MODULES が無いとこの deploy が止まる):
    Pi で gw31415/wakepi の pi/kernel/build.sh <raspberrypi/linux の SHA> → 再起動
-4. ★ homectl の設定: sudo -u agent homectl-light configure < light.json (homectl の README)
+4. ★ homectl の設定: sudo -u agent light configure < light.json (homectl の README)
 5. ★ Apple のホーム: journalctl -u homectl-homekit@agent | grep コード でペアリングし直す
 ─────────────────────────────────────────────────────────────────────────
 """
@@ -41,14 +41,14 @@ HERE = Path(__file__).parent
 ROOT = HERE / "files"
 
 # gw31415/wakepi は Go の 1 バイナリ、gw31415/homectl は家電ごとの CLI (どれも Go の 1 バイナリ)。
-# Mac で wakepi は `make pi`、homectl は `mise run pi:homectl` (homectl-printer は印刷込み) でビルドし、
+# Mac で wakepi は `make pi`、homectl は `mise run pi:homectl` (printer は印刷込み) でビルドし、
 # `mise run pi:apply --data wakepi_bin=<wakepi-linux-armv6> --data homectl_dist=<homectl の dist/linux-armv6>`
 # で渡す。渡さなければ Pi に今あるものをそのまま使う。
 WAKEPI_BIN = host.data.get("wakepi_bin")
 HOMECTL_DIST = host.data.get("homectl_dist")
 # Pi に入れる homectl の CLI。/usr/local/bin/ に置く。agent に見せるのは agent/bin のラッパーがあるものだけ
-# (homectl-homekit は systemd だけが動かす)。
-HOMECTL_CMDS = ["homectl-ac", "homectl-hue", "homectl-light", "homectl-printer", "homectl-presence", "homectl-homekit"]
+# (homekit は systemd だけが動かす)。
+HOMECTL_CMDS = ["aircon", "hue", "light", "printer", "presence", "homekit"]
 # Go にする前の wakepi のスクリプト。片付ける (wake-mac は wakepi へのリンクに置き換える)。
 WAKEPI_OLD_SCRIPTS = ["hidgadget.sh", "wakepi-ready-check", "wakepi-status"]
 
@@ -106,7 +106,7 @@ if host.get_fact(Command, "dpkg-query -W -f '${Status}' mupdf-tools 2>/dev/null 
     )
 apt.packages(
     name="パッケージ",
-    # python3 は agent-gate、bluez は Hue。印刷は MuPDF を静的リンクした homectl-printer だけで動く。
+    # python3 は agent-gate、bluez は Hue。印刷は MuPDF を静的リンクした printer だけで動く。
     packages=["tailscale", "bluez", "python3"],
     _sudo=True,
 )
@@ -162,9 +162,9 @@ if HOMECTL_DIST:
     missing = [c for c in HOMECTL_CMDS if not (Path(HOMECTL_DIST) / c).is_file()]
     if missing:
         raise SystemExit(f"{HOMECTL_DIST} に {', '.join(missing)} が無い。mise run pi:homectl でビルドしてもう一度")
-elif not host.get_fact(File, "/usr/local/bin/homectl-homekit"):
+elif not host.get_fact(File, "/usr/local/bin/homekit"):
     raise SystemExit(
-        "Pi に homectl の CLI (/usr/local/bin/homectl-ac など) が無い。mise run pi:homectl して"
+        "Pi に homectl の CLI (/usr/local/bin/aircon など) が無い。mise run pi:homectl して"
         " --data homectl_dist=<homectl>/dist/linux-armv6 を付けてもう一度"
     )
 # 動いているもの (HomeKit の常駐) は上書きできない (Text file busy) ので、.new に置いて名前を付け替える。
@@ -188,7 +188,7 @@ for cmd in HOMECTL_CMDS if HOMECTL_DIST else []:
     )
 
 # ─── agent (AI が VPS から入る、ただ 1 つのユーザー) ─────────────────────
-#   ssh agent@wakepi homectl-ac status
+#   ssh agent@wakepi aircon status
 server.user(
     name="ユーザー agent",
     user="agent",
@@ -299,15 +299,15 @@ systemd.service(
     enabled=True,
     _sudo=True,
 )
-homekit_bin = homectl_changed.get("homectl-homekit")
+homekit_bin = homectl_changed.get("homekit")
 systemd.service(
-    name="homectl-homekit@agent を新しい homectl-homekit で起動し直す",
+    name="homectl-homekit@agent を新しい homekit で起動し直す",
     service="homectl-homekit@agent.service",
     restarted=True,
     _if=lambda: units[2].did_change() or bool(homekit_bin and homekit_bin.did_change()),
     _sudo=True,
 )
-# サブコマンド式だったころの 1 本の homectl を片付ける (HomeKit が homectl-homekit で動き出してから)。
+# サブコマンド式だったころの 1 本の homectl を片付ける (HomeKit が homekit で動き出してから)。
 for path in ["/usr/local/bin/homectl", "/usr/local/bin/homectl.new"]:
     files.file(name=f"以前の {path} を消す", path=path, present=False, _sudo=True)
 systemd.service(

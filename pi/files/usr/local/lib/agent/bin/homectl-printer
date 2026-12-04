@@ -1,4 +1,0 @@
-#!/bin/sh
-# agent: プリンタ (IPP)。homectl-printer {status|print|jobs|job|cancel|discover} ... (印刷する文書は標準入力)
-# homectl-printer が /var/tmp に一時ファイルを作って消す。
-exec /usr/local/bin/homectl-printer "$@"

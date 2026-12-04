@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# 在宅判定。iPhone の位置 (OwnTracks) と、家の Wi-Fi への接続 (Pi の homectl-presence watch) を合わせる。
+# 在宅判定。iPhone の位置 (OwnTracks) と、家の Wi-Fi への接続 (Pi の presence watch) を合わせる。
 #
 # 半径は家電ごとに違う (照明は家のそば、エアコンは室温しだいで数 km 手前から) ので、ここでは決めない。
 # 位置が届くたびに家からの距離・精度・速さを流し、どこで何をするかは読む側が決める。
@@ -25,7 +25,7 @@
 #    "home": {"lat": 35.0, "lon": 139.0},    # 省略可 (省けば自動で覚える)
 #    "leave_radius_m": 200,                  # これより離れた位置で away
 #    "watch": ["ssh", "-F", "~/.ssh/config", "-o", "ServerAliveInterval=30", "wakepi",
-#              "homectl-presence", "watch"],   # 省略時はこれ。末尾に --mac <mac> を付ける
+#              "presence", "watch"],   # 省略時はこれ。末尾に --mac <mac> を付ける
 #    "on_event": ["/path/to/script"],         # 省略可
 #    "state_file": "~/.local/state/home-presence.json"}
 import argparse
@@ -43,7 +43,7 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 DEFAULT_WATCH = ["ssh", "-F", "~/.ssh/config", "-o", "ServerAliveInterval=30", "wakepi",
-                 "homectl-presence", "watch"]
+                 "presence", "watch"]
 HOME_MAX_ACCURACY_M = 100  # これより粗い位置では家を覚えない
 
 
@@ -133,7 +133,7 @@ class Presence:
             self.emit(v)
 
     def wifi(self, ev, t):
-        """Pi の homectl-presence watch の 1 行。"""
+        """Pi の presence watch の 1 行。"""
         connected = ev.get("state") == "connected"
         with self.lock:
             self.s["wifi"] = {"connected": connected, "ip": ev.get("ip"), "via": ev.get("via"), "at": iso(t), "t": t}
@@ -201,7 +201,7 @@ def run_hook(cmd, v):
 
 
 def watch_pi(cfg, p, stop):
-    """Pi の homectl-presence watch を動かし続ける。切れたらつなぎ直す。"""
+    """Pi の presence watch を動かし続ける。切れたらつなぎ直す。"""
     cmd = [os.path.expanduser(a) for a in cfg["watch"]] + ["--mac", cfg["mac"]]
     backoff = 5
     while not stop.is_set():

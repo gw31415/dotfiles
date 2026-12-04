@@ -510,8 +510,8 @@ description = "Apply pi/ to the Raspberry Pi (wakepi) with pyinfra"
 dir = "{{ env.HOME }}/.config/mise/pi"
 run = "uvx --from pyinfra==3.11.3 pyinfra --diff inventory.py deploy.py"
 
-# Pi 向けの homectl の CLI (家電ごと) をビルドする。homectl-printer は印刷 (MuPDF の静的リンク) 込み。MuPDF は取ってきて zig でビルドし、~/.cache/wakepi に残す。
+# Pi 向けの homectl の CLI (家電ごと) をビルドする。printer は印刷 (MuPDF の静的リンク) 込み。MuPDF は取ってきて zig でビルドし、~/.cache/wakepi に残す。
 # 引数は homectl のリポジトリ (既定 ~/src/homectl)。できたものを pi:apply --data homectl_dist=<repo>/dist/linux-armv6 で渡す。
 [tasks."pi:homectl"]
-description = "Build the homectl CLIs for the Pi (homectl-printer with MuPDF statically linked)"
+description = "Build the homectl CLIs for the Pi (printer with MuPDF statically linked)"
 run = "{{ env.HOME }}/.config/mise/pi/build-homectl.sh"
