@@ -6,7 +6,8 @@
 当てるのは ama (パスワードなしの sudo を持つセットアップ用のユーザー) として。ama で SSH できることが前提。
 AI 用のユーザーは agent 1 つだけ。パスワードなし・シェルなし。入口 agent-gate が
 /usr/local/lib/agent/bin/ にあるコマンド (homectl・wake-mac) だけを動かす。印刷は homectl printer
-(文書は SSH の標準入力で渡す。CUPS は入れない)。家電の設定と鍵、HomeKit の
+(文書は SSH の標準入力で渡す。CUPS も mupdf-tools も入れない。homectl は `mise run pi:homectl` で MuPDF を
+静的リンクしてビルドする)。家電の設定と鍵、HomeKit の
 ペアリングは agent の下にあり、agent は許可したコマンドの中からしか触れない (cat などは動かせない)。
 sudo は wake-mac (root) の 1 行だけ。Mac のキーボード /dev/hidg0 には agent は直接書けない。
 HomeKit の常駐 (homectl-homekit@agent) は systemd で /dev もシステムも見えないようにして動かす。
@@ -38,7 +39,8 @@ from pyinfra.operations import apt, files, server, systemd
 HERE = Path(__file__).parent
 ROOT = HERE / "files"
 
-# gw31415/wakepi と gw31415/homectl は Go の 1 バイナリ。Mac で `make pi` したものを
+# gw31415/wakepi と gw31415/homectl は Go の 1 バイナリ。Mac で `make pi` したもの (homectl は印刷込みの
+# `mise run pi:homectl`) を
 # `mise run pi:apply --data wakepi_bin=<wakepi-linux-armv6> --data homectl_bin=<homectl-linux-armv6>` で渡す。
 # 渡さなければ Pi に今あるものをそのまま使う。
 WAKEPI_BIN = host.data.get("wakepi_bin")
@@ -91,10 +93,17 @@ tailscale_list = files.put(
 )
 # apt update は source を置いたときだけ (Pi Zero では 1 分ほどかかる)。
 apt.update(name="apt update", _if=tailscale_list.did_change, _sudo=True)
+# 一時 mutool で描いていたころの mupdf-tools を、一緒に入った依存ごと外す (入っているときだけ)。
+if host.get_fact(Command, "dpkg-query -W -f '${Status}' mupdf-tools 2>/dev/null || true") == "install ok installed":
+    server.shell(
+        name="mupdf-tools を外す (homectl に MuPDF を静的リンクしたので要らない)",
+        commands=["DEBIAN_FRONTEND=noninteractive apt-get -y purge --autoremove mupdf-tools"],
+        _sudo=True,
+    )
 apt.packages(
     name="パッケージ",
-    # python3 は agent-gate、bluez は Hue、mupdf-tools は印刷 (homectl printer が PDF などを mutool でラスタにする)。
-    packages=["tailscale", "bluez", "python3", "mupdf-tools"],
+    # python3 は agent-gate、bluez は Hue。印刷 (homectl printer) は MuPDF を静的リンクした homectl だけで動く。
+    packages=["tailscale", "bluez", "python3"],
     _sudo=True,
 )
 held = (host.get_fact(Command, "apt-mark showhold") or "").split()
