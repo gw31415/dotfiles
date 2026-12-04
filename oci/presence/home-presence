@@ -13,7 +13,7 @@
 #
 # 設定 (この repo は public なので置かない。0600):
 #   {"listen": "<VPS の tailnet の IP>:8765",
-#    "home": {"lat": 35.0, "lon": 139.0, "radius_m": 300},
+#    "home": {"lat": 35.0, "lon": 139.0, "radius_m": 300},   # 省略可。無ければ Region の enter/leave だけで位置を見る
 #    "region": "home",                       # OwnTracks の Region の名前。この Region の enter/leave を位置より優先する
 #    "mac": "aa:bb:cc:dd:ee:ff",             # iPhone の家の Wi-Fi でのアドレス (プライベートアドレスは「固定」)
 #    "users": {"iphone": "<パスワード>"},     # Basic 認証 (OwnTracks も GET /presence も)
@@ -77,16 +77,18 @@ class Presence:
 
     def location(self, lat, lon, acc, t, region_event=None):
         """位置 (t は端末の時刻)。region_event は家の Region の "enter" / "leave"。"""
-        d = distance_m(self.home["lat"], self.home["lon"], lat, lon)
+        d = distance_m(self.home["lat"], self.home["lon"], lat, lon) if self.home else None
         if region_event in ("enter", "leave"):
             inside = region_event == "enter"
-        else:
+        elif d is not None:
             inside = d - (acc or 0) <= self.home.get("radius_m", 300)  # 精度の円が家の円に掛かれば中
+        else:
+            return  # 家の位置を設定していなければ、Region の出入り以外の位置は使わない
         with self.lock:
             old = self.st["location"]
             if old and t < old["t"]:
                 return  # 送れなかった分がまとめて後から届いた
-            self.st["location"] = {"lat": lat, "lon": lon, "accuracy_m": acc, "distance_m": round(d),
+            self.st["location"] = {"lat": lat, "lon": lon, "accuracy_m": acc, "distance_m": None if d is None else round(d),
                                    "inside": inside, "via": region_event or "location", "at": now_iso(t), "t": t}
             wifi = self.st["wifi"]
             if not inside:
@@ -118,9 +120,10 @@ def load_config(path):
         sys.exit(0)
     with open(path) as f:
         c = json.load(f)
-    for k in ("listen", "home", "mac", "users"):
+    for k in ("listen", "mac", "users"):
         if k not in c:
             sys.exit(f"home-presence: 設定 {path} に {k} が無い")
+    c.setdefault("home", None)
     c.setdefault("region", "home")
     c.setdefault("watch", DEFAULT_WATCH)
     c.setdefault("state_file", "~/.local/state/home-presence.json")

@@ -56,6 +56,17 @@ class T(unittest.TestCase):
         p.wifi({"state": "connected"}, 1)
         self.assertEqual(p.snapshot()["state"], "home")
 
+    def test_region_only(self):
+        # 家の位置を書いていなければ、Region の出入りだけを使う
+        changes = []
+        p, t = hp.Presence(None, "home", lambda st: changes.append(st["state"])), 1_800_000_000
+        p.location(*FAR, 50, t)
+        self.assertEqual(p.snapshot()["location"], None)
+        p.location(*FAR, 50, t + 1, "leave")
+        p.wifi({"state": "connected"}, t + 2)
+        p.location(*NEAR, 50, t + 3, "leave")
+        self.assertEqual(changes, ["away", "home", "away"])
+
 
 if __name__ == "__main__":
     unittest.main()

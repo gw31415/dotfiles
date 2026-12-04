@@ -89,7 +89,8 @@
 #    iPhone の位置 (OwnTracks) と、Pi の `homectl presence watch` (家の Wi-Fi への接続) を合わせて
 #    home / near / away を出す。中身と設定の形は oci/presence/home-presence の先頭。
 #    - ★ ~/.config/home-presence/config.json (0600) を書く: listen は VPS の tailnet の IP:8765、
-#      家の緯度経度と半径、iPhone の Wi-Fi アドレス (mac)、OwnTracks の Basic 認証 (users)。
+#      iPhone の Wi-Fi アドレス (mac)、OwnTracks の Basic 認証 (users)、家の緯度経度と半径 (home、省略可。
+#      無ければ OwnTracks の Region の出入りだけで位置を見る)。
 #      家の位置と mac は秘密ではないが個人の情報なので、この public な repo には置かない。
 #    - iPhone の OwnTracks: モード HTTP、URL http://oci-ama-private-work:8765/owntracks、
 #      認証は users のもの。家に Region を "home" (config の region) という名前で作る。
