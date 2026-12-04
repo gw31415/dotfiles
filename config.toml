@@ -271,8 +271,9 @@ exec "$bin" rex
 
 # mcp-bridge を Cloudflare につなぐトンネル。どのマシンのレプリカからでも、tailnet 越しにほかのマシンの mcp-bridge へ届く。
 [tasks."mcp-bridge:tunnel"]
+# 非公開ホスト名は MagicDNS の名前なので、Tailscale のリゾルバで引く（macOS の /etc/resolv.conf は MagicDNS を知らない）
 description = "Run the Cloudflare Tunnel replica that reaches the MCP bridges"
-run = 'exec cloudflared tunnel --no-autoupdate --config "$HOME/.config/mcp-bridge/tunnel.yml" run'
+run = 'exec cloudflared tunnel --no-autoupdate --config "$HOME/.config/mcp-bridge/tunnel.yml" run --dns-resolver-addrs 100.100.100.100:53'
 
 # スキルの目録 (.claude-plugin/marketplace.json) と実態のずれを調べる。
 # 目録の相対パスの先にプラグインとスキルがあるか、目録に無いプラグインが repo に無いか、
