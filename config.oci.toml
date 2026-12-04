@@ -135,7 +135,7 @@ environment = { PATH = "/usr/local/bin:/usr/bin:/bin" }
 working_directory = "{{ env.HOME }}"
 restart = "on-failure"
 
-# 在宅なら毎朝 6 時 (日本時間) に照明と Hue をつけ、夜に下げたエアコンの温度を戻す (oci/presence/home-rules の先頭)。
+# 在宅なら毎朝 6 時 (日本時間) に照明と Hue をつけ、夜に下げたエアコンの温度を戻して気持ち高めにする (oci/presence/home-rules の先頭)。
 # 寝過ごしたあとにつけても意味がないので、止まっていた分は取り戻さない (persistent にしない)。
 [bootstrap.linux.systemd.units.home-morning]
 description = "Turn on the room lights at 6:00 when at home"
@@ -163,3 +163,17 @@ wanted_by = []
 description = "0:00 cooler room"
 on_calendar = "*-*-* 00:00:00 Asia/Tokyo"
 unit = "home-night"
+
+# 毎朝 10 時に、6 時に上げたエアコンの温度を戻す。
+[bootstrap.linux.systemd.units.home-day]
+description = "Undo the morning temperature shift"
+exec_start = "/usr/bin/python3 {{ env.HOME }}/.config/mise/oci/presence/home-rules day"
+environment = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+working_directory = "{{ env.HOME }}"
+start = false
+wanted_by = []
+
+[bootstrap.linux.systemd.units.home-day-timer]
+description = "10:00 normal room temperature"
+on_calendar = "*-*-* 10:00:00 Asia/Tokyo"
+unit = "home-day"
