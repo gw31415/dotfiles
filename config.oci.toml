@@ -94,6 +94,9 @@
 #      つながっているあいだの位置から覚え、~/.local/state/home-presence.json に残す)。
 #      家の位置と mac は個人の情報なので、この public な repo には置かない。
 #    - iPhone の OwnTracks: モード HTTP、URL http://oci-ama-private-work:8765/owntracks、認証は users のもの。
+#    - 部屋の出入り (任意): Pi が iBeacon を出している (pi/ の homectl-beacon@agent)。
+#      `ssh -F ~/.ssh/config wakepi beacon show` の uuid・major・minor を、OwnTracks の領域 (Regions) に
+#      半径 0 で登録する (名前は room など)。入った / 出たが transition (t: "b") で届き、room として流れる。
 #    - 設定を変えたら systemctl --user restart dev.mise.home-presence。状態は
 #      journalctl --user -u dev.mise.home-presence か curl -u <user>:<pass> http://<listen>/presence。
 #

@@ -1,0 +1,33 @@
+# Pi を iBeacon にする (homectl の beacon)。iPhone の OwnTracks がビーコン領域として部屋の出入りを判定する。
+# %i は homectl の設定 (~/.config/homectl/homectl.json の "beacon") を持つユーザー。UUID は初回に作って書く。
+#   sudo systemctl enable --now homectl-beacon@<ユーザー>
+#   iPhone に登録する値: sudo -u <ユーザー> beacon show
+[Unit]
+Description=homectl iBeacon (%i)
+Wants=bluetooth-unblock.service
+After=bluetooth.service bluetooth-unblock.service
+
+[Service]
+User=%i
+ExecStart=/usr/local/bin/beacon advertise
+# bluetoothd が起動し直す・広告を外されると終わるので、いつでも起動し直す
+Restart=always
+RestartSec=10
+Nice=5
+MemoryMax=30M
+# 話す相手は D-Bus (BlueZ) だけ。ネットワークも /dev も要らない
+PrivateDevices=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=-/home/%i/.config/homectl
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

@@ -6,12 +6,13 @@
 当てるのは ama (パスワードなしの sudo を持つセットアップ用のユーザー) として。ama で SSH できることが前提。
 AI 用のユーザーは agent 1 つだけ。パスワードなし・シェルなし。入口 agent-gate が
 /usr/local/lib/agent/bin/ にあるコマンド (家電ごとの aircon・lamp・mainlight・
-printer・presence と wake-mac) だけを動かす。印刷は printer
+printer・presence・beacon と wake-mac) だけを動かす。印刷は printer
 (文書は SSH の標準入力で渡す。CUPS も mupdf-tools も入れない。printer だけ `mise run pi:homectl` で
 MuPDF を静的リンクしてビルドする)。家電の設定と鍵、HomeKit の
 ペアリングは agent の下にあり、agent は許可したコマンドの中からしか触れない (cat などは動かせない)。
 sudo は wake-mac (root) の 1 行だけ。Mac のキーボード /dev/hidg0 には agent は直接書けない。
-HomeKit の常駐 (homectl-homekit@agent) は systemd で /dev もシステムも見えないようにして動かす。
+HomeKit の常駐 (homectl-homekit@agent) と iBeacon の常駐 (homectl-beacon@agent、部屋の出入り用) は
+systemd で /dev もシステムも見えないようにして動かす。
 ここに書いていないもの (Tuya の鍵 /home/agent/.config/homectl/homectl.json、HomeKit のペアリング
 /home/agent/.local/share/homectl/homekit/、Tailscale のログイン、Wi-Fi) は秘密か Pi だけが持つ状態なので、
 作り直したら手で戻す (下の「作り直す手順」)。
@@ -26,6 +27,8 @@ HomeKit の常駐 (homectl-homekit@agent) は systemd で /dev もシステム�
    Pi で gw31415/wakepi の pi/kernel/build.sh <raspberrypi/linux の SHA> → 再起動
 4. ★ homectl の設定: sudo -u agent mainlight configure < light.json (homectl の README)
 5. ★ Apple のホーム: journalctl -u homectl-homekit@agent | grep コード でペアリングし直す
+6. ★ iBeacon: UUID は初回に作り直される。ssh wakepi beacon show の値を iPhone の OwnTracks の
+   ビーコン領域に登録し直す (前の UUID を /home/agent/.config/homectl/homectl.json の "beacon" に戻してもよい)
 ─────────────────────────────────────────────────────────────────────────
 """
 
@@ -48,7 +51,7 @@ WAKEPI_BIN = host.data.get("wakepi_bin")
 HOMECTL_DIST = host.data.get("homectl_dist")
 # Pi に入れる homectl の CLI。/usr/local/bin/ に置く。agent に見せるのは agent/bin のラッパーがあるものだけ
 # (homekit は systemd だけが動かす)。
-HOMECTL_CMDS = ["aircon", "lamp", "mainlight", "printer", "presence", "homekit"]
+HOMECTL_CMDS = ["aircon", "lamp", "mainlight", "printer", "presence", "homekit", "beacon"]
 # Go にする前の wakepi のスクリプト。片付ける (wake-mac は wakepi へのリンクに置き換える)。
 WAKEPI_OLD_SCRIPTS = ["hidgadget.sh", "wakepi-ready-check", "wakepi-status"]
 
@@ -268,6 +271,7 @@ units = [
     put("etc/systemd/system/wakepi-status.service"),
     put("etc/systemd/system/homectl-homekit@.service"),
     put("etc/systemd/system/bluetooth-unblock.service"),
+    put("etc/systemd/system/homectl-beacon@.service"),
 ]
 systemd.daemon_reload(_if=lambda: any(u.did_change() for u in units), _sudo=True)
 systemd.service(name="hidgadget", service="hidgadget.service", enabled=True, _sudo=True)
@@ -318,6 +322,22 @@ systemd.service(
     name="bluetooth-unblock", service="bluetooth-unblock.service", running=True, enabled=True, _sudo=True
 )
 systemd.service(name="bluetooth", service="bluetooth.service", running=True, enabled=True, _sudo=True)
+# iBeacon (部屋の出入り)。広告は Hue の接続と並べて出せる (つながらない広告なので)。
+systemd.service(
+    name="homectl-beacon@agent",
+    service="homectl-beacon@agent.service",
+    running=True,
+    enabled=True,
+    _sudo=True,
+)
+beacon_bin = homectl_changed.get("beacon")
+systemd.service(
+    name="homectl-beacon@agent を新しい beacon で起動し直す",
+    service="homectl-beacon@agent.service",
+    restarted=True,
+    _if=lambda: units[4].did_change() or bool(beacon_bin and beacon_bin.did_change()),
+    _sudo=True,
+)
 
 # sshd 側でも agent を縛る (ForceCommand・転送なし・pty なし)。壊れた設定で ama も入れなくならないよう、
 # sshd -t が通ったときだけ置き、ssh を reload する。

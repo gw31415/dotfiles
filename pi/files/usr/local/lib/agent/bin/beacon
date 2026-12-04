@@ -1,0 +1,10 @@
+#!/bin/sh
+# agent: Pi の iBeacon。beacon show で iPhone に登録する UUID・major・minor (広告は homectl-beacon@agent が出す)
+case "${1-}" in
+show | -h | --help | version | --version) ;;
+*)
+	echo "beacon: 使えるのは show" >&2
+	exit 2
+	;;
+esac
+exec /usr/local/bin/beacon "$@"
