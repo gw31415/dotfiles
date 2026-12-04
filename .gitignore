@@ -7,3 +7,4 @@
 /.claude/worktrees/
 /.claude/DONE
 /.claude/WAITING
+__pycache__/
