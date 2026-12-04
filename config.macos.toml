@@ -530,7 +530,13 @@ stderr_path = "~/Library/Logs/wakepi-screenlock.log"
 [tasks."pi:apply"]
 description = "Apply pi/ to the Raspberry Pi (wakepi) with pyinfra"
 dir = "{{ env.HOME }}/.config/mise/pi"
-run = "uvx --from pyinfra==3.11.3 pyinfra --diff inventory.py deploy.py"
+# pyinfra (paramiko) は Secure Enclave の鍵 (~/.ssh/id_ecdsa_sk) を直接は使えないので、この実行のあいだだけ ssh-agent に載せる。
+# mise は引数を最後の行に足すので、pyinfra を最後の行に置き、ssh-agent は trap で止める。
+run = '''
+eval "$(/usr/bin/ssh-agent -s)" >/dev/null
+trap '/usr/bin/ssh-agent -k >/dev/null' EXIT
+/usr/bin/ssh-add -q -S /usr/lib/ssh-keychain.dylib ~/.ssh/id_ecdsa_sk
+uvx --from pyinfra==3.11.3 pyinfra --diff inventory.py deploy.py'''
 
 # Pi 向けの homectl の CLI (家電ごと) をビルドする。printer は印刷 (MuPDF の静的リンク) 込み。MuPDF は取ってきて zig でビルドし、~/.cache/wakepi に残す。
 # 引数は homectl のリポジトリ (既定 ~/src/homectl)。できたものを pi:apply --data homectl_dist=<repo>/dist/linux-armv6 で渡す。
