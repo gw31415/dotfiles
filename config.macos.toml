@@ -526,7 +526,7 @@ stdout_path = "~/Library/Logs/wakepi-screenlock.log"
 stderr_path = "~/Library/Logs/wakepi-screenlock.log"
 
 # wakepi (Raspberry Pi Zero W) の構成を pi/ から pyinfra で当てる。dotfiles は Pi に置かない。
-# `mise run pi:apply --dry` で差分だけ見る。当てるときは確認が出る (-y で省く)。wakepi・homectl を入れ替えるときは --data wakepi_bin=<ビルドしたもの> --data homectl_dist=<ビルドしたフォルダ>。
+# `mise run pi:apply --dry` で差分だけ見る。当てるときは確認が出る (-y で省く)。wakepi・homectl・mcp-bridge を入れ替えるときは --data wakepi_bin=<ビルドしたもの> --data homectl_dist=<ビルドしたフォルダ> --data mcp_bridge_bin=<pi:mcp-bridge でビルドしたもの>。
 [tasks."pi:apply"]
 description = "Apply pi/ to the Raspberry Pi (wakepi) with pyinfra"
 dir = "{{ env.HOME }}/.config/mise/pi"
@@ -534,6 +534,11 @@ run = "uvx --from pyinfra==3.11.3 pyinfra --diff inventory.py deploy.py"
 
 # Pi 向けの homectl の CLI (家電ごと) をビルドする。printer は印刷 (MuPDF の静的リンク) 込み。MuPDF は取ってきて zig でビルドし、~/.cache/wakepi に残す。
 # 引数は homectl のリポジトリ (既定 ~/src/homectl)。できたものを pi:apply --data homectl_dist=<repo>/dist/linux-armv6 で渡す。
+[tasks."pi:mcp-bridge"]
+description = "Build the MCP bridge for the Pi (linux/armv6)"
+dir = "{{ env.HOME }}/.config/mise/config/mcp-bridge"
+run = 'GOOS=linux GOARCH=arm GOARM=6 CGO_ENABLED=0 go build -trimpath -o "${XDG_CACHE_HOME:-$HOME/.cache}/mcp-bridge/mcp-bridge-linux-armv6" .'
+
 [tasks."pi:homectl"]
 description = "Build the homectl CLIs for the Pi (printer with MuPDF statically linked)"
 run = "{{ env.HOME }}/.config/mise/pi/build-homectl.sh"
