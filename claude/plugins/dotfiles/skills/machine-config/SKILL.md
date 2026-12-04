@@ -1,0 +1,95 @@
+---
+name: machine-config
+description: gw31415 のマシン（Mac・OCI サーバー・部屋の Raspberry Pi wakepi）の設定を変える・ツールやサービスを足す・手で直したものを残すときに使う。変更はすべて dotfiles リポジトリ（github.com/gw31415/dotfiles）に宣言として書き、main にコミット・push して各マシンに当てる。「Mac に〇〇を入れて」「OCI に常駐させて」「Pi の設定を変えて」「サーバーで直したのを残して」「dotfiles に反映して」と頼まれたとき、マシンに sudo・apt・brew・systemctl・launchctl・defaults で手を入れたときに使う。
+---
+
+# マシンの設定は dotfiles に宣言して当てる
+
+Mac・OCI・Pi の 3 台は、dotfiles（github.com/gw31415/dotfiles、public）だけから作り直せる状態を保つ。マシンに入れる変更は、先に dotfiles に書いて push し、それを当てる。急ぎで手で直したときも、その作業の中で dotfiles に書き戻して push するまで終わりにしない。書き戻さない変更は、次に作り直したときに消える。
+
+- main に直接コミットして push する。PR もブランチも作らない。
+- 後方互換や移行手順は書かない。消すものは消し、履歴は Git に任せる。
+- コミットメッセージ・コメント・説明は日本語。
+- 各マシンへの入り方（`oci_exec`・`mac_exec`・`pi_*`、`rex -S mac` など）は `reach` スキルにある。
+
+## 3 台と dotfiles の関係
+
+| マシン | dotfiles の置き場所 | 読む module | 当て方 |
+|---|---|---|---|
+| mac（`amacbook`） | `~/.config/mise`（clone） | `config.toml` + `config.macos.toml` | `mise bootstrap`（= `dot`）、root の設定は `dot -d`（nix-darwin） |
+| oci（`oci-ama-private-work`） | `~/.config/mise`（clone） | `config.toml` + `config.oci.toml` | `mise bootstrap`。system service は `config.oci.toml` 冒頭の手順で手で |
+| pi（`wakepi`） | 置かない | — | Mac から `mise run pi:apply`（pyinfra。`pi/deploy.py`） |
+
+module はマシンごとの git 管理外のファイル `miserc.local.toml`（`env = ["macos"]` / `env = ["oci"]`）で選ぶ。コミットしない。
+
+## どこに書くか
+
+まず「どのマシンで要るか」で config ファイルを、次に「何を変えるか」で書く場所を選ぶ。Mac と OCI の両方で要るものは `config.toml`、片方だけなら `config.<env>.toml`。arm64 Linux 向けの配布が無いだけなら `config.toml` に置き `os = ["macos", "linux/x64"]` で絞る。module の中の項目には `os` を付けない。
+
+| 変えるもの | 書く場所 |
+|---|---|
+| CLI・言語ランタイム・LSP | `[tools]`（バックエンドの選び方は `.claude/rules/mise-tools.md`）。lock は config ごと（`mise.lock` / `mise.<env>.lock`） |
+| 設定ファイル・symlink | 本体を `config/<名前>/` か `files/` に置き、`[dotfiles]` で `~/...` に張る |
+| mise のタスク（ビルドや起動の手順） | `[tasks.<名前>]` |
+| fish のプラグイン | `config/fish/pez.toml` を `pez` で変え、`pez-lock.toml` もコミット |
+| Neovim のプラグイン | `config/nvim_rsplug/*.toml`（rsplug-watch が拾って再ビルドする） |
+| Mac の Homebrew・cask・App Store | `config.macos.toml` の `[bootstrap.packages]` |
+| Mac の defaults | `[bootstrap.macos.defaults]`（反映に再ログインや `killall Dock Finder` が要るものがある） |
+| Mac の常駐（ユーザー） | `[bootstrap.macos.launchd.agents.<名前>]` |
+| Mac の root の設定・フォント・Tailscale・Nix のパッケージ | `nix/darwin.nix` |
+| ログインシェル | `[bootstrap.user]`（どちらも fish） |
+| OCI の常駐（ユーザー）・タイマー | `config.oci.toml` の `[bootstrap.linux.systemd.units.<名前>]` |
+| OCI の system 層（apt source、`/etc` のファイル、root の unit、sysctl、swap、tailscale serve など） | 秘密でないファイルの写しを `oci/<用途>/` に置き、`config.oci.toml` 冒頭の「サーバーを作り直す手順」に置き場所とコマンドを足す |
+| Pi のパッケージ・ファイル・ユーザー・unit・許可コマンド | `pi/deploy.py`（pyinfra の operation）。置くファイルは `pi/files/` の下に実際のパスと同じ形で、apt source は `pi/apt/` |
+| Pi に置くビルド物（wakepi・homectl・mcp-bridge） | 置かない。Mac でビルドして `pi:apply --data ...` で渡す（`pi/deploy.py` の先頭） |
+| Claude のスキル | `publish-skill` スキルに従う |
+
+- Pi の system 層は pyinfra で宣言できるので、手順に書くのではなく `pi/deploy.py` に operation として書く。OCI の system 層は今は手順と写しで持つ。`mise bootstrap` で宣言できるもの（user unit など）は bootstrap に寄せる。
+- 新しく作った手順・写しは、実機のファイルと diff を取り、一致することを確かめてからコミットする。
+
+## 手順
+
+1. **始める前に揃える。** 変えるマシンと作業する clone の両方で `git -C ~/.config/mise pull --ff-only`（クラウドのセッションなら手元の clone でも `git pull`）。別のスレッドが同じリポジトリを並行して触っているので、コミットの直前にもう一度 pull する。`git status` に知らない変更や未追跡のファイルがあれば、それは手で入った差分なので、勝手に消さずに中身を見て扱いを決める。
+2. **dotfiles に書く。** 上の表の場所に書く。説明は設定のそばのコメントに書く（なぜ要るか、手で戻すものは何か）。
+3. **当てる前に差分を見る。**
+   - Mac・OCI: `mise bootstrap --dry-run`（別の module の分を見るなら `mise -E macos bootstrap --dry-run` / `mise -E oci bootstrap --dry-run`）。TOML を変えたら `python3 -c "import tomllib; [tomllib.load(open(f,'rb')) for f in ('config.toml','config.macos.toml','config.oci.toml')]"`。
+   - Pi: Mac で `mise run pi:apply --dry`。
+   - nix-darwin: `darwin-rebuild build --flake ~/.config/mise`。
+4. **コミットして push する。** `git pull --rebase` してから `git push origin main`。push は当てる前でも後でもよいが、当てたまま push しない状態で作業を終えない。
+5. **各マシンに当てる。** マシンの clone を `git pull --ff-only` してから:
+   - Mac・OCI: `mise bootstrap`。範囲を絞るなら `mise bootstrap dotfiles apply <パス>`・`mise bootstrap tools`・`mise bootstrap packages apply` など（Mac の全体の apply は macSKK のコピーで止まることがある）。
+   - Mac の nix-darwin: `dot -d`（`sudo darwin-rebuild switch`）。sudo にパスワードが要るので、Ama に頼む。
+   - OCI の system 層: 手順に書いたコマンドを `sudo` で実行する（OCI の sudo はパスワード不要。確認せず進めてよい）。
+   - Pi: Mac で `mise run pi:apply -y`。Mac から当てる仕組みなので、OCI や claude.ai からは `mac_exec` か `rex -S mac` で Mac に入って実行する。
+6. **確かめる。** もう一度 `--dry-run`（Pi は `pi:apply --dry`）して差分が無いこと。常駐なら `systemctl --user status dev.mise.<名前>` / `launchctl list | grep <名前>`。OCI の写しは `diff oci/<…> /etc/<…>`。そのうえで変えたものが実際に動くことを見る。
+7. **ほかのマシンも pull しておく。** 変更が自分のマシンに関係なくても、Mac と OCI の clone を最新にしておく。clone が古いと次の作業がずれた状態から始まる。
+
+## 手で直したときの書き戻し
+
+障害対応などで先に手で直した（`sudo apt install`、`/etc` の編集、`brew install`、`defaults write`、`systemctl enable` など）ときは、同じ作業の中で:
+
+1. 何を変えたかを書き出す（コマンド、変えたファイル、入れたパッケージ）。
+2. 上の表の場所に宣言として書く。写しを置いたら実機と diff を取る。
+3. `--dry-run` で差分が無いことを確かめる。差分が出るなら宣言の方を直す。
+4. コミットして push する。メッセージに「手で入れた〇〇を dotfiles に戻す」と書く。
+
+宣言にできないもの（秘密、ログイン、Pi だけが持つ状態）は、作り直す手順の ★ の行に「何をどこに戻すか」だけを書く。
+
+## dotfiles に入れないもの
+
+この repo は public。下のものは値を置かず、作り直す手順に「何を・どこに・どう戻すか」だけを書く。値は作り直すときに発行し直すかログインし直す（パスワードマネージャーにも移さない方針）。
+
+- **秘密**: トークン、鍵、`.env`、ログイン（gh、Claude Code、Tailscale、cloudflared）。例: `~/.config/mcp-bridge/` の token・tunnel.json・tunnel.yml、Pi の `/etc/mcp-bridge/token`、Tuya の鍵、HomeKit のペアリング。手順では ★ を付ける。
+- **個人情報**: 家の位置、端末の MAC アドレス、tailnet の名前。
+- **非公開ソフトの入手方法**: Rex などクローズドベータの配布 URL・apt source・鍵・インストール手順。設定（defaults、設定ファイル、unit の drop-in）は置いてよい。
+- **非公開のスキルや資料**: 名前も参照もこの repo に書かない（コミットメッセージにも）。
+- **外のサービスの状態**: Cloudflare（MCP ポータル、Tunnel、Worker、R2、Secrets Store）、Tailscale の ACL・ノード、claude.ai のコネクタやマーケットプレイスの登録、OCI の Security List。dotfiles では宣言できないので、手順やコメントに「どこで何を設定しているか」と作り直し方を書く。値や ID のうち秘密に当たるものは書かない。変えたら、その説明も同じコミットで直す。
+- **データ**: SKK の辞書、bot の DB、作業ディレクトリ。取り直せるものは取り直す手順（`mise run jisyo` など）を、控えがあるものは戻し方を書く。
+
+## やってはいけないこと
+
+- マシンに手を入れて、dotfiles に書かないまま作業を終える。
+- 書いたけれど push しない、push したけれど当てない（当てられないなら、何が残っているかを Ama に伝える）。
+- 秘密や個人情報をコミットする。誤ってコミットしたら、push 前なら取り消し、push 後なら Ama に伝えて値を発行し直す。
+- `miserc.local.toml` をコミットする。
+- マシンの clone で `--force` の push や履歴の書き換えをする。

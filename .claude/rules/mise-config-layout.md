@@ -5,6 +5,8 @@ paths:
   - "mise*.lock"
   - "miserc*.toml"
   - "oci/**"
+  - "pi/**"
+  - "nix/**"
 ---
 
 # 設定ファイルの置き場所
@@ -16,3 +18,4 @@ paths:
 - module 内の項目には `os = "macos"` を付けない (module の選択で既に絞られている)。
 - マシンごとの選択は git 管理外の `miserc.local.toml` (`env = ["macos"]` / `env = ["oci"]`)。コミットしない。
 - lockfile は config ファイルごと: `config.toml` → `mise.lock`、`config.<env>.toml` → `mise.<env>.lock`。ツールを module 間で移したら lock の entry も移す。
+- マシン (Mac・OCI・Pi) に手を入れたら、同じ作業の中で dotfiles に宣言として書き戻し、main に push する。どこに書くか・当て方・確かめ方・入れないもの (秘密・Cloudflare 側の状態など) は `claude/plugins/dotfiles/skills/machine-config/SKILL.md`。
