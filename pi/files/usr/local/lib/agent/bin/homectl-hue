@@ -1,0 +1,3 @@
+#!/bin/sh
+# agent: Hue 電球 (Bluetooth)。homectl-hue {status|on|off|set|discover} [NAME] [--brightness ..] [--ct ..]
+exec /usr/local/bin/homectl-hue "$@"

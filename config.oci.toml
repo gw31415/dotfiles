@@ -86,7 +86,7 @@
 #    - ssh-keyscan -t ed25519 wakepi > ~/.ssh/known_hosts.wakepi
 #    - instructions.md にも呼び方を書いてある
 # 12. 在宅判定 (home-presence、user unit。下の [bootstrap.linux.systemd.units.home-presence]):
-#    iPhone の位置 (OwnTracks) と、Pi の `homectl presence watch` (家の Wi-Fi への接続) を合わせ、
+#    iPhone の位置 (OwnTracks) と、Pi の `homectl-presence watch` (家の Wi-Fi への接続) を合わせ、
 #    home / away と家からの距離を流す (GET /presence/events)。半径は家電ごとに読む側で決める。
 #    中身と設定の形は oci/presence/home-presence の先頭。
 #    - ★ ~/.config/home-presence/config.json (0600) を書く: listen は VPS の tailnet の IP:8765、

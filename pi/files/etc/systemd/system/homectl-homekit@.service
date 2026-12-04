@@ -1,4 +1,4 @@
-# homectl の家電を Apple の「ホーム」に出す HomeKit ブリッジ。
+# 家電を Apple の「ホーム」に出す HomeKit ブリッジ (homectl-homekit)。
 # %i は homectl の設定 (~/.config/homectl/homectl.json) を持つユーザー。
 #   sudo systemctl enable --now homectl-homekit@<ユーザー>
 [Unit]
@@ -9,7 +9,7 @@ After=network-online.target bluetooth.service bluetooth-unblock.service
 
 [Service]
 User=%i
-ExecStart=/usr/local/bin/homectl homekit
+ExecStart=/usr/local/bin/homectl-homekit
 Restart=on-failure
 RestartSec=10
 Nice=5
