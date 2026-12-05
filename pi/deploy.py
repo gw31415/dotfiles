@@ -72,11 +72,6 @@ HOMECTL_CMDS = ["aircon", "lamp", "mainlight", "printer", "presence", "homekit"]
 # Go にする前の wakepi のスクリプト。片付ける (wake-mac は wakepi へのリンクに置き換える)。
 WAKEPI_OLD_SCRIPTS = ["hidgadget.sh", "wakepi-ready-check", "wakepi-status"]
 
-# VPS から入る鍵。この鍵でできるのは agent-gate が許すことだけ。
-AGENT_KEYS = [
-    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBeiJKwBKocSLv3JFk/X0kAKQzg60adKoHxLOwooXmjJ agent@vps",
-]
-
 KERNEL_HOLD = [
     "linux-image-rpi-v6",
     "linux-headers-rpi-v6",
@@ -215,7 +210,7 @@ for cmd in HOMECTL_CMDS if HOMECTL_DIST else []:
     )
 
 # ─── agent (AI が VPS から入る、ただ 1 つのユーザー) ─────────────────────
-#   ssh agent@wakepi aircon status
+#   (OCI から) ssh -F ~/.ssh/config wakepi aircon status  → home ノード (tailnet-gate) 経由
 server.user(
     name="ユーザー agent",
     user="agent",
@@ -225,21 +220,10 @@ server.user(
     ensure_home=False,  # 既定の True だと毎回 /home/agent を agent のものにし、下で root に戻す往復になる
     _sudo=True,
 )
-# ホームと鍵は root のもの (sshd の StrictModes は root 所有を許す)。agent は自分の鍵を書き換えられない。
-# agent のものは homectl の設定 (.config) と状態 (.local) だけ。
+# ホームは root のもの。agent のものは homectl の設定 (.config) と状態 (.local) だけ。
+# agent に SSH の鍵は無い。AI は home ノード (tailnet-gate) から、Tailscale の身元で入る。
 files.directory(name="/home/agent", path="/home/agent", user="root", group="root", mode="755", _sudo=True)
-files.directory(
-    name="/home/agent/.ssh", path="/home/agent/.ssh", user="root", group="root", mode="755", _sudo=True
-)
-files.put(
-    name="/home/agent/.ssh/authorized_keys",
-    src=StringIO("".join(f'restrict,command="/usr/local/bin/agent-gate" {k}\n' for k in AGENT_KEYS)),
-    dest="/home/agent/.ssh/authorized_keys",
-    user="root",
-    group="root",
-    mode="644",
-    _sudo=True,
-)
+files.directory(name="/home/agent/.ssh (鍵は使わない)", path="/home/agent/.ssh", present=False, _sudo=True)
 for d in ["/home/agent/.config", "/home/agent/.local", "/home/agent/.local/share"]:
     files.directory(name=d, path=d, user="agent", group="agent", mode="700", _sudo=True)
 # 以前は ama の下にあった。初めての 1 回だけ写す (ama の側は消さない。確かめたら手で消す)。
