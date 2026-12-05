@@ -14,6 +14,8 @@ github.com/gw31415/neoskkd v0.0.0-20261205170957-1133a6edbbc9 h1:aV6ET6e2ML+tGoD
 github.com/gw31415/neoskkd v0.0.0-20261205170957-1133a6edbbc9/go.mod h1:TafernCR2Mb3lqvPOoJtlA1vlYeSLYaBjwOtG9/+7Rw=
 github.com/gw31415/neoskkd v0.0.0-20261205171825-683ebd390206 h1:E66aU7C+We1im4YkjHF2AYUZ7CnesSt+d6GW6KGXU/4=
 github.com/gw31415/neoskkd v0.0.0-20261205171825-683ebd390206/go.mod h1:TafernCR2Mb3lqvPOoJtlA1vlYeSLYaBjwOtG9/+7Rw=
+github.com/gw31415/neoskkd v0.0.0-20261205173238-97bea0849c55 h1:0yf+1nE6DGz/WxKrl4UezwgcQMkv7bOxWYGWxynR3co=
+github.com/gw31415/neoskkd v0.0.0-20261205173238-97bea0849c55/go.mod h1:TafernCR2Mb3lqvPOoJtlA1vlYeSLYaBjwOtG9/+7Rw=
 golang.org/x/sys v0.13.0 h1:Af8nKPmuFypiUBjVoU9V20FiaFXOcuZI21p0ycVYYGE=
 golang.org/x/sys v0.13.0/go.mod h1:oPkhp1MJrh7nUepCBck5+mAzfO9JrbApNNgaTdGDITg=
 golang.org/x/text v0.44.0 h1:YItdp/mQNGnsmrgpcdA5yQ3bnRxCfo/Tj/iByGW9GGo=
