@@ -49,7 +49,7 @@ Cloudflare の公開APIと Workers プロジェクトを1つのCLIで扱う。2,
 - 設定は `cloudflare.config.ts`(型は `.cloudflare/types/index.d.ts` に生成)。
 - `cf dev` / `cf build` / `cf deploy` は、プロジェクトに応じてフレームワーク自身のコマンド、Cloudflare Vite プラグイン、または Wrangler を実行する。
 - `wrangler.jsonc` / `wrangler.toml` の既存プロジェクトは Wrangler のまま動く。`cf dev/build/deploy` を使う前に `cf migrate --dry-run` → `cf migrate` で変換し、生成された `cloudflare.config.ts` の `TODO(@cloudflare)` を解消する。機械的に決められない選択はユーザーに聞く。
-- 資源系の `cf` コマンドは、Wrangler プロジェクトを変えずに併用できる。claude.ai からは `oci_exec` の `cwd` で作業ディレクトリを指定し、ファイルは `oci_file_write` で置く。
+- 資源系の `cf` コマンドは、Wrangler プロジェクトを変えずに併用できる。claude.ai からは `rex_exec` (server `oci`) の `cwd` で作業ディレクトリを指定し、ファイルは `rex_file_write` で置く。
 
 ## 補足
 

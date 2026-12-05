@@ -18,34 +18,39 @@ Mac・OCI・Pi は Tailscale でじかにつながっている。Mac と OCI は
 | mac | Ama の Mac（`amacbook`） | GUI アプリ、Homebrew、rex |
 | pi | 部屋の Raspberry Pi（`wakepi`）。家電とプリンタ、Mac を起こす | 許可されたコマンドだけ。エージェントも Rex も動かない |
 
-今どこにいるか分からなければ `hostname` と `uname -s` を見る。シェルが無く、`oci_exec` などのコネクタの道具だけがあるなら claude.ai にいる。
+今どこにいるか分からなければ `hostname` と `uname -s` を見る。シェルが無く、`rex_exec` などのコネクタの道具だけがあるなら claude.ai にいる。
 
 ## 入り方
 
 | 今いる場所 ＼ 実行場所 | oci | mac | pi |
 |---|---|---|---|
-| claude.ai（mcp.amas.dev のコネクタあり） | `oci_exec` など | `mac_exec` など | `pi_aircon` など |
+| claude.ai（mcp.amas.dev のコネクタあり） | `rex_exec` など（server `oci`） | `rex_exec` など（server `mac`） | `ssh_exec`（host `home`） |
 | oci の Claude Code | そのまま | `rex -S mac …` | `ssh -F ~/.ssh/config wakepi …` |
 | mac の Claude Code | `rex -S oci …` | そのまま | `rex -S oci …` で oci に入ってから上と同じ |
 
-- claude.ai に `oci_`・`mac_`・`pi_` で始まる道具があれば、それをじかに呼ぶ（下の「MCP ポータルの道具」）。相手の環境へ 1 回で届き、oci を経由しない。
+- claude.ai に `rex_exec`・`ssh_exec` などの道具があれば、それをじかに呼ぶ（下の「MCP ポータルの道具」）。
 - mcp.amas.dev のコネクタが無い会話では、どの環境にも入れない。会話側のサンドボックスに CLI を入れて代用せず、コネクタを有効にしてもらう。クラウドのセッションに Mac のフォルダやリモートコントロールがつながっていれば、Mac にはそれも使える。
 - oci の CLI は `host-cli-first-run` スキルに従い、あるかどうかを先に確かめずに直接実行する。
 - pi で使えるコマンドは `home` スキルにある。
 
 ## MCP ポータルの道具（claude.ai から）
 
-mcp.amas.dev のコネクタ（Cloudflare の MCP ポータル）は、各マシンの入口を 1 本にまとめたもの。道具の名前はマシンごとの接頭辞で分かれる。
+mcp.amas.dev のコネクタ（Cloudflare の MCP ポータル）の上流は tailnet-relay 1 つ（dotfiles の config/tailnet-relay）。OCI で動く tailnet のノードで、そこから Rex と SSH で各マシンに届く。鍵もトークンも無く、相手は Tailscale の身元で確かめる。
 
-| 接頭辞 | 相手 | 道具 |
+| 道具 | 相手 | すること |
 |---|---|---|
-| `oci_`・`mac_` | そのマシンの Rex | `exec`（`sh -c` で実行し、出力と終了コードを返す。45 秒まで。越えたらセッションが残るので `capture` で読む）、`file_read`・`file_write`（画像は画像として返る）、`list`・`capture`・`send`・`kill`、Rex の API をそのまま呼ぶ `api_list`・`api_describe`・`api_call` |
-| `pi_` | wakepi の許可コマンド | `pi_aircon` などコマンドごとに 1 つ。引数は `args` の配列。使い方は `home` スキル |
+| `rex_exec` | Rex のホスト（server `mac`・`oci`） | `sh -c` で実行し、出力と終了コードを返す。45 秒まで。越えたらセッションが残るので `rex` の `capture -s <label>` で読み、`kill` で消す |
+| `rex_file_read`・`rex_file_write` | 同上 | ファイルを読む・書く（rex cp）。画像は画像として返る |
+| `rex` | 同上 | `rex -S <server> <args...>` をそのまま。`capture`・`send`・`list`・`kill`・`api call` など。使い方は `rex` スキルと `["--help"]` |
+| `ssh_exec` | Tailscale の身元で入れる SSH（host `home` = wakepi の家電） | 1 コマンド実行。wakepi で使えるコマンドは `home` スキル |
+| `peers` | tailnet | ノードの一覧と、`rex_label`（rex で入れる）・`tailscale_ssh`（ssh_exec で入れる） |
+| `resolve`・`ping`・`http_request`・`tcp_check` | tailnet | 名前解決・疎通・HTTP・ポート |
 
 - ふつうは道具をじかに呼ぶ。1 つ 2 つの操作ならこれがいちばん速い。
 - Code Mode のコネクタ（URL に `?codemode=search_and_execute` を付けて登録したもの。道具は `portal_codemode_search` と `portal_codemode_execute` の 2 つだけになる）は、操作をいくつも続けるとき・複数のマシンをまたぐとき・結果を加工してから次を呼ぶときに使う。search で道具の名前と引数を確かめ、execute のコード 1 回にまとめて呼ぶ。両方のコネクタがある会話では、操作の数で選ぶ。
-- `mac_`・`pi_` の道具が見当たらなければ `portal_list_servers` を見る。無効なら `portal_toggle_servers` が返す URL を Ama に開いてもらう。道具の一覧は会話の開始時のものなので、選び直したあとは新しい会話が要る。
-- `mac_exec` が時間切れや接続失敗になったら Mac はスリープしている。`pi_wake-mac` を呼び、5 秒待ってやり直す。
+- 道具が見当たらなければ `portal_list_servers` を見る。無効なら `portal_toggle_servers` が返す URL を Ama に開いてもらう。道具の一覧は会話の開始時のものなので、選び直したあとは新しい会話が要る。
+- server `mac` が時間切れや接続失敗になったら Mac はスリープしている。`ssh_exec` で home に `wake-mac` を送り、5 秒待ってやり直す。
+- relay は OCI だけで動く。OCI が落ちている間はどのマシンにも届かないので、Ama に伝える。
 - 自分で作った Rex のセッションと一時ファイルは消す。Ama のセッションには触らない。
 
 ## Rex で実行する（mac・oci）
@@ -89,9 +94,8 @@ ssh -F ~/.ssh/config wakepi <コマンド> [引数...]
 ssh -F ~/.ssh/config wakepi help
 ```
 
-- oci で実行する。Tailscale 越しに `agent` ユーザーで入り、許可されたコマンドを 1 回に 1 つだけ動かせる。シェルは無い。
-- Mac には `agent` 用の鍵を置いていない。Mac にある Pi への ssh は Pi を管理するとき（`mise run pi:apply`）のためのもので、家電の操作や wake-mac には使わない。Mac からは oci 経由で呼ぶ。
-- ssh で呼ぶ経路は、OCI が落ちている間は Pi にも、スリープ中の Mac にも届かない。MCP ポータルの道具は、OCI か Mac のどちらかが動いていれば届く。どちらも届かなければ Ama に伝える。
+- oci で実行する。行き先は wakepi の中の AI 専用ノード `home`（鍵なし、Tailscale の身元で通る）で、許可されたコマンドを 1 回に 1 つだけ動かせる。シェルは無い。
+- wakepi 本体への ssh（ama、Tailscale SSH の check）は Pi を管理するとき（`mise run pi:apply`）のためのもので、家電の操作や wake-mac には使わない。
 
 ## スキルを書く側の決まり
 

@@ -5,20 +5,20 @@ description: ユーザーの部屋の Raspberry Pi (wakepi) で、エアコン (
 
 # home
 
-実行場所: pi (wakepi)。会話に `pi_` で始まる道具 (mcp.amas.dev のコネクタ) があればそれをじかに呼ぶ。無ければ oci から ssh で入る (oci にいなければ `reach` スキルの表で oci に入ってから)。
+実行場所: pi (wakepi)。会話に `ssh_exec` (mcp.amas.dev のコネクタ) があれば host `home` でじかに呼ぶ。無ければ oci から ssh で入る (oci にいなければ `reach` スキルの表で oci に入ってから)。
 
-部屋の Raspberry Pi「wakepi」には、AI 用のユーザー agent が SSH で入れる。シェルは無く、許可されたコマンドを 1 回に 1 つだけ動かせる (Pi の構成は https://github.com/gw31415/dotfiles の pi/)。
+部屋の Raspberry Pi「wakepi」の中に、AI 専用の tailnet のノード `home` がある (鍵なし、Tailscale の身元で通る)。シェルは無く、許可されたコマンドを 1 回に 1 つだけ動かせる (Pi の構成は https://github.com/gw31415/dotfiles の pi/)。
 
 ## 呼び方
 
 ### コネクタの道具があるとき (claude.ai など)
 
-`pi_aircon`・`pi_lamp`・`pi_mainlight`・`pi_printer`・`pi_presence`・`pi_wake-mac` をじかに呼ぶ。oci を経由せず、これがいちばん速い。スレッドを分けたり、ほかの環境に入り直したりしない。
+`ssh_exec` を host `home` で呼ぶ。スレッドを分けたり、ほかの環境に入り直したりしない。
 
-- 引数は `args` に配列で渡す。下の表の `ssh -F ~/.ssh/config wakepi aircon on --mode cool --temp 26` は、`pi_aircon` に `{"args": ["on", "--mode", "cool", "--temp", "26"]}`。
+- `command` に下の表のコマンドをそのまま書く。`ssh -F ~/.ssh/config wakepi aircon on --mode cool --temp 26` は、`ssh_exec` に `{"host": "home", "command": "aircon on --mode cool --temp 26"}`。
 - 標準入力 (印刷する文書) は `stdin_base64` に base64 で渡す。
-- 結果の最後の `[exit N]` が終了コード。
-- 道具が `portal_codemode_search`・`portal_codemode_execute` だけのとき (Code Mode のコネクタ) は、search で `pi_` の道具の名前と引数を確かめ、execute のコードの中で呼ぶ。「全部消して」のように複数の機器を続けて操作するときは、1 回の execute にまとめる。
+- 結果の最後の `[exit N]` が終了コード (その下のホスト鍵の行は気にしなくてよい)。
+- 道具が `portal_codemode_search`・`portal_codemode_execute` だけのとき (Code Mode のコネクタ) は、search で `ssh_exec` の名前と引数を確かめ、execute のコードの中で呼ぶ。「全部消して」のように複数の機器を続けて操作するときは、1 回の execute にまとめる。
 
 ### コネクタの道具が無いとき
 
@@ -27,7 +27,7 @@ ssh -F ~/.ssh/config wakepi <コマンド> [引数...]
 ssh -F ~/.ssh/config wakepi help          # 使えるコマンドの一覧と説明
 ```
 
-- `~/.ssh/config` に `Host wakepi` (agent ユーザーと専用の鍵) があるホスト (OCI) で実行する。claude.ai で `pi_` の道具が無く `oci_exec` があるときは、`oci_exec` でこのコマンドを実行する。
+- `~/.ssh/config` に `Host wakepi` (行き先は home ノード) があるホスト (OCI) で実行する。
 - 引数はシェルと同じようにクォートで区切られるが、シェルは通らない。`|` `;` `$()` `>` は使えないので、組み合わせは呼ぶ側でする。入力は標準入力で渡せる。
 - どのホストから呼べるか分からなければ、ユーザーに聞く。
 

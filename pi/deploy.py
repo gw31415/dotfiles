@@ -10,11 +10,11 @@ printer・presence と wake-mac) だけを動かす。印刷は printer
 (文書は SSH の標準入力で渡す。CUPS も mupdf-tools も入れない。printer だけ `mise run pi:homectl` で
 MuPDF を静的リンクしてビルドする)。家電の設定と鍵、HomeKit の
 ペアリングは agent の下にあり、agent は許可したコマンドの中からしか触れない (cat などは動かせない)。
-同じ許可リストを claude.ai にも MCP のツールとして出す (mcp-bridge.service、Cloudflare の MCP ポータル経由)。
+claude.ai (AI) からは、Pi の中の別ノード home (tailnet-gate) が Tailscale の身元で受け、同じ agent-gate に渡す。
 sudo は wake-mac (root) の 1 行だけ。Mac のキーボード /dev/hidg0 には agent は直接書けない。
 HomeKit の常駐 (homectl-homekit@agent) は systemd で /dev もシステムも見えないようにして動かす。
 ここに書いていないもの (Tuya の鍵 /home/agent/.config/homectl/homectl.json、HomeKit のペアリング
-/home/agent/.local/share/homectl/homekit/、mcp-bridge のトークン /etc/mcp-bridge/token、Tailscale のログイン、Wi-Fi) は秘密か Pi だけが持つ状態なので、
+/home/agent/.local/share/homectl/homekit/、Tailscale のログイン、Wi-Fi) は秘密か Pi だけが持つ状態なので、
 作り直したら手で戻す (下の「作り直す手順」)。
 
 ─── 作り直す手順 ──────────────────────────────────────────────────────────
@@ -31,9 +31,7 @@ HomeKit の常駐 (homectl-homekit@agent) は systemd で /dev もシステム�
    journalctl -u homectl-homekit@agent | grep コード でホームにペアリングし直す。
    家電の設定やペアリングを変えたら Mac で mise run pi:secrets-save。
 5. (欠番)
-6. ★ mcp-bridge: Mac で `mise run pi:mcp-bridge` し、トークン (32 文字以上の乱数) をファイルに作って
-   mise run pi:apply --data mcp_bridge_bin=~/.cache/mcp-bridge/mcp-bridge-linux-armv6 --data mcp_bridge_token=<ファイル>。
-   同じトークンを Cloudflare の MCP サーバー pi の Bearer に入れ直す
+6. (欠番)
 7. ★ tailnet-gate (AI 用の入口のノード home): Mac で `mise run pi:tailnet-gate` し、
    mise run pi:apply --data tailnet_gate_bin=~/.cache/tailnet-gate/tailnet-gate-linux-armv6。
    journalctl -u tailnet-gate に出るログイン URL を開いて tailnet に入れ、管理画面で key expiry を切る
@@ -58,11 +56,6 @@ ROOT = HERE / "files"
 # で渡す。渡さなければ Pi に今あるものをそのまま使う。
 WAKEPI_BIN = host.data.get("wakepi_bin")
 HOMECTL_DIST = host.data.get("homectl_dist")
-# mcp-bridge (config/mcp-bridge、Go の 1 バイナリ) は Mac で `mise run pi:mcp-bridge` でビルドし、
-# --data mcp_bridge_bin=<できたもの> で渡す。トークンは --data mcp_bridge_token=<ファイル> (初回と入れ替えるときだけ)。
-# どちらも渡さなければ Pi に今あるものをそのまま使う。トークンは秘密なのでこの repo には置かない。
-MCP_BRIDGE_BIN = host.data.get("mcp_bridge_bin")
-MCP_BRIDGE_TOKEN = host.data.get("mcp_bridge_token")
 # tailnet-gate (config/tailnet-gate、Go + tsnet の 1 バイナリ) は Mac で `mise run pi:tailnet-gate` でビルドし、
 # --data tailnet_gate_bin=<できたもの> で渡す。渡さなければ Pi に今あるものをそのまま使う。
 TAILNET_GATE_BIN = host.data.get("tailnet_gate_bin")
@@ -274,83 +267,23 @@ server.shell(
     _sudo=True,
 )
 
-# ─── mcp-bridge (許可リストを MCP のツールとして出す) ─────────────────────
-for label, given, path in [
-    ("mcp_bridge_bin", MCP_BRIDGE_BIN, "/usr/local/bin/mcp-bridge"),
-    ("mcp_bridge_token", MCP_BRIDGE_TOKEN, "/etc/mcp-bridge/token"),
-]:
-    if not given and not host.get_fact(File, path, _sudo=True):
-        raise SystemExit(f"Pi に {path} が無い。--data {label}=<ファイル> を付けてもう一度 (deploy.py の作り直す手順 6)")
-# 動いているものは上書きできない (Text file busy) ので、homectl と同じく .new に置いて名前を付け替える。
-mcp_bridge_bin = (
-    files.put(
-        name="/usr/local/bin/mcp-bridge.new",
-        src=str(Path(MCP_BRIDGE_BIN).expanduser()),
-        dest="/usr/local/bin/mcp-bridge.new",
-        mode="755",
-        _sudo=True,
-    )
-    if MCP_BRIDGE_BIN
-    else None
+# ─── 片付け: mcp-bridge (claude.ai からの入口は tailnet-relay → home ノードに移した) ─────
+server.shell(
+    name="mcp-bridge を止めて消す",
+    commands=[
+        "systemctl disable --now mcp-bridge.service || true",
+        "rm -rf /etc/systemd/system/mcp-bridge.service /usr/local/bin/mcp-bridge /usr/local/bin/mcp-bridge.new /etc/mcp-bridge",
+        "systemctl daemon-reload",
+    ],
+    _if=lambda: bool(host.get_fact(File, "/etc/systemd/system/mcp-bridge.service")),
+    _sudo=True,
 )
-if MCP_BRIDGE_BIN:
-    server.shell(
-        name="/usr/local/bin/mcp-bridge を入れ替える",
-        commands=[
-            "cmp -s /usr/local/bin/mcp-bridge.new /usr/local/bin/mcp-bridge || { cp -p /usr/local/bin/mcp-bridge.new"
-            " /usr/local/bin/mcp-bridge.tmp && mv /usr/local/bin/mcp-bridge.tmp /usr/local/bin/mcp-bridge; }"
-        ],
-        _sudo=True,
-    )
-# トークンは root のもの。agent は読めるだけ (書き換えられない)。
-files.directory(
-    name="/etc/mcp-bridge", path="/etc/mcp-bridge", user="root", group="agent", mode="750", _sudo=True
-)
-mcp_bridge_token = (
-    files.put(
-        name="/etc/mcp-bridge/token",
-        src=str(Path(MCP_BRIDGE_TOKEN).expanduser()),
-        dest="/etc/mcp-bridge/token",
-        user="root",
-        group="agent",
-        mode="640",
-        _sudo=True,
-    )
-    if MCP_BRIDGE_TOKEN
-    else None
-)
-
-# ─── tailnet-gate (AI 用の入口だけのノード home) ──────────────────
-if not TAILNET_GATE_BIN and not host.get_fact(File, "/usr/local/bin/tailnet-gate", _sudo=True):
-    raise SystemExit("Pi に /usr/local/bin/tailnet-gate が無い。--data tailnet_gate_bin=<ファイル> を付けてもう一度")
-tailnet_gate_bin = (
-    files.put(
-        name="/usr/local/bin/tailnet-gate.new",
-        src=str(Path(TAILNET_GATE_BIN).expanduser()),
-        dest="/usr/local/bin/tailnet-gate.new",
-        mode="755",
-        _sudo=True,
-    )
-    if TAILNET_GATE_BIN
-    else None
-)
-if TAILNET_GATE_BIN:
-    server.shell(
-        name="/usr/local/bin/tailnet-gate を入れ替える",
-        commands=[
-            "cmp -s /usr/local/bin/tailnet-gate.new /usr/local/bin/tailnet-gate || { cp -p /usr/local/bin/tailnet-gate.new"
-            " /usr/local/bin/tailnet-gate.tmp && mv /usr/local/bin/tailnet-gate.tmp /usr/local/bin/tailnet-gate; }"
-        ],
-        _sudo=True,
-    )
-
 # ─── systemd ─────────────────────────────────────────────────────────────
 units = [
     put("etc/systemd/system/hidgadget.service"),
     put("etc/systemd/system/wakepi-status.service"),
     put("etc/systemd/system/homectl-homekit@.service"),
     put("etc/systemd/system/bluetooth-unblock.service"),
-    put("etc/systemd/system/mcp-bridge.service"),
     put("etc/systemd/system/tailnet-gate.service"),
 ]
 systemd.daemon_reload(_if=lambda: any(u.did_change() for u in units), _sudo=True)
@@ -431,22 +364,12 @@ server.shell(
     _sudo=True,
 )
 systemd.service(name="bluetooth", service="bluetooth.service", running=True, enabled=True, _sudo=True)
-systemd.service(name="mcp-bridge", service="mcp-bridge.service", running=True, enabled=True, _sudo=True)
-systemd.service(
-    name="mcp-bridge を新しいバイナリ・トークンで起動し直す",
-    service="mcp-bridge.service",
-    restarted=True,
-    _if=lambda: units[4].did_change()
-    or bool(mcp_bridge_bin and mcp_bridge_bin.did_change())
-    or bool(mcp_bridge_token and mcp_bridge_token.did_change()),
-    _sudo=True,
-)
 systemd.service(name="tailnet-gate", service="tailnet-gate.service", running=True, enabled=True, _sudo=True)
 systemd.service(
     name="tailnet-gate を新しいバイナリで起動し直す",
     service="tailnet-gate.service",
     restarted=True,
-    _if=lambda: units[5].did_change() or bool(tailnet_gate_bin and tailnet_gate_bin.did_change()),
+    _if=lambda: units[4].did_change() or bool(tailnet_gate_bin and tailnet_gate_bin.did_change()),
     _sudo=True,
 )
 

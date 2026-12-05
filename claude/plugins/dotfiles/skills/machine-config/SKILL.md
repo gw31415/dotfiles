@@ -10,7 +10,7 @@ Mac・OCI・Pi の 3 台は、dotfiles（github.com/gw31415/dotfiles、public）
 - main に直接コミットして push する。PR もブランチも作らない。
 - 後方互換や移行手順は書かない。消すものは消し、履歴は Git に任せる。
 - コミットメッセージ・コメント・説明は日本語。
-- 各マシンへの入り方（`oci_exec`・`mac_exec`・`pi_*`、`rex -S mac` など）は `reach` スキルにある。
+- 各マシンへの入り方（claude.ai からは `rex_exec`・`ssh_exec`、`rex -S mac` など）は `reach` スキルにある。
 
 ## 3 台と dotfiles の関係
 
@@ -41,7 +41,7 @@ module はマシンごとの git 管理外のファイル `miserc.local.toml`（
 | OCI の常駐（ユーザー）・タイマー | `config.oci.toml` の `[bootstrap.linux.systemd.units.<名前>]` |
 | OCI の system 層（apt source、`/etc` のファイル、root の unit、sysctl、swap、tailscale serve など） | 秘密でないファイルの写しを `oci/<用途>/` に置き、`config.oci.toml` 冒頭の「サーバーを作り直す手順」に置き場所とコマンドを足す |
 | Pi のパッケージ・ファイル・ユーザー・unit・許可コマンド | `pi/deploy.py`（pyinfra の operation）。置くファイルは `pi/files/` の下に実際のパスと同じ形で、apt source は `pi/apt/` |
-| Pi に置くビルド物（wakepi・homectl・mcp-bridge） | 置かない。Mac でビルドして `pi:apply --data ...` で渡す（`pi/deploy.py` の先頭） |
+| Pi に置くビルド物（wakepi・homectl・tailnet-gate） | 置かない。Mac でビルドして `pi:apply --data ...` で渡す（`pi/deploy.py` の先頭） |
 | Claude のスキル | `publish-skill` スキルに従う |
 
 - Pi の system 層は pyinfra で宣言できるので、手順に書くのではなく `pi/deploy.py` に operation として書く。OCI の system 層は今は手順と写しで持つ。`mise bootstrap` で宣言できるもの（user unit など）は bootstrap に寄せる。
@@ -60,7 +60,7 @@ module はマシンごとの git 管理外のファイル `miserc.local.toml`（
    - Mac・OCI: `mise bootstrap`。範囲を絞るなら `mise bootstrap dotfiles apply <パス>`・`mise bootstrap tools`・`mise bootstrap packages apply` など（Mac の全体の apply は macSKK のコピーで止まることがある）。
    - Mac の nix-darwin: `dot -d`（`sudo darwin-rebuild switch`）。sudo にパスワードが要るので、Ama に頼む。
    - OCI の system 層: 手順に書いたコマンドを `sudo` で実行する（OCI の sudo はパスワード不要。確認せず進めてよい）。
-   - Pi: Mac で `mise run pi:apply -y`。Mac から当てる仕組みなので、OCI や claude.ai からは `mac_exec` か `rex -S mac` で Mac に入って実行する。
+   - Pi: Mac で `mise run pi:apply -y`。Mac から当てる仕組みなので、OCI や claude.ai からは `rex -S mac` (claude.ai では `rex_exec` の server `mac`) で Mac に入って実行する。wakepi 本体への SSH は Tailscale SSH の check なので、確認が切れていると止まる (Mac で `ssh wakepi true` が出す URL を Ama に承認してもらう)。
 6. **確かめる。** もう一度 `--dry-run`（Pi は `pi:apply --dry`）して差分が無いこと。常駐なら `systemctl --user status dev.mise.<名前>` / `launchctl list | grep <名前>`。OCI の写しは `diff oci/<…> /etc/<…>`。そのうえで変えたものが実際に動くことを見る。
 7. **ほかのマシンも pull しておく。** 変更が自分のマシンに関係なくても、Mac と OCI の clone を最新にしておく。clone が古いと次の作業がずれた状態から始まる。
 
@@ -79,13 +79,13 @@ module はマシンごとの git 管理外のファイル `miserc.local.toml`（
 
 この repo は public。下のものは値を置かず、作り直す手順に「何を・どこに・どう戻すか」だけを書く。
 
-秘密のうち、一時的なものと発行し直すのが簡単なもの（ログイン、mcp-bridge のトークンやトンネルの資格情報、agent の ssh 鍵など）は控えず、作り直すときに発行し直す。それ以外（取り直すのが手間な鍵やペアリング、設定と一体の秘密）は Cloudflare Secrets Store に控える（2026-12-05 Ama）:
+秘密のうち、一時的なものと発行し直すのが簡単なもの（ログイン、トンネルの資格情報など）は控えず、作り直すときに発行し直す。それ以外（取り直すのが手間な鍵やペアリング、設定と一体の秘密）は Cloudflare Secrets Store に控える（2026-12-05 Ama）:
 - 一覧と仕組みは `cloudflare/machine-secrets/`（`secrets.json` に名前・マシン・パスを足し、`node secrets.mjs deploy` で Worker を当て直す）。cf のログインがある OCI で動かす。
 - 控える: OCI は `mise run secrets:save`、Pi は Mac で `mise run pi:secrets-save`。戻す: `secrets:restore` / `pi:secrets-restore`。
 - 控えてあるものを変えたら、同じ作業で save し直す。
 - bot の `.env` と DB は bot repo の `deploy/backup` が別に控えている。
 
-- **秘密**: トークン、鍵、`.env`、ログイン（gh、Claude Code、Tailscale、cloudflared）。例: `~/.config/mcp-bridge/` の token・tunnel.json・tunnel.yml、Pi の `/etc/mcp-bridge/token`、Tuya の鍵、HomeKit のペアリング。手順では ★ を付ける。
+- **秘密**: トークン、鍵、`.env`、ログイン（gh、Claude Code、Tailscale、cloudflared）。例: `~/.config/mcp-bridge/` の tunnel.json・tunnel.yml、`~/.config/tailnet-relay/tunnel-token`、Tuya の鍵、HomeKit のペアリング。手順では ★ を付ける。
 - **個人情報**: 家の位置、端末の MAC アドレス、tailnet の名前。
 - **非公開ソフトの入手方法**: Rex などクローズドベータの配布 URL・apt source・鍵・インストール手順。設定（defaults、設定ファイル、unit の drop-in）は置いてよい。
 - **非公開のスキルや資料**: 名前も参照もこの repo に書かない（コミットメッセージにも）。

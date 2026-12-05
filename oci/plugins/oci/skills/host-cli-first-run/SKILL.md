@@ -1,22 +1,22 @@
 ---
 name: "host-cli-first-run"
-description: "OCI サーバーの CLI(cf、audiveris-native など)を claude.ai の oci_exec などで使うときの共通ルール。存在確認をせず直接実行し、失敗したときだけ導入する。"
+description: "OCI サーバーの CLI(cf、audiveris-native など)を claude.ai の rex_exec などで使うときの共通ルール。存在確認をせず直接実行し、失敗したときだけ導入する。"
 ---
 
 # ホストの CLI は「ある前提で直接実行」する
 
 実行場所: oci。
 
-OCI の CLI を使うときの共通ルール。claude.ai からは mcp.amas.dev のコネクタの `oci_exec` で実行する(入り方は `reach` スキル)。
+OCI の CLI を使うときの共通ルール。claude.ai からは mcp.amas.dev のコネクタの `rex_exec` (server `oci`) で実行する(入り方は `reach` スキル)。
 各 CLI のスキルには CLI 固有の知識(コマンド・導入手順・認証)だけを置き、存在確認と導入の一般論はここに任せる。
 
 ## 1. 事前確認をしない
 
 「あるか見に行く」だけの呼び出しはしない。導入済みの前提で、最初から本来のコマンドを実行する。
 
-`oci_exec(command="<cli> <引数>", cwd="<作業ディレクトリ>")`
+`rex_exec(server="oci", command="<cli> <引数>", cwd="<作業ディレクトリ>")`
 
-`oci_exec` は `sh -c` で、ログインシェルの環境(mise の shims、`~/.local/bin` など)が効く。失敗そのものが確認になるので、成功したときの追加コストはゼロ。
+`rex_exec` は `sh -c` で、ログインシェルの環境(mise の shims、`~/.local/bin` など)が効く。失敗そのものが確認になるので、成功したときの追加コストはゼロ。
 
 ## 2. 失敗したときの読み方
 
@@ -36,9 +36,9 @@ OCI の CLI を使うときの共通ルール。claude.ai からは mcp.amas.dev
 
 ## 4. 長い実行と出力
 
-- `oci_exec` は 45 秒で返る。越えたらセッションが残るので、同じ要求を出し直さず `oci_capture` で続きを読み、終わったら `oci_kill` でそのセッションを消す。
-- 出力は端末の画面を読み取ったもの。標準出力と標準エラーは分かれず、長い行は折り返される。大きな出力・正確さが要る出力は、ファイルに書いて `oci_file_read` で読む。
-- ファイルを置くときは `oci_file_write`(テキストか base64)。画像は `oci_file_read` で画像として見られる。
+- `rex_exec` は 45 秒で返る。越えたらセッションが残るので、同じ要求を出し直さず `rex` 道具の `capture -s <label>` で続きを読み、終わったら `kill <label>` でそのセッションを消す。
+- 出力は端末の画面を読み取ったもの。標準出力と標準エラーは分かれず、長い行は折り返される。大きな出力・正確さが要る出力は、ファイルに書いて `rex_file_read` で読む。
+- ファイルを置くときは `rex_file_write`(テキストか base64)。画像は `rex_file_read` で画像として見られる。
 
 ## 5. 注意
 

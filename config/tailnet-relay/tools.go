@@ -86,6 +86,7 @@ func (r *relay) tools() []tool {
 				"user":            prop("string", "Remote user. Default agent."),
 				"command":         prop("string", "Command line, run by the remote shell."),
 				"stdin":           prop("string", "Text for the command's standard input."),
+				"stdin_base64":    prop("string", "Standard input as base64 (for binary data, e.g. a PDF for `printer print`)."),
 				"timeout_seconds": prop("number", "Timeout, 1-50. Default 45."),
 			}),
 			run: r.sshExec,
@@ -650,6 +651,13 @@ func (r *relay) sshExec(ctx context.Context, a args) ([]content, error) {
 	defer sess.Close()
 	if s := a.str("stdin"); s != "" {
 		sess.Stdin = strings.NewReader(s)
+	}
+	if s := a.str("stdin_base64"); s != "" {
+		b, err := base64.StdEncoding.DecodeString(s)
+		if err != nil {
+			return nil, fmt.Errorf("stdin_base64: %w", err)
+		}
+		sess.Stdin = bytes.NewReader(b)
 	}
 	// stdout と stderr は別々の goroutine が書くので、1 つの Buffer を共有するなら鍵を掛ける
 	// (掛けないと出力が消えることがある)。
