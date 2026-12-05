@@ -24,8 +24,10 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -306,6 +308,7 @@ func main() {
 	log.SetFlags(0)
 	conf := homeDir(".config", "tailnet-relay")
 	port := flag.Int("port", 8810, "port of the MCP entrance on the relay node")
+	hostPort := flag.Int("host-port", 0, "also serve the MCP entrance on this machine's own Tailscale IPv4 at this port (0: off), for a tunnel that only routes this machine")
 	capName := flag.String("cap", "", "app capability the policy must grant a caller, e.g. github.com/gw31415/dotfiles/cap/tailnet-relay (empty: anyone the policy lets reach the port)")
 	authKeyFile := flag.String("authkey-file", filepath.Join(conf, "authkey"), "file holding a Tailscale auth key; only read while the node is not logged in yet (TS_AUTHKEY works too)")
 	stateDir := flag.String("state", homeDir(".local", "share", "tailnet-relay"), "directory for the relay node's Tailscale state")
@@ -361,5 +364,31 @@ func main() {
 		log.Fatal(err)
 	}
 	log.Printf("tailnet-relay %s listening on %s:%d (capability %q)", version, strings.TrimSuffix(st.Self.DNSName, "."), *port, *capName)
+	if *hostPort != 0 {
+		ip, err := hostTailscaleIP()
+		if err != nil {
+			log.Fatal(err)
+		}
+		hl, err := net.Listen("tcp", net.JoinHostPort(ip, fmt.Sprint(*hostPort)))
+		if err != nil {
+			log.Fatal(err)
+		}
+		log.Printf("also listening on this machine's %s", hl.Addr())
+		go func() { log.Fatal(http.Serve(hl, s)) }()
+	}
 	log.Fatal(http.Serve(ln, s))
+}
+
+// hostTailscaleIP asks the host's tailscale CLI for this machine's IPv4
+// address. Callers there are still looked up with WhoIs, as tailnet peers.
+func hostTailscaleIP() (string, error) {
+	out, err := exec.Command("tailscale", "ip", "-4").Output()
+	if err != nil {
+		return "", fmt.Errorf("tailscale ip -4: %w", err)
+	}
+	ip, _, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")
+	if net.ParseIP(ip) == nil {
+		return "", fmt.Errorf("tailscale ip -4: unexpected output %q", ip)
+	}
+	return ip, nil
 }
