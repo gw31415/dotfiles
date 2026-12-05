@@ -11,7 +11,7 @@ claude.ai のように tailnet に入っていないクライアントから、t
 
 - Tunnel `tailnet-relay` (dashboard 管理、`--config-source cloudflare`)。ingress は `tailnet-relay.amas.dev` → `http://127.0.0.1:8810` で、originRequest の access を required (team `gw31415`、AUD は下のアプリ)。残りは `http_status:404`。OCI の user unit `tailnet-relay-tunnel` が `--token-file` で動かす。
 - DNS: `tailnet-relay.amas.dev` CNAME `<tunnel id>.cfargotunnel.com` (proxied)。
-- Access アプリ `tailnet-relay` (self_hosted、domain `tailnet-relay.amas.dev`、policy は再利用の「プロジェクトオーナー」、managed OAuth を有効)。AUD は `config.oci.toml` の `tasks.tailnet-relay` に書いてある。
+- Access アプリ `tailnet-relay` (self_hosted、domain `tailnet-relay.amas.dev`、policy は再利用の「プロジェクトオーナー」、managed OAuth を有効。動的登録で許すリダイレクトは dashboard の `…/ai-controls/mcp-server/oauth-callback/tailnet-relay`、`https://mcp.amas.dev/servers-callback`、claude.ai と claude.com の `/api/mcp/auth_callback`)。AUD は `config.oci.toml` の `tasks.tailnet-relay` に書いてある。
 - MCP サーバー `tailnet-relay` (HTTP URL `https://tailnet-relay.amas.dev/mcp`、OAuth) を MCP ポータル `home` (mcp.amas.dev) に足す。
 - 作り直すとき: Tunnel を作り直したら token を置き直す。Access アプリを作り直したら AUD が変わるので `tasks.tailnet-relay` と Tunnel の audTag を直す。
 - Pi などへ移すときは、relay と `tailnet-relay:tunnel` を一緒に移し、`~/.local/share/tailnet-relay/` (ノードの鍵) と tunnel-token を持っていけば URL もノードもそのまま。
