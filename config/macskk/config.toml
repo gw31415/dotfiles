@@ -2,33 +2,20 @@
 # macSKK のメニューの「設定…」はこのファイルをエディタで開く。保存すると反映される
 # (その場で反映できないキーは macSKK が終了して読み直す)。
 # 最上位のキーは UserDefaults のキー (macSKK/Settings/UserDefaultsKeys.swift) と同じ。キーを消すと既定値に戻る。
-# ユーザー辞書の代わりに neoskkd (クライアント名 macskk) が学習を持ち、文脈で候補を並べる (egdpEnabled)。
-egdpEnabled = true
+# 辞書はいつも neoskkd (クライアント名 macskk) を引き、学習も neoskkd が持つ。ファイル辞書・skkserv・iCloud 同期の設定は書けない。
 # ローマ字の配列は Dvorak。
 selectedInputSource = "com.apple.keylayout.Dvorak"
 selectedKeyBindingSetId = "macSKK"
 keyBindingSets = []
 # 候補の選択キーは Dvorak のホームポジション。
 selectCandidateKeys = "AOEUIDHTN"
-findCompletionFromAllDicts = false
 completionConfirmationTimeLimit = 86400000
 # 自前で SKK を持つアプリ (Neovim の goda-skk) では直接入力にする。
 directModeBundleIdentifiers = ["com.neovide.neovide", "com.mitchellh.ghostty"]
-# ファイル辞書は使わない。myhugejisyo は下の skkserv から引く (コンテナに 118 MB の写しを置かない)。
-dictionaries = []
 
-# myhugejisyo は SKK サーバー (config.macos.toml の launchd agent skkserv) から引く。
-# サーバーは見出しも応答も UTF-8 (String.Encoding.utf8 の rawValue は 4) で、補完 ("4") にも応える。
-# encoding は macSKK の旧版向けの応答の文字コードで、新しい版は requestEncoding・responseEncoding を読む。
-[skkserv]
-enabled = true
-address = "127.0.0.1"
-port = 1178
-requestEncoding = 4
-responseEncoding = 4
-encoding = 4
-saveToUserDict = true
-enableCompletion = true
+# neoskkd のソケット。config.toml の tasks.neoskkd が開くもの。
+[neoskkd]
+socket = "~/.local/state/neoskkd/neoskkd.sock"
 
 # 日付の変換 (「きょう」などを変換すると日付になる)。
 [[dateConversions.conversions]]
