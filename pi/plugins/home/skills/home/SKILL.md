@@ -15,10 +15,12 @@ description: ユーザーの部屋の Raspberry Pi (wakepi) で、エアコン (
 
 `ssh_exec` を host `home` で呼ぶ。スレッドを分けたり、ほかの環境に入り直したりしない。
 
+- ふつうは Code Mode のコネクタ (`portal_codemode_search`・`portal_codemode_execute`) を使う。search で `ssh_exec` の名前と引数を確かめ、execute のコードの中で呼ぶ。「全部消して」のように複数の機器を操作するときや、ほかのマシンの操作 (Mac のスリープなど) も一緒に頼まれたときは、`Promise.all` で並行に呼んで 1 回の execute にまとめる。遅延読み込みの一覧にしか無くても ToolSearch で読み込んで使う。
+- `ssh_exec` をじかに呼ぶのは、呼び出しが 1 回で済むとき (エアコンをつけるだけ、など) と、Code Mode のコネクタが無いか動かないときだけ。
+
 - `command` に下の表のコマンドをそのまま書く。`ssh -F ~/.ssh/config wakepi aircon on --mode cool --temp 26` は、`ssh_exec` に `{"host": "home", "command": "aircon on --mode cool --temp 26"}`。
 - 標準入力 (印刷する文書) は `stdin_base64` に base64 で渡す。
 - 結果の最後の `[exit N]` が終了コード (その下のホスト鍵の行は気にしなくてよい)。
-- 道具が `portal_codemode_search`・`portal_codemode_execute` だけのとき (Code Mode のコネクタ) は、search で `ssh_exec` の名前と引数を確かめ、execute のコードの中で呼ぶ。「全部消して」のように複数の機器を続けて操作するときは、1 回の execute にまとめる。
 
 ### コネクタの道具が無いとき
 
