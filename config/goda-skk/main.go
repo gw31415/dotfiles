@@ -6,11 +6,9 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"runtime"
 
 	"kanarule"
 
-	"github.com/Shougo/goda-skk.vim/dictionary/skkserv"
 	"github.com/Shougo/goda-skk.vim/engine"
 	"github.com/Shougo/goda.vim/host"
 	"github.com/gw31415/neoskkd/neoskkdict"
@@ -23,21 +21,11 @@ func neoskkdSocket() string {
 	return filepath.Join(h, ".local", "state", "neoskkd", "neoskkd.sock")
 }
 
-// useNeoskkd: OCI (linux) は neoskkd だけを辞書にする。myhugejisyo を文脈 (カーソルの前の文) で並べ替え、
-// 補完もここから。学習はユーザー辞書のファイル経由で neoskkd が取り込み (--take-user-dict)、ファイルは空にされる
+// dictionaries: neoskkd だけ。myhugejisyo を文脈 (カーソルの前の文) で並べ替え、補完もここから。
+// 学習はユーザー辞書のファイル経由で neoskkd が取り込み (--take-user-dict)、ファイルは空にされる
 // (学習した語を無条件に先頭にせず、点数の一要素にするため)。
-// Mac は共有の SKK サーバー (config/skkserv)。macSKK と辞書とユーザー辞書を共有しているので、まだ移さない。
-var useNeoskkd = runtime.GOOS == "linux"
-
 func dictionaries(nd *neoskkdict.Dictionary) []engine.Dictionary {
-	if useNeoskkd {
-		return []engine.Dictionary{engine.Prefer(nd)}
-	}
-	// myhugejisyo (118 MB、SKK-JISYO.L の見出しを全部含む) は Neovim ごとに読まず、
-	// 共有の SKK サーバー (config/skkserv) から引く。
-	return []engine.Dictionary{
-		skkserv.New(skkserv.Params{Addr: "127.0.0.1:1178", Encoding: "utf-8"}),
-	}
+	return []engine.Dictionary{engine.Prefer(nd)}
 }
 
 // ローマ字表は macSKK と同じ dotfiles の files/kana-rule.conf を起動時に読み、既定の表に重ねる
@@ -81,8 +69,7 @@ func main() {
 	nd := neoskkdict.New(neoskkdict.Params{Socket: neoskkdSocket()})
 	p, err := engine.New(engine.Config{
 		Dictionaries: dictionaries(nd),
-		// 学習した変換。Mac では共有の SKK サーバーもこのファイルを読み、macSKK に渡す (config.toml の tasks.skkserv)。
-		// OCI では neoskkd が --user-dict で同じファイルを取り込んで空にする。
+		// 学習した変換。neoskkd が --take-user-dict で同じファイルを取り込んで空にする。
 		// 候補の固定・後回し (pin・demote) は同じ名前に .order を付けたファイル。
 		UserDictionary:      "~/.skk/user-jisyo.utf8",
 		KanaTable:           kanaTable(),
@@ -97,7 +84,7 @@ func main() {
 			},
 			"henkan": {
 				// 候補の削除。goda は自分のユーザー辞書 (neoskkd に空にされている) からしか消さないので、
-				// OCI では下の neoskkdict.WithPurge が削除の確認 (Yes) を取り次いで neoskkd にも purge を送る。
+				// 下の neoskkdict.WithPurge が削除の確認 (Yes) を取り次いで neoskkd にも purge を送る。
 				"X":     "purgeCandidate",
 				"<c-e>": "",
 				"<c-n>": "henkanForward",
@@ -110,9 +97,5 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	if useNeoskkd {
-		host.Main(neoskkdict.WithPurge(p, nd))
-		return
-	}
-	host.Main(p)
+	host.Main(neoskkdict.WithPurge(p, nd))
 }

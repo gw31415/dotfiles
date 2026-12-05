@@ -1,6 +1,6 @@
-// 大きな SKK 辞書 (myhugejisyo) を 1 プロセスに載せて、Neovim の goda-skk と macSKK に配る SKK サーバー。
-// goda-skk のユーザー辞書 (~/.skk/user-jisyo.utf8) も先頭に載せ、goda-skk で覚えた変換を macSKK からも引けるようにする
+// 大きな SKK 辞書 (myhugejisyo) を 1 プロセスに載せて macSKK に配る SKK サーバー
 // (macSKK はサンドボックスでコンテナの外のファイルを読めないので、ファイルではなくサーバー経由で渡す)。
+// Neovim の goda-skk は neoskkd を使い、goda-skk の学習も neoskkd が持つので、ここには載せない。
 // goda-skk の辞書パーサ (engine.NewJisyo) をそのまま使うので、直接読んだときと結果が同じ。
 // 文字コードは UTF-8 (goda-skk 側は skkserv.Params{Encoding: "utf-8"})。127.0.0.1 だけで待つ。
 //

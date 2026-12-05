@@ -217,7 +217,8 @@ showDesktopGestureEnabled = false
 # ユーザー辞書 (Documents/Dictionaries/skk-jisyo.utf8) は学習データなので dotfiles には置かない。
 # goda-skk のユーザー辞書 (~/.skk/user-jisyo.utf8) とはファイルを共有しない。macSKK は学習を最大 60 秒
 # メモリに溜めてから丸ごと書き、外から書き換えられると溜めた分を捨てて読み直すので、2 つが同じファイルに
-# 書くと学習が消える。goda-skk の学習は下の skkserv 経由で読み取り専用で渡す。
+# 書くと学習が消える。goda-skk の学習は neoskkd が持つので、今の macSKK からは引けない
+# (macSKK を neoskkd のプロトコルに対応させるまで)。
 [bootstrap.macos.defaults."net.mtgto.inputmethod.macSKK"]
 # ローマ字の配列は Dvorak。
 selectedInputSource = "com.apple.keylayout.Dvorak"
@@ -232,7 +233,7 @@ directModeBundleIdentifiers = ["com.neovide.neovide", "com.mitchellh.ghostty"]
 # ファイル辞書は使わない。myhugejisyo は下の skkserv から引く (コンテナに 118 MB の写しを置かない)。
 dictionaries = []
 
-# myhugejisyo と goda-skk の学習は、Neovim の goda-skk と同じ共有の SKK サーバー (下の launchd agent skkserv) から引く。
+# myhugejisyo は SKK サーバー (下の launchd agent skkserv) から引く。
 # サーバーは見出しも応答も UTF-8 (String.Encoding.utf8 の rawValue は 4) で、補完 ("4") にも応える。
 # encoding は macSKK の旧版向けの応答の文字コードで、新しい版は requestEncoding・responseEncoding を読む。
 [bootstrap.macos.defaults."net.mtgto.inputmethod.macSKK".skkserv]
@@ -473,7 +474,20 @@ throttle_interval = 30
 stdout_path = "~/Library/Logs/mcp-bridge-tunnel.log"
 stderr_path = "~/Library/Logs/mcp-bridge-tunnel.log"
 
-# goda-skk と macSKK が myhugejisyo と goda-skk の学習を引く共有の SKK サーバー (config.toml の tasks.skkserv、127.0.0.1:1178)。
+# goda-skk の辞書サーバー neoskkd (config.toml の tasks.neoskkd)。
+# launchd はシェルの環境を引き継がないので、mise と go (shims) を PATH で渡す。cgo (C++) のビルドに Xcode の clang を使う。
+[bootstrap.macos.launchd.agents.neoskkd]
+program = "/bin/bash"
+args = ["-c", "exec mise run neoskkd"]
+environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:{{ env.HOME }}/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin" }
+working_directory = "~"
+run_at_load = true
+keep_alive = true
+throttle_interval = 30
+stdout_path = "~/Library/Logs/neoskkd.log"
+stderr_path = "~/Library/Logs/neoskkd.log"
+
+# macSKK が myhugejisyo を引く SKK サーバー (config.toml の tasks.skkserv、127.0.0.1:1178)。
 # launchd はシェルの環境を引き継がないので、mise と go (shims) を PATH で渡す。
 [bootstrap.macos.launchd.agents.skkserv]
 program = "/bin/bash"

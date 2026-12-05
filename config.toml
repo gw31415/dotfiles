@@ -210,8 +210,8 @@ run = [
 ]
 
 # gw31415/myhugejisyo の最新 Release から UTF-8 の SKK 辞書を ~/.skk へ置く。
-# SHA256SUMS と一致していれば何もしない。Neovim (goda-skk) は Mac では共有の SKK サーバー (下の skkserv)、
-# OCI では neoskkd (config.oci.toml) 経由で引く。skkserv は置き換わった辞書を 10 秒以内に読み直す。
+# SHA256SUMS と一致していれば何もしない。Neovim (goda-skk) は neoskkd (下の tasks.neoskkd) 経由で引く
+# (neoskkd は起動時に読むので、置き換えたら再起動する)。skkserv は置き換わった辞書を 10 秒以内に読み直す。
 # macOS の macSKK も同じサーバーから引く (config.macos.toml の net.mtgto.inputmethod.macSKK の skkserv)。
 [tasks.jisyo]
 description = "Download the latest myhugejisyo SKK dictionary into ~/.skk"
@@ -236,9 +236,9 @@ else
 fi
 '''
 
-# myhugejisyo と goda-skk のユーザー辞書を 1 プロセスに載せて Neovim の goda-skk と macSKK に配る SKK サーバー
-# (config/skkserv、127.0.0.1:1178)。
-# Neovim ごとに 118 MB の辞書を読まないため。Mac の launchd から起動する (OCI の goda-skk は neoskkd を使う。config.oci.toml)。
+# myhugejisyo を macSKK に配る SKK サーバー (config/skkserv、127.0.0.1:1178)。Mac の launchd から起動する。
+# goda-skk は neoskkd (上の tasks.neoskkd) を使う。goda-skk のユーザー辞書は neoskkd が取り込んで空にするので、
+# ここには載せない (macSKK は今は goda-skk の学習を引かない。後で macSKK を neoskkd のプロトコルに対応させる)。
 # 起動のたびに go build する (変更が無ければキャッシュで一瞬)。myhugejisyo は SKK-JISYO.L の見出し (数値変換・英字も) を全部含む。
 [tasks.skkserv]
 description = "Build and run the shared SKK server for goda-skk (myhugejisyo)"
@@ -247,9 +247,46 @@ run = '''
 set -eu
 bin="${XDG_CACHE_HOME:-$HOME/.cache}/skkserv/skkserv"
 go build -o "$bin" .
-# goda-skk のユーザー辞書を先に置く。macSKK は自分のユーザー辞書の次にこのサーバーの候補を並べるので、
-# goda-skk で覚えた変換が myhugejisyo の候補より前に来る。逆向き (macSKK の学習を goda-skk へ) は渡さない。
-exec "$bin" "$HOME/.skk/user-jisyo.utf8" "$HOME/.skk/SKK-JISYO.myhugejisyo.utf8"
+exec "$bin" "$HOME/.skk/SKK-JISYO.myhugejisyo.utf8"
+'''
+
+# neoskkd (github.com/gw31415/neoskkd): myhugejisyo の候補を、カーソルの前の文に合わせて
+# shuntelligence (変換モデル) で並べ替える辞書サーバー。goda-skk の設定 (config/goda-skk/main.go) は
+# これだけを辞書にする。ソケットは ~/.local/state/neoskkd/neoskkd.sock。
+# Mac は launchd agent (config.macos.toml)、OCI は systemd user unit (config.oci.toml) から起動する。
+# - 版は config/goda-skk/go.mod の tool で決める (クライアントの neoskkdict と同じ版)。上げるときは
+#   config/goda-skk で `go get -tool github.com/gw31415/neoskkd/cmd/neoskkd@main`。cgo (C++17) なので g++ が要る。
+# - モデルと変換用の辞書は shuntelligence Open v1 の Release から取り、SHA-256 を確かめる (~/.local/share/neoskkd)。
+# - ユーザー辞書: goda-skk が ~/.skk/user-jisyo.utf8 に書いた学習を取り込んで、そのファイルを空にする
+#   (オプトインの --take-user-dict。goda-skk.vim は学習を neoskkd に送れないため)。
+#   X の削除は goda 設定の neoskkdict.WithPurge が neoskkd に送る。
+#   学習の記録は ~/.local/state/neoskkd/ (userdict-goda.jsonl と端末名 device)。作り直したら記録が消え、
+#   学習は 0 からになる (控えていない)。
+[tasks.neoskkd]
+description = "Build and run neoskkd, the context-aware SKK dictionary server for goda-skk"
+dir = "{{ env.HOME }}/.config/mise/config/goda-skk"
+run = '''
+set -eu
+models="$HOME/.local/share/neoskkd"
+state="$HOME/.local/state/neoskkd"
+bin="${XDG_CACHE_HOME:-$HOME/.cache}/neoskkd/neoskkd"
+mkdir -p "$models" "$state"
+r=https://github.com/shuntilettuce/Japanese-IME-for-HarmonyOS-next/releases/download/shuntelligence-open-v1
+get() { # get FILE SHA256
+  if [ ! -f "$models/$1" ]; then
+    curl -fsSL --retry 3 -o "$models/$1.part" "$r/$1"
+    mv "$models/$1.part" "$models/$1"
+  fi
+  echo "$2  $models/$1" | sha256sum -c --quiet -
+}
+get kkc_lex_clean.bin d39c3ac8ed890d4fe81723d318cc26abd204eedd169de7fa11f3af8e7247dfb5
+get kkc_variants_clean.tsv ea3d41dc049f7b84a93e6d2a843db5655bc336650f61ef5f2b33d317f2749fb4
+get shuntelligence-open-S9.bin 38bb28a57010e73b3f45db02c40fe0527c091139f89f083d01c78f19d5999dca
+go build -o "$bin" github.com/gw31415/neoskkd/cmd/neoskkd
+exec "$bin" --socket "$state/neoskkd.sock" --state "$state" \
+  --model "$models/shuntelligence-open-S9.bin" \
+  --dict "$HOME/.skk/SKK-JISYO.myhugejisyo.utf8" \
+  --take-user-dict "goda=$HOME/.skk/user-jisyo.utf8"
 '''
 
 # Tunnel rex-oci (Cloudflare から tailnet の中へ届くトンネル)。Mac と OCI のどちらのレプリカからでも届く。
