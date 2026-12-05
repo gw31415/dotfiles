@@ -37,6 +37,8 @@ SSH_SK_PROVIDER = "/usr/lib/ssh-keychain.dylib"
 # コンテナの外を読めないため、シンボリックリンクではなくコピー。コンテナへの書き込みには、
 # bootstrap を実行する端末に「フルディスクアクセス」か「ほかのアプリのデータへのアクセス」が要る。
 "~/Library/Containers/net.mtgto.inputmethod.macSKK/Data/Documents/Settings/kana-rule.conf" = { source = "files/kana-rule.conf", mode = "copy" }
+# macSKK の設定。フォークの macSKK はサンドボックスの例外で ~/.config を読めるので、シンボリックリンクでよい。
+"~/.config/macskk" = { source = "config/macskk", mode = "symlink" }
 
 # Brewfile 相当。Homebrew 本体を shell task から呼び出さず、
 # mise が宣言状態を検査して必要な package だけを導入する。
@@ -209,111 +211,9 @@ showDesktopGestureEnabled = false
 "rex.server.block-plugin-reload-enabled" = false
 "rex.server.tailnet-enabled" = true
 
-# macSKK (入力メソッド)。設定の画面で変えた値はここに戻す。ウィンドウ位置は宣言しない。
-# サンドボックスのアプリなので、defaults はコンテナ側の plist に書かれる。書き込みには、
-# bootstrap を実行する端末に「フルディスクアクセス」か「ほかのアプリのデータへのアクセス」が要る。
-# 反映には macSKK の再起動 (`killall macSKK`、入力メソッドなのですぐ立ち上がり直す) が要る。
-# ユーザー辞書 (Documents/Dictionaries/skk-jisyo.utf8) は学習データなので dotfiles には置かない。
-# macSKK は EGDP に対応させたフォーク (github.com/gw31415/macSKK) を `mise run macskk` で入れる。
-# egdpEnabled で、ユーザー辞書の代わりに neoskkd (クライアント名 macskk) が学習を持ち、文脈で候補を並べる。
-# ローカルのユーザー辞書 (skk-jisyo.utf8) はそのとき読み書きされない。
-[bootstrap.macos.defaults."net.mtgto.inputmethod.macSKK"]
-egdpEnabled = true
-# ローマ字の配列は Dvorak。
-selectedInputSource = "com.apple.keylayout.Dvorak"
-selectedKeyBindingSetId = "macSKK"
-keyBindingSets = []
-# 候補の選択キーは Dvorak のホームポジション。
-selectCandidateKeys = "AOEUIDHTN"
-findCompletionFromAllDicts = false
-completionConfirmationTimeLimit = 86400000
-# 自前で SKK を持つアプリ (Neovim の goda-skk) では直接入力にする。
-directModeBundleIdentifiers = ["com.neovide.neovide", "com.mitchellh.ghostty"]
-# ファイル辞書は使わない。myhugejisyo は下の skkserv から引く (コンテナに 118 MB の写しを置かない)。
-dictionaries = []
-
-# myhugejisyo は SKK サーバー (下の launchd agent skkserv) から引く。
-# サーバーは見出しも応答も UTF-8 (String.Encoding.utf8 の rawValue は 4) で、補完 ("4") にも応える。
-# encoding は macSKK の旧版向けの応答の文字コードで、新しい版は requestEncoding・responseEncoding を読む。
-[bootstrap.macos.defaults."net.mtgto.inputmethod.macSKK".skkserv]
-enabled = true
-address = "127.0.0.1"
-port = 1178
-requestEncoding = 4
-responseEncoding = 4
-encoding = 4
-saveToUserDict = true
-enableCompletion = true
-
-# 日付の変換 (「きょう」などを変換すると日付になる)。
-[[bootstrap.macos.defaults."net.mtgto.inputmethod.macSKK".dateConversions.conversions]]
-calendar = "gregorian"
-format = "yyyy-MM-dd"
-locale = "en_US"
-
-[[bootstrap.macos.defaults."net.mtgto.inputmethod.macSKK".dateConversions.conversions]]
-calendar = "gregorian"
-format = "yyyy年M月d日"
-locale = "en_US"
-
-[[bootstrap.macos.defaults."net.mtgto.inputmethod.macSKK".dateConversions.conversions]]
-calendar = "gregorian"
-format = "yyyy/MM/dd"
-locale = "en_US"
-
-[[bootstrap.macos.defaults."net.mtgto.inputmethod.macSKK".dateConversions.conversions]]
-calendar = "japanese"
-format = "Gy年M月d日"
-locale = "ja_JP"
-
-[[bootstrap.macos.defaults."net.mtgto.inputmethod.macSKK".dateConversions.yomis]]
-yomi = "きょう"
-relative = "now"
-
-[[bootstrap.macos.defaults."net.mtgto.inputmethod.macSKK".dateConversions.yomis]]
-yomi = "きのう"
-relative = "yesterday"
-
-[[bootstrap.macos.defaults."net.mtgto.inputmethod.macSKK".dateConversions.yomis]]
-yomi = "あした"
-relative = "tomorrow"
-
-[[bootstrap.macos.defaults."net.mtgto.inputmethod.macSKK".dateConversions.yomis]]
-yomi = "today"
-relative = "now"
-
-[[bootstrap.macos.defaults."net.mtgto.inputmethod.macSKK".dateConversions.yomis]]
-yomi = "yesterday"
-relative = "yesterday"
-
-[[bootstrap.macos.defaults."net.mtgto.inputmethod.macSKK".dateConversions.yomis]]
-yomi = "tomorrow"
-relative = "tomorrow"
-
-# 端末などで変換中の文字列がうまく出ないアプリへの回避策。
-[[bootstrap.macos.defaults."net.mtgto.inputmethod.macSKK".workarounds]]
-bundleIdentifier = "net.kovidgoyal.kitty"
-insertBlankString = true
-showMarkerWhenEmpty = false
-treatFirstCharacterAsMarkedText = false
-
-[[bootstrap.macos.defaults."net.mtgto.inputmethod.macSKK".workarounds]]
-bundleIdentifier = "jp.naver.line.mac"
-insertBlankString = true
-showMarkerWhenEmpty = false
-treatFirstCharacterAsMarkedText = false
-
-[[bootstrap.macos.defaults."net.mtgto.inputmethod.macSKK".workarounds]]
-bundleIdentifier = "org.alacritty"
-insertBlankString = true
-showMarkerWhenEmpty = false
-treatFirstCharacterAsMarkedText = false
-
-[[bootstrap.macos.defaults."net.mtgto.inputmethod.macSKK".workarounds]]
-bundleIdentifier = "com.mitchellh.ghostty"
-insertBlankString = false
-showMarkerWhenEmpty = true
-treatFirstCharacterAsMarkedText = false
+# macSKK (入力メソッド) の設定は config/macskk/config.toml (~/.config/macskk に張る)。
+# フォークの macSKK はそのファイルを UserDefaults に書くので、ここでは defaults を宣言しない。
+# ユーザー辞書は neoskkd (~/.local/state/neoskkd/userdict-macskk.jsonl) が持つ。
 
 # Spotlight のショートカット (64, 65) だけを無効化し、他のホットキーは残す。
 [[bootstrap.macos.defaults_entries]]
