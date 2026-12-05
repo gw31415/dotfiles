@@ -74,7 +74,6 @@ SSH_SK_PROVIDER = "/usr/lib/ssh-keychain.dylib"
 # "brew-cask:ghostty" = "latest"
 "brew-cask:gnucash" = "latest"
 "brew-cask:google-chrome" = "latest"
-"brew-cask:gw31415/tap/amacskk" = "latest"
 "brew-cask:gw31415/tap/dopa" = "latest"
 "brew-cask:gw31415/tap/ng" = "latest"
 "brew-cask:iloader" = "latest"
@@ -130,9 +129,13 @@ login_shell = "/opt/homebrew/bin/fish"
 # relink の後に pinentry-mac へ向け直す (GPG 署名で Touch ID を出すため)。
 # `-fix` が起動した pinentry-mac は Assuan の handshake を待ち続けて bootstrap を
 # 止めるので、stdin を閉じて EOF を渡し、10 秒で打ち切る。
+#
+# amacSKK の cask (gw31415/tap/amacskk) は brew で入れる。mise の brew-cask は cask を
+# 自前で評価し、input_method を知らずに失敗するため [bootstrap.packages] に書けない。
 [bootstrap.hooks.post-packages]
 run = [
     "mise exec -- mise bootstrap packages apply --manager mas",
+    "brew list --cask gw31415/tap/amacskk >/dev/null 2>&1 || brew install --cask gw31415/tap/amacskk",
     """
   if [ -x /opt/homebrew/bin/pinentry-touchid ]; then
     PATH=/opt/homebrew/bin:$PATH /opt/homebrew/bin/pinentry-touchid -fix </dev/null >/dev/null 2>&1 &
@@ -476,7 +479,7 @@ uvx --from pyinfra==3.11.3 pyinfra --diff inventory.py deploy.py'''
 description = "Build the homectl CLIs for the Pi (printer with MuPDF statically linked)"
 run = "{{ env.HOME }}/.config/mise/pi/build-homectl.sh"
 
-# amacSKK (macSKK の EGDP 対応のフォーク github.com/gw31415/amacSKK) は上の brew-cask:gw31415/tap/amacskk で入れる。
+# amacSKK (macSKK の EGDP 対応のフォーク github.com/gw31415/amacSKK) は [bootstrap.hooks.post-packages] で cask gw31415/tap/amacskk として入れる。
 # リリースはフォークの Actions (release.yml、手動起動) が upstream の最新リリースに追従して作り、
 # amacSKK の入力メニューが追従待ち・新しいビルド・Actions の失敗を知らせる。
 # cask は版付きで、release.yml が tap の Casks/amacskk.rb を上げるので、更新は `brew upgrade --cask amacskk`。初めて入れたときはシステム設定の「入力ソース」で足す。
