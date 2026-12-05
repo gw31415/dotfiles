@@ -19,8 +19,8 @@ func TestEntranceAsksTailscale(t *testing.T) {
 		if w.Code != want {
 			t.Errorf("allowed %v: got %d, want %d", allowed, w.Code, want)
 		}
-		if allowed && !strings.Contains(w.Body.String(), `"ssh_exec"`) {
-			t.Errorf("tools/list lacks ssh_exec: %s", w.Body)
+		if allowed && !strings.Contains(w.Body.String(), `"http_request"`) {
+			t.Errorf("tools/list lacks http_request: %s", w.Body)
 		}
 	}
 }
