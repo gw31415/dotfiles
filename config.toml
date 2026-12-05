@@ -264,8 +264,10 @@ exec "$bin" "$HOME/.skk/SKK-JISYO.myhugejisyo.utf8"
 #   RAM ディスクはここで無ければ作る (ログイン時に launchd が neoskkd を起こすので、再起動のあとも作り直される)。
 #   goda の設定 (config/goda-skk/main.go の handoffDir) と同じ場所にする。
 #   X の削除は goda 設定の neoskkdict.WithPurge が neoskkd に送る。
-#   学習の記録は ~/.local/state/neoskkd/ (userdict-goda.jsonl と端末名 device)。作り直したら記録が消え、
-#   学習は 0 からになる (控えていない)。
+#   学習の記録は ~/.local/state/neoskkd/ (userdict-goda.jsonl と端末名 device)。
+# - ユーザー辞書の同期 (neoskkd の docs/sync.md): OCI が tailnet の IP:1179 で受け (NEOSKKD_SYNC_LISTEN=1、
+#   config.oci.toml の unit)、Mac がそこへつなぐ (NEOSKKD_SYNC_PEER、config.macos.toml の agent)。
+#   どちらかの記録を作り直しても、もう片方から戻る (両方消したら学習は 0 から)。
 [tasks.neoskkd]
 description = "Build and run neoskkd, the context-aware SKK dictionary server for goda-skk"
 dir = "{{ env.HOME }}/.config/mise/config/goda-skk"
@@ -299,10 +301,21 @@ get kkc_lex_clean.bin d39c3ac8ed890d4fe81723d318cc26abd204eedd169de7fa11f3af8e72
 get kkc_variants_clean.tsv ea3d41dc049f7b84a93e6d2a843db5655bc336650f61ef5f2b33d317f2749fb4
 get shuntelligence-open-S9.bin 38bb28a57010e73b3f45db02c40fe0527c091139f89f083d01c78f19d5999dca
 go build -o "$bin" github.com/gw31415/neoskkd/cmd/neoskkd
-exec "$bin" --socket "$state/neoskkd.sock" --state "$state" \
+set -- --socket "$state/neoskkd.sock" --state "$state" \
   --model "$models/shuntelligence-open-S9.bin" \
   --dict "$HOME/.skk/SKK-JISYO.myhugejisyo.utf8" \
   --take-user-dict "goda=$handoff/user-jisyo.utf8"
+if [ -n "${NEOSKKD_SYNC_LISTEN:-}" ]; then
+  # 起動直後は tailnet がまだ上がっていないことがある (待ち受けの失敗は neoskkd がやり直す)
+  ip=
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    ip=$(tailscale ip -4 2>/dev/null | head -n1) && [ -n "$ip" ] && break
+    sleep 5
+  done
+  if [ -n "$ip" ]; then set -- "$@" --sync-listen "$ip:1179"; else echo "tailnet の IP が無いので同期を受けない" >&2; fi
+fi
+[ -z "${NEOSKKD_SYNC_PEER:-}" ] || set -- "$@" --sync-peer "$NEOSKKD_SYNC_PEER"
+exec "$bin" "$@"
 '''
 
 # Tunnel rex-oci (Cloudflare から tailnet の中へ届くトンネル)。Mac と OCI のどちらのレプリカからでも届く。

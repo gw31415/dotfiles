@@ -103,10 +103,11 @@ working_directory = "{{ env.HOME }}"
 restart = "on-failure"
 
 # goda-skk の辞書サーバー neoskkd (config.toml の tasks.neoskkd)。OCI では共有の SKK サーバー (skkserv) は使わない。
+# ユーザー辞書の同期を tailnet の IP:1179 で受ける (NEOSKKD_SYNC_LISTEN。Mac などがつなぎに来る)。
 [bootstrap.linux.systemd.units.neoskkd]
 description = "neoskkd: SKK dictionary server ordering candidates by context, for goda-skk"
 exec_start = "/usr/local/bin/mise run neoskkd"
-environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
+environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin", NEOSKKD_SYNC_LISTEN = "1" }
 working_directory = "{{ env.HOME }}"
 restart = "on-failure"
 

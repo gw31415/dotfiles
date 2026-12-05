@@ -378,11 +378,12 @@ stdout_path = "~/Library/Logs/mcp-bridge-tunnel.log"
 stderr_path = "~/Library/Logs/mcp-bridge-tunnel.log"
 
 # goda-skk の辞書サーバー neoskkd (config.toml の tasks.neoskkd)。
+# ユーザー辞書 (goda・amacskk) を OCI の neoskkd と同期する (NEOSKKD_SYNC_PEER、tailnet の中だけ)。
 # launchd はシェルの環境を引き継がないので、mise と go (shims) を PATH で渡す。cgo (C++) のビルドに Xcode の clang を使う。
 [bootstrap.macos.launchd.agents.neoskkd]
 program = "/bin/bash"
 args = ["-c", "exec mise run neoskkd"]
-environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:{{ env.HOME }}/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin" }
+environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:{{ env.HOME }}/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin", NEOSKKD_SYNC_PEER = "http://oci-ama-private-work.tail4f0b92.ts.net:1179" }
 working_directory = "~"
 run_at_load = true
 keep_alive = true
