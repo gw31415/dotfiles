@@ -317,8 +317,7 @@ func main() {
 	stateDir := flag.String("state", homeDir(".local", "share", "tailnet-relay"), "directory for the relay node's Tailscale state")
 	hostname := flag.String("hostname", "tailnet-relay", "the relay node's name on the tailnet")
 	tags := flag.String("tags", "", "comma-separated tags the relay node advertises, e.g. tag:mcp-relay (the policy needs tagOwners for them)")
-	sshKeys := flag.String("ssh-keys", homeDir(".ssh", "agent_ed25519"), "comma-separated SSH private key files offered by ssh_exec")
-	knownHosts := flag.String("known-hosts", homeDir(".ssh", "known_hosts")+","+homeDir(".ssh", "known_hosts.wakepi"), "comma-separated known_hosts files ssh_exec checks host keys against; a host missing from them is refused")
+	knownHosts := flag.String("known-hosts", "", "comma-separated known_hosts files ssh_exec checks host keys against (empty: accept and report the host key; the connection already runs inside WireGuard)")
 	rexBin := flag.String("rex", "rex", "path of the rex CLI")
 	verbose := flag.Bool("verbose", false, "print tsnet's own logs")
 	flag.Parse()
@@ -359,7 +358,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	r := &relay{ts: ts, lc: lc, sshKeys: strings.Split(*sshKeys, ","), knownHosts: strings.Split(*knownHosts, ","), rexBin: *rexBin}
+	r := &relay{ts: ts, lc: lc, knownHosts: strings.FieldsFunc(*knownHosts, func(c rune) bool { return c == ',' }), rexBin: *rexBin}
 	s := &server{name: "tailnet-relay", lc: lc, cap: tailcfg.PeerCapability(*capName), tools: r.tools()}
 	s.authorize = s.caller
 

@@ -29,8 +29,7 @@ import (
 type relay struct {
 	ts         *tsnet.Server
 	lc         *local.Client
-	sshKeys    []string // private key files offered by ssh_exec
-	knownHosts []string // known_hosts files ssh_exec checks host keys against
+	knownHosts []string // known_hosts files ssh_exec checks host keys against, if any
 	rexBin     string
 }
 
@@ -80,10 +79,10 @@ func (r *relay) tools() []tool {
 		},
 		{
 			name:        "ssh_exec",
-			description: "Run one command over SSH on a host and return its combined output and exit status. The relay offers its configured keys (for example agent@wakepi, whose login only runs the allow-listed commands: send the command name and its arguments, e.g. `aircon status`). Host keys are checked against the configured known_hosts.",
-			schema: schema([]string{"host", "user", "command"}, map[string]any{
+			description: "Run one command over SSH on a tailnet host that authenticates by Tailscale identity (no key is used). For the Raspberry Pi use host wakepi-gate: it only runs the allow-listed commands, so send the command name and its arguments (e.g. `aircon status`, or `help` for the list); user is ignored there.",
+			schema: schema([]string{"host", "command"}, map[string]any{
 				"host":            prop("string", "MagicDNS name or IP, optionally host:port."),
-				"user":            prop("string", "Remote user."),
+				"user":            prop("string", "Remote user. Default agent."),
 				"command":         prop("string", "Command line, run by the remote shell."),
 				"stdin":           prop("string", "Text for the command's standard input."),
 				"timeout_seconds": prop("number", "Timeout, 1-50. Default 45."),
@@ -565,9 +564,9 @@ func (r *relay) sshExec(ctx context.Context, a args) ([]content, error) {
 	if err != nil {
 		return nil, err
 	}
-	user, err := a.need("user")
-	if err != nil {
-		return nil, err
+	user := a.str("user")
+	if user == "" {
+		user = "agent"
 	}
 	command, err := a.need("command")
 	if err != nil {
@@ -590,19 +589,9 @@ func (r *relay) sshExec(ctx context.Context, a args) ([]content, error) {
 	}
 	addr := net.JoinHostPort(ip.String(), port)
 
-	var signers []ssh.Signer
-	for _, path := range r.sshKeys {
-		pem, err := os.ReadFile(path)
-		if err != nil {
-			continue
-		}
-		signer, err := ssh.ParsePrivateKey(pem)
-		if err != nil {
-			return nil, fmt.Errorf("ssh key %s: %w", path, err)
-		}
-		signers = append(signers, signer)
-	}
-	auth := []ssh.AuthMethod{ssh.PublicKeys(signers...)}
+	// Tailscale SSH only: no key is offered. Its "none" method lets the
+	// relay node in when the tailnet policy allows it.
+	var auth []ssh.AuthMethod
 	// The connection runs inside WireGuard to a node the coordination server
 	// vouches for, so an unknown host key is accepted and reported; a
 	// known_hosts file, when present, is enforced.

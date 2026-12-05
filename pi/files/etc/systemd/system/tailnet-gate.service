@@ -1,0 +1,29 @@
+# AI 用の入口だけを持つ tailnet のノード wakepi-gate (config/tailnet-gate、tsnet の 1 バイナリ)。
+# wakepi 本体とは別のノードで、そのノード自身が SSH を受ける。相手は Tailscale の身元で確かめる (鍵なし、
+# 同じログインのノードだけ)。コマンドは agent-gate に SSH_ORIGINAL_COMMAND で渡すので、許可リストは SSH の入口と同じ。
+# 転送・サブシステム・pty は無い。状態 (ノードの鍵) は /var/lib/tailnet-gate。
+# ★ 初回は tailnet へのログインが要る: journalctl -u tailnet-gate に出る URL を開く。
+[Unit]
+Description=tailnet-gate (wakepi-gate: allow-listed commands over SSH, by Tailscale identity)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=agent
+ExecStart=/usr/local/bin/tailnet-gate -hostname wakepi-gate -state /var/lib/tailnet-gate
+StateDirectory=tailnet-gate
+StateDirectoryMode=0700
+Restart=always
+RestartSec=10
+Nice=5
+MemoryMax=96M
+TasksMax=32
+# wake-mac が sudo を使うので NoNewPrivileges は付けない (許す sudo は /etc/sudoers.d/agent の 1 行だけ)。
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK AF_BLUETOOTH
+
+[Install]
+WantedBy=multi-user.target

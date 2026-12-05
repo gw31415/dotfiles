@@ -19,7 +19,7 @@ claude.ai のように tailnet に入っていないクライアントから、t
 ## Rex と wakepi
 
 - `rex`: 引数をそのまま `rex -S <server> …` に渡す。CLI を API に訳し直さない。rex の接続は `HTTPS_PROXY` (tsnet の SOCKS5 ループバック) で relay ノードから出る。Rex サーバーは Tailscale のログインで相手を確かめ (`allow_tailnet_members: false` なら同じログインのノードだけ)、relay ノードは Ama のログインなので通る。ホストのラベルは rex の hosts (`rex hosts`) のもの。
-- `ssh_exec`: `~/.ssh/agent_ed25519` (wakepi の agent-gate に入る既存の鍵) で SSH する。ホスト鍵は `~/.ssh/known_hosts` と `known_hosts.wakepi` で確かめ、載っていない相手は断る。Tailscale SSH は使わない。
+- `ssh_exec`: 鍵を使わず (鍵の管理をしない方針)、Tailscale の身元で入れる SSH にだけ繋ぐ。wakepi では本体ではなく、AI 専用のノード `wakepi-gate` (config/tailnet-gate、tsnet の SSH で許可リストのコマンドだけ動かす) に繋ぐ。
 
 ## 道具
 
@@ -30,7 +30,7 @@ claude.ai のように tailnet に入っていないクライアントから、t
 | `ping` | `tsmp` (既定)・`disco`・`icmp` は Tailscale の ping、`tcp` はポートへの接続時間 |
 | `http_request` | HTTP(S) のリクエスト。本文はテキストか base64 |
 | `rex` | `rex -S <server> <args...>` をそのまま実行 |
-| `ssh_exec` | SSH で 1 コマンド実行 (既存の鍵 `~/.ssh/agent_ed25519`) |
+| `ssh_exec` | 鍵なしの SSH (wakepi-gate など) で 1 コマンド実行 |
 | `tcp_check` | ポートが開いているかとバナー |
 
 ## git に置かないもの (どれも `~/.config/tailnet-relay/`、0600)
@@ -41,7 +41,7 @@ claude.ai のように tailnet に入っていないクライアントから、t
 
 ## Tailscale の policy (管理画面で手で書く。この repo では宣言しない)
 
-relay ノードはタグを持たず、Ama のログインのノード (Rex サーバーが同じログインのノードしか通さないため)。通信 (ip) は絞っていない (2026-12-05、tailnet の中なら無制限という方針。既定の allow-all のまま)。
+relay ノードはタグを持たず、Ama のログインのノード (Rex サーバーが同じログインのノードしか通さないため)。
 
 通信も絞るときは、既定の `* → *:*` の行の `src` を `autogroup:member` にし、relay の行を足す:
 

@@ -34,6 +34,10 @@ HomeKit の常駐 (homectl-homekit@agent) は systemd で /dev もシステム�
 6. ★ mcp-bridge: Mac で `mise run pi:mcp-bridge` し、トークン (32 文字以上の乱数) をファイルに作って
    mise run pi:apply --data mcp_bridge_bin=~/.cache/mcp-bridge/mcp-bridge-linux-armv6 --data mcp_bridge_token=<ファイル>。
    同じトークンを Cloudflare の MCP サーバー pi の Bearer に入れ直す
+7. ★ tailnet-gate (AI 用の入口のノード wakepi-gate): Mac で `mise run pi:tailnet-gate` し、
+   mise run pi:apply --data tailnet_gate_bin=~/.cache/tailnet-gate/tailnet-gate-linux-armv6。
+   journalctl -u tailnet-gate に出るログイン URL を開いて tailnet に入れ、管理画面で key expiry を切る
+   (状態は /var/lib/tailnet-gate。消せばノードを作り直すことになる)
 ─────────────────────────────────────────────────────────────────────────
 """
 
@@ -59,6 +63,9 @@ HOMECTL_DIST = host.data.get("homectl_dist")
 # どちらも渡さなければ Pi に今あるものをそのまま使う。トークンは秘密なのでこの repo には置かない。
 MCP_BRIDGE_BIN = host.data.get("mcp_bridge_bin")
 MCP_BRIDGE_TOKEN = host.data.get("mcp_bridge_token")
+# tailnet-gate (config/tailnet-gate、Go + tsnet の 1 バイナリ) は Mac で `mise run pi:tailnet-gate` でビルドし、
+# --data tailnet_gate_bin=<できたもの> で渡す。渡さなければ Pi に今あるものをそのまま使う。
+TAILNET_GATE_BIN = host.data.get("tailnet_gate_bin")
 # Pi に入れる homectl の CLI。/usr/local/bin/ に置く。agent に見せるのは agent/bin のラッパーがあるものだけ
 # (homekit は systemd だけが動かす)。
 HOMECTL_CMDS = ["aircon", "lamp", "mainlight", "printer", "presence", "homekit"]
@@ -329,6 +336,30 @@ mcp_bridge_token = (
     else None
 )
 
+# ─── tailnet-gate (AI 用の入口だけのノード wakepi-gate) ──────────────────
+if not TAILNET_GATE_BIN and not host.get_fact(File, "/usr/local/bin/tailnet-gate", _sudo=True):
+    raise SystemExit("Pi に /usr/local/bin/tailnet-gate が無い。--data tailnet_gate_bin=<ファイル> を付けてもう一度")
+tailnet_gate_bin = (
+    files.put(
+        name="/usr/local/bin/tailnet-gate.new",
+        src=str(Path(TAILNET_GATE_BIN).expanduser()),
+        dest="/usr/local/bin/tailnet-gate.new",
+        mode="755",
+        _sudo=True,
+    )
+    if TAILNET_GATE_BIN
+    else None
+)
+if TAILNET_GATE_BIN:
+    server.shell(
+        name="/usr/local/bin/tailnet-gate を入れ替える",
+        commands=[
+            "cmp -s /usr/local/bin/tailnet-gate.new /usr/local/bin/tailnet-gate || { cp -p /usr/local/bin/tailnet-gate.new"
+            " /usr/local/bin/tailnet-gate.tmp && mv /usr/local/bin/tailnet-gate.tmp /usr/local/bin/tailnet-gate; }"
+        ],
+        _sudo=True,
+    )
+
 # ─── systemd ─────────────────────────────────────────────────────────────
 units = [
     put("etc/systemd/system/hidgadget.service"),
@@ -336,6 +367,7 @@ units = [
     put("etc/systemd/system/homectl-homekit@.service"),
     put("etc/systemd/system/bluetooth-unblock.service"),
     put("etc/systemd/system/mcp-bridge.service"),
+    put("etc/systemd/system/tailnet-gate.service"),
 ]
 systemd.daemon_reload(_if=lambda: any(u.did_change() for u in units), _sudo=True)
 systemd.service(name="hidgadget", service="hidgadget.service", enabled=True, _sudo=True)
@@ -423,6 +455,14 @@ systemd.service(
     _if=lambda: units[4].did_change()
     or bool(mcp_bridge_bin and mcp_bridge_bin.did_change())
     or bool(mcp_bridge_token and mcp_bridge_token.did_change()),
+    _sudo=True,
+)
+systemd.service(name="tailnet-gate", service="tailnet-gate.service", running=True, enabled=True, _sudo=True)
+systemd.service(
+    name="tailnet-gate を新しいバイナリで起動し直す",
+    service="tailnet-gate.service",
+    restarted=True,
+    _if=lambda: units[5].did_change() or bool(tailnet_gate_bin and tailnet_gate_bin.did_change()),
     _sudo=True,
 )
 

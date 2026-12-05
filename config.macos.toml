@@ -554,7 +554,12 @@ ssh wakepi 'sudo systemctl restart homectl-homekit@agent'
 '''
 
 # wakepi (Raspberry Pi Zero W) の構成を pi/ から pyinfra で当てる。dotfiles は Pi に置かない。
-# `mise run pi:apply --dry` で差分だけ見る。当てるときは確認が出る (-y で省く)。wakepi・homectl・mcp-bridge を入れ替えるときは --data wakepi_bin=<ビルドしたもの> --data homectl_dist=<ビルドしたフォルダ> --data mcp_bridge_bin=<pi:mcp-bridge でビルドしたもの>。
+# `mise run pi:apply --dry` で差分だけ見る。当てるときは確認が出る (-y で省く)。wakepi・homectl・mcp-bridge を入れ替えるときは --data wakepi_bin=<ビルドしたもの> --data homectl_dist=<ビルドしたフォルダ> --data mcp_bridge_bin=<pi:mcp-bridge でビルドしたもの> --data tailnet_gate_bin=<pi:tailnet-gate でビルドしたもの>。
+[tasks."pi:tailnet-gate"]
+description = "Build tailnet-gate (the wakepi-gate node) for the Pi (linux/armv6)"
+dir = "{{ env.HOME }}/.config/mise/config/tailnet-gate"
+run = 'GOOS=linux GOARCH=arm GOARM=6 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "${XDG_CACHE_HOME:-$HOME/.cache}/tailnet-gate/tailnet-gate-linux-armv6" .'
+
 [tasks."pi:apply"]
 description = "Apply pi/ to the Raspberry Pi (wakepi) with pyinfra"
 dir = "{{ env.HOME }}/.config/mise/pi"
