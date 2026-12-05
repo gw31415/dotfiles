@@ -34,7 +34,7 @@ HomeKit の常駐 (homectl-homekit@agent) は systemd で /dev もシステム�
 6. ★ mcp-bridge: Mac で `mise run pi:mcp-bridge` し、トークン (32 文字以上の乱数) をファイルに作って
    mise run pi:apply --data mcp_bridge_bin=~/.cache/mcp-bridge/mcp-bridge-linux-armv6 --data mcp_bridge_token=<ファイル>。
    同じトークンを Cloudflare の MCP サーバー pi の Bearer に入れ直す
-7. ★ tailnet-gate (AI 用の入口のノード wakepi-gate): Mac で `mise run pi:tailnet-gate` し、
+7. ★ tailnet-gate (AI 用の入口のノード home): Mac で `mise run pi:tailnet-gate` し、
    mise run pi:apply --data tailnet_gate_bin=~/.cache/tailnet-gate/tailnet-gate-linux-armv6。
    journalctl -u tailnet-gate に出るログイン URL を開いて tailnet に入れ、管理画面で key expiry を切る
    (状態は /var/lib/tailnet-gate。消せばノードを作り直すことになる)
@@ -336,7 +336,7 @@ mcp_bridge_token = (
     else None
 )
 
-# ─── tailnet-gate (AI 用の入口だけのノード wakepi-gate) ──────────────────
+# ─── tailnet-gate (AI 用の入口だけのノード home) ──────────────────
 if not TAILNET_GATE_BIN and not host.get_fact(File, "/usr/local/bin/tailnet-gate", _sudo=True):
     raise SystemExit("Pi に /usr/local/bin/tailnet-gate が無い。--data tailnet_gate_bin=<ファイル> を付けてもう一度")
 tailnet_gate_bin = (
