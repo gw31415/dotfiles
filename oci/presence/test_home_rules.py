@@ -3,7 +3,7 @@ import importlib.machinery
 import importlib.util
 import os
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 _p = os.path.join(os.path.dirname(__file__), "home-rules")
 _l = importlib.machinery.SourceFileLoader("home_rules", _p)
@@ -112,36 +112,70 @@ class T(unittest.TestCase):
         r.handle(ev("location", "away", False, 50, t + 60), t + 60)  # Wi-Fi を切ったまま帰った
         self.assertEqual(self.sent, ["mainlight on", "aircon on --mode cool --temp 26"])
 
+    def at(self, h):  # 2026-12-05 の h 時 (JST)
+        return datetime(2026, 12, 5, h, 0, tzinfo=timezone(timedelta(hours=9))).timestamp()
+
+    def sky(self, west):  # 12/5 の 1 時間ごとの西日 (24 個)。最高気温 15 ℃ (暖房の季節)
+        w = {"time": [f"2026-12-05T{h:02d}:00" for h in range(24)], "temperature_2m": [15] * 24, "west": west}
+        self.r.weather = lambda: w
+
     def test_morning(self):
-        self.r.morning({"state": "away"})
+        self.r.morning({"state": "away"}, self.at(6))
         self.assertEqual(self.sent, [])
-        self.r.morning({"state": "home"})
+        self.r.morning({"state": "home"}, self.at(6))
         self.assertEqual(self.sent, ["mainlight on", "lamp on"])
 
     def test_bands(self):
         r = self.r
         self.ac.update(power="on", mode="heat", target_temp=22)
-        r.to_band("night")  # 0 時: 涼しめ
+        r.adjust(self.at(0))  # 0 時: 涼しめ
         self.assertEqual(self.ac["target_temp"], 20)
-        r.morning({"state": "home"})  # 6 時: 22 に戻して +1
+        r.adjust(self.at(3))  # 同じ時間帯なら何もしない
+        r.morning({"state": "home"}, self.at(6))  # 6 時: 22 に戻して +1
         self.assertEqual(self.ac["target_temp"], 23)
-        r.to_band("day")  # 10 時: 元に戻す
+        r.adjust(self.at(10))  # 10 時: 元に戻す (天気が取れなければ天気の分は 0)
         self.assertEqual(self.ac["target_temp"], 22)
         self.assertEqual(self.sent, ["aircon set --temp 20", "aircon set --temp 23", "mainlight on", "lamp on",
                                      "aircon set --temp 22"])
-        # ずらしたあとに手で変えたら、その温度を元にする
+        # ずらしたあとに手で変えたら、その温度を新しい基準にする
         self.sent.clear()
         self.ac.update(mode="cool", target_temp=26)
-        r.to_band("night")
+        r.adjust(self.at(1))
         self.ac["target_temp"] = 27
-        r.morning({"state": "away"})
+        r.adjust(self.at(6))
         self.assertEqual(self.sent, ["aircon set --temp 25", "aircon set --temp 28"])
         # 除湿はずらさない
         self.sent.clear()
         r.st.pop("shift")
         self.ac.update(mode="dry")
-        r.to_band("day")
+        r.adjust(self.at(12))
         self.assertEqual(self.sent, [])
+
+    def test_west_sun(self):
+        r = self.r
+        west = [0] * 24
+        west[14], west[15], west[16] = 330, 400, 300  # 13〜16 時に西日 (値はその時刻までの 1 時間)
+        self.sky(west)
+        self.ac.update(power="on", mode="auto", target_temp=26)
+        r.adjust(self.at(11))  # 午前は日陰: +1
+        self.assertEqual(self.ac["target_temp"], 27)
+        r.adjust(self.at(13))  # 西日が来る: 26 に戻して −2
+        self.assertEqual(self.ac["target_temp"], 24)
+        r.adjust(self.at(16))  # 陰ったばかりはまだ暖かい
+        self.assertEqual(self.ac["target_temp"], 24)
+        r.adjust(self.at(17))  # 日が沈んだ: 元に戻す
+        self.assertEqual(self.ac["target_temp"], 26)
+        # 冷房の季節なら西日でも −1
+        self.sky([0] * 13 + [400] * 11)
+        r.weather()["temperature_2m"] = [30] * 24
+        r.adjust(self.at(14))
+        self.assertEqual(self.ac["target_temp"], 25)
+        # 夜の涼しめと足しても delta_min (−3) まで
+        self.ac.update(mode="heat", target_temp=22)
+        r.st.pop("shift")
+        self.sky([400] * 24)
+        r.adjust(self.at(1))
+        self.assertEqual(self.ac["target_temp"], 19)
 
     def test_night_targets_when_turning_on(self):
         r = self.r
