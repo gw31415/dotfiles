@@ -215,10 +215,8 @@ showDesktopGestureEnabled = false
 # bootstrap を実行する端末に「フルディスクアクセス」か「ほかのアプリのデータへのアクセス」が要る。
 # 反映には macSKK の再起動 (`killall macSKK`、入力メソッドなのですぐ立ち上がり直す) が要る。
 # ユーザー辞書 (Documents/Dictionaries/skk-jisyo.utf8) は学習データなので dotfiles には置かない。
-# goda-skk のユーザー辞書 (~/.skk/user-jisyo.utf8) とはファイルを共有しない。macSKK は学習を最大 60 秒
-# メモリに溜めてから丸ごと書き、外から書き換えられると溜めた分を捨てて読み直すので、2 つが同じファイルに
-# 書くと学習が消える。goda-skk の学習は neoskkd が持つので、今の macSKK からは引けない
-# (macSKK を neoskkd のプロトコルに対応させるまで)。
+# goda-skk の学習は neoskkd (~/.local/state/neoskkd/) が持つので、今の macSKK からは引けない
+# (macSKK を neoskkd のプロトコル EGDP に対応させるまで)。
 [bootstrap.macos.defaults."net.mtgto.inputmethod.macSKK"]
 # ローマ字の配列は Dvorak。
 selectedInputSource = "com.apple.keylayout.Dvorak"
