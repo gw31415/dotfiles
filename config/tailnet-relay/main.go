@@ -1,0 +1,368 @@
+// tailnet-relay: a small stateless MCP server (Streamable HTTP) that reaches
+// into the tailnet for clients that are not on it (claude.ai, through the
+// Cloudflare MCP portal).
+//
+// The relay joins the tailnet as its own node (tsnet, userspace, no root), so
+// what it can reach is decided by the Tailscale policy for that node's tag,
+// not by the machine it runs on. Every outgoing connection (HTTP, SSH, TCP,
+// ping, DNS) goes through that node.
+//
+// The MCP entrance listens on this machine's Tailscale address (like
+// mcp-bridge), or on the relay node itself with -listen tsnet:<port>, and
+// requires a bearer token read from a file that is not in the repository.
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"tailscale.com/tsnet"
+)
+
+const (
+	callTimeout = 50 * time.Second // the portal cuts a tool call at 60 s
+	maxText     = 200_000
+	maxBody     = 8 << 20
+	version     = "0.1.0"
+)
+
+var protocols = []string{"2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"}
+
+type args map[string]any
+
+func (a args) str(key string) string {
+	s, _ := a[key].(string)
+	return s
+}
+
+func (a args) need(key string) (string, error) {
+	s, ok := a[key].(string)
+	if !ok || s == "" {
+		return "", fmt.Errorf("missing argument: %s", key)
+	}
+	return s, nil
+}
+
+// num reads a JSON number argument, or def when it is absent.
+func (a args) num(key string, def, min, max float64) (float64, error) {
+	v, ok := a[key]
+	if !ok || v == nil {
+		return def, nil
+	}
+	f, ok := v.(float64)
+	if !ok {
+		return 0, fmt.Errorf("%s must be a number", key)
+	}
+	if f < min || f > max {
+		return 0, fmt.Errorf("%s must be between %g and %g", key, min, max)
+	}
+	return f, nil
+}
+
+func (a args) boolean(key string) bool {
+	b, _ := a[key].(bool)
+	return b
+}
+
+type content = map[string]any
+
+func text(s string) []content { return []content{{"type": "text", "text": s}} }
+
+func jsonText(v any) []content {
+	b, _ := json.MarshalIndent(v, "", "  ")
+	return text(clip(string(b)))
+}
+
+type tool struct {
+	name, description string
+	schema            map[string]any
+	run               func(context.Context, args) ([]content, error)
+}
+
+type server struct {
+	name  string
+	token string
+	tools []tool
+}
+
+const instructions = "Reaches machines on the owner's tailnet from outside it. The relay is its own tailnet node; the Tailscale policy for its tag decides which hosts and ports it can reach, so a refused or timed-out connection usually means the policy does not allow it. Hosts can be MagicDNS names (short or full), tailnet IPs or addresses behind subnet routers. Start with `peers` to see what is there."
+
+func schema(required []string, props map[string]any) map[string]any {
+	if required == nil {
+		required = []string{}
+	}
+	return map[string]any{"type": "object", "properties": props, "required": required}
+}
+
+func prop(typ, desc string) map[string]any { return map[string]any{"type": typ, "description": desc} }
+
+func clip(s string) string {
+	r := []rune(s)
+	if len(r) <= maxText {
+		return s
+	}
+	return string(r[:maxText]) + fmt.Sprintf("\n[truncated: only the first %d characters are shown]", maxText)
+}
+
+type request struct {
+	ID     json.RawMessage `json:"id"`
+	Method string          `json:"method"`
+	Params json.RawMessage `json:"params"`
+}
+
+// handle answers one JSON-RPC message; nil means it was a notification.
+func (s *server) handle(ctx context.Context, req request) map[string]any {
+	if len(req.ID) == 0 || string(req.ID) == "null" {
+		return nil
+	}
+	ok := func(result any) map[string]any {
+		return map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": result}
+	}
+	fail := func(code int, msg string) map[string]any {
+		return map[string]any{"jsonrpc": "2.0", "id": req.ID, "error": map[string]any{"code": code, "message": msg}}
+	}
+	switch req.Method {
+	case "initialize":
+		var p struct {
+			ProtocolVersion string `json:"protocolVersion"`
+		}
+		json.Unmarshal(req.Params, &p)
+		v := protocols[0]
+		for _, known := range protocols {
+			if known == p.ProtocolVersion {
+				v = known
+			}
+		}
+		return ok(map[string]any{
+			"protocolVersion": v,
+			"capabilities":    map[string]any{"tools": map[string]any{}},
+			"serverInfo":      map[string]any{"name": s.name, "version": version},
+			"instructions":    instructions,
+		})
+	case "ping":
+		return ok(map[string]any{})
+	case "tools/list":
+		list := []map[string]any{}
+		for _, t := range s.tools {
+			list = append(list, map[string]any{"name": t.name, "description": t.description, "inputSchema": t.schema})
+		}
+		return ok(map[string]any{"tools": list})
+	case "tools/call":
+		var p struct {
+			Name      string `json:"name"`
+			Arguments args   `json:"arguments"`
+		}
+		json.Unmarshal(req.Params, &p)
+		for _, t := range s.tools {
+			if t.name != p.Name {
+				continue
+			}
+			if p.Arguments == nil {
+				p.Arguments = args{}
+			}
+			ctx, cancel := context.WithTimeout(ctx, callTimeout)
+			defer cancel()
+			start := time.Now()
+			c, err := t.run(ctx, p.Arguments)
+			log.Printf("tool %s (%s): %v", t.name, time.Since(start).Round(time.Millisecond), errOrOK(err))
+			if err != nil {
+				return ok(map[string]any{"content": text(err.Error()), "isError": true})
+			}
+			return ok(map[string]any{"content": c, "isError": false})
+		}
+		return fail(-32602, "unknown tool")
+	}
+	return fail(-32601, "method not found")
+}
+
+func errOrOK(err error) any {
+	if err == nil {
+		return "ok"
+	}
+	return err
+}
+
+func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	status := http.StatusOK
+	defer func() { log.Printf("%s %s %s %d", r.RemoteAddr, r.Method, r.URL.Path, status) }()
+	reply := func(code int, body any) {
+		status = code
+		if body == nil {
+			w.WriteHeader(code)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(code)
+		json.NewEncoder(w).Encode(body)
+	}
+	if r.URL.Path != "/mcp" {
+		reply(http.StatusNotFound, nil)
+		return
+	}
+	if r.Method != http.MethodPost {
+		reply(http.StatusMethodNotAllowed, nil)
+		return
+	}
+	if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+s.token)) != 1 {
+		reply(http.StatusUnauthorized, nil)
+		return
+	}
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+	if err != nil {
+		reply(http.StatusBadRequest, nil)
+		return
+	}
+	if trimmed := bytes.TrimSpace(raw); len(trimmed) > 0 && trimmed[0] == '[' {
+		var batch []request
+		if json.Unmarshal(raw, &batch) != nil {
+			reply(http.StatusBadRequest, nil)
+			return
+		}
+		out := []map[string]any{}
+		for _, req := range batch {
+			if res := s.handle(r.Context(), req); res != nil {
+				out = append(out, res)
+			}
+		}
+		if len(out) == 0 {
+			reply(http.StatusAccepted, nil)
+			return
+		}
+		reply(http.StatusOK, out)
+		return
+	}
+	var req request
+	if json.Unmarshal(raw, &req) != nil {
+		reply(http.StatusBadRequest, nil)
+		return
+	}
+	if res := s.handle(r.Context(), req); res != nil {
+		reply(http.StatusOK, res)
+		return
+	}
+	reply(http.StatusAccepted, nil)
+}
+
+// tailscaleIP asks the host's tailscale CLI for this machine's IPv4 address.
+func tailscaleIP() (string, error) {
+	out, err := exec.Command("tailscale", "ip", "-4").Output()
+	if err != nil {
+		return "", fmt.Errorf("tailscale ip -4: %w", err)
+	}
+	ip, _, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")
+	if net.ParseIP(ip) == nil {
+		return "", fmt.Errorf("tailscale ip -4: unexpected output %q", ip)
+	}
+	return ip, nil
+}
+
+func readSecret(path string, min int) (string, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	v := strings.TrimSpace(string(b))
+	if len(v) < min {
+		return "", fmt.Errorf("%s: must be at least %d characters", path, min)
+	}
+	return v, nil
+}
+
+func homeDir(parts ...string) string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		log.Fatal(err)
+	}
+	return filepath.Join(append([]string{home}, parts...)...)
+}
+
+func main() {
+	log.SetFlags(0)
+	conf := homeDir(".config", "tailnet-relay")
+	listen := flag.String("listen", "", "MCP entrance: host:port, or tsnet:<port> to listen on the relay node itself (default: this machine's Tailscale IPv4, port 8810)")
+	tokenFile := flag.String("token-file", filepath.Join(conf, "token"), "file holding the bearer token for the MCP entrance")
+	authKeyFile := flag.String("authkey-file", filepath.Join(conf, "authkey"), "file holding a Tailscale auth key; only read while the node is not logged in yet (TS_AUTHKEY works too)")
+	stateDir := flag.String("state", homeDir(".local", "share", "tailnet-relay"), "directory for the relay node's Tailscale state")
+	hostname := flag.String("hostname", "tailnet-relay", "the relay node's name on the tailnet")
+	tags := flag.String("tags", "tag:mcp-relay", "comma-separated tags the relay node advertises")
+	sshKey := flag.String("ssh-key", filepath.Join(conf, "id_ed25519"), "SSH private key offered by ssh_exec, if the file exists (Tailscale SSH needs none)")
+	knownHosts := flag.String("known-hosts", filepath.Join(conf, "known_hosts"), "known_hosts checked by ssh_exec, if the file exists")
+	verbose := flag.Bool("verbose", false, "print tsnet's own logs")
+	flag.Parse()
+
+	token, err := readSecret(*tokenFile, 32)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := os.MkdirAll(*stateDir, 0o700); err != nil {
+		log.Fatal(err)
+	}
+	ts := &tsnet.Server{
+		Dir:      *stateDir,
+		Hostname: *hostname,
+		UserLogf: log.Printf,
+		Logf:     func(string, ...any) {},
+	}
+	if *tags != "" {
+		ts.AdvertiseTags = strings.Split(*tags, ",")
+	}
+	if *verbose {
+		ts.Logf = log.Printf
+	}
+	if os.Getenv("TS_AUTHKEY") == "" && os.Getenv("TS_AUTH_KEY") == "" {
+		if key, err := readSecret(*authKeyFile, 10); err == nil {
+			ts.AuthKey = key
+		} else if !errors.Is(err, os.ErrNotExist) {
+			log.Fatal(err)
+		}
+	}
+	defer ts.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	st, err := ts.Up(ctx)
+	cancel()
+	if err != nil {
+		log.Fatalf("tsnet: %v", err)
+	}
+	log.Printf("relay node %s %v", st.Self.DNSName, st.Self.TailscaleIPs)
+
+	r := &relay{ts: ts, sshKey: *sshKey, knownHosts: *knownHosts}
+	if r.lc, err = ts.LocalClient(); err != nil {
+		log.Fatal(err)
+	}
+	s := &server{name: "tailnet-relay", token: token, tools: r.tools()}
+
+	var ln net.Listener
+	switch {
+	case strings.HasPrefix(*listen, "tsnet:"):
+		ln, err = ts.Listen("tcp", ":"+strings.TrimPrefix(*listen, "tsnet:"))
+	default:
+		if *listen == "" {
+			ip, err := tailscaleIP()
+			if err != nil {
+				log.Fatal(err)
+			}
+			*listen = net.JoinHostPort(ip, "8810")
+		}
+		ln, err = net.Listen("tcp", *listen)
+	}
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Printf("tailnet-relay %s listening on %s", version, *listen)
+	log.Fatal(http.Serve(ln, s))
+}
