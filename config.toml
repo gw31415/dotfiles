@@ -267,6 +267,7 @@ exec "$bin" "$HOME/.skk/SKK-JISYO.myhugejisyo.utf8"
 #   学習の記録は ~/.local/state/neoskkd/ (userdict-goda.jsonl と端末名 device)。
 # - ユーザー辞書の同期 (neoskkd の docs/sync.md): OCI が tailnet の IP:1179 で受け (NEOSKKD_SYNC_LISTEN=1、
 #   config.oci.toml の unit)、Mac がそこへつなぐ (NEOSKKD_SYNC_PEER、config.macos.toml の agent)。
+#   つなぎっぱなしのストリームで、どちらの確定もすぐ届く (ポーリングしない)。
 #   どちらかの記録を作り直しても、もう片方から戻る (両方消したら学習は 0 から)。
 [tasks.neoskkd]
 description = "Build and run neoskkd, the context-aware SKK dictionary server for goda-skk"
