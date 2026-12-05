@@ -35,7 +35,7 @@ type relay struct {
 }
 
 func (r *relay) tools() []tool {
-	return []tool{
+	return append([]tool{
 		r.rexTool(),
 		{
 			name:        "peers",
@@ -99,7 +99,7 @@ func (r *relay) tools() []tool {
 			}),
 			run: r.tcpCheck,
 		},
-	}
+	}, r.rexExtraTools()...)
 }
 
 // ─── peers ────────────────────────────────────────────────────────────────
