@@ -61,10 +61,8 @@
 #      (OOMScoreAdjust=-500。本体の unit は botctl install が上書きするので drop-in にしている)。
 #        sudo systemctl daemon-reload && sudo systemctl restart discord-secretary-bot@prod discord-secretary-bot@dev
 # 9. wakepi (部屋の Raspberry Pi。家電の操作と、Mac に USB キーボードとして挿して Mac を起こす):
-#    - ★ ssh-keygen -t ed25519 -N "" -C agent@vps -f ~/.ssh/agent_ed25519 を作り直し、
-#      公開鍵を pi/deploy.py の AGENT_KEYS に入れて Mac から `mise run pi:apply`
 #    - oci/ssh/config → ~/.ssh/config (0600)。`ssh -F ~/.ssh/config wakepi <コマンド>` で呼ぶ
-#    - ssh-keyscan -t ed25519 wakepi > ~/.ssh/known_hosts.wakepi
+#      (入る先は wakepi の中のノード home。鍵は要らない)
 # 10. 在宅判定 (home-presence、user unit。下の [bootstrap.linux.systemd.units.home-presence]):
 #    iPhone の位置 (OwnTracks) と、Pi の `presence watch` (家の Wi-Fi への接続) を合わせ、
 #    home / away と家からの距離を流す (GET /presence/events)。半径は家電ごとに読む側で決める。

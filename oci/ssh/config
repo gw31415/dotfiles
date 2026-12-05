@@ -1,11 +1,14 @@
-# OCI のエージェントから Pi (wakepi) へ。agent ユーザーは許可したコマンドしか動かせない (pi/ を参照)。
+# OCI のエージェントから Pi (wakepi) の家電へ。入る先は wakepi の中の AI 専用ノード home
+# (config/tailnet-gate)。鍵は無く、Tailscale の身元 (Ama のログインのノード) で通り、
+# 許可したコマンド (agent-gate) しか動かない。
 #   ssh -F ~/.ssh/config wakepi aircon status
 Host wakepi
+  HostName home
   User agent
-  IdentityFile ~/.ssh/agent_ed25519
   IdentitiesOnly yes
-  UserKnownHostsFile ~/.ssh/known_hosts.wakepi
-  StrictHostKeyChecking yes
+  IdentityFile none
+  UserKnownHostsFile ~/.ssh/known_hosts.home
+  StrictHostKeyChecking accept-new
   BatchMode yes
   ConnectTimeout 10
   RequestTTY no

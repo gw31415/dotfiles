@@ -97,8 +97,14 @@ func serve(c io.ReadWriteCloser, gate string, timeout time.Duration) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, gate)
 	cmd.Env = append(os.Environ(), "SSH_ORIGINAL_COMMAND="+s.RawCommand())
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = s, s, s.Stderr()
-	err := cmd.Run()
+	cmd.Stdout, cmd.Stderr = s, s.Stderr()
+	// stdin は自分で流す。cmd.Stdin に渡すと、コマンドが終わってもクライアントが stdin を閉じるまで
+	// Run が返らない (ssh は -n を付けないと閉じないので、接続が残る)。
+	stdin, err := cmd.StdinPipe()
+	if err == nil {
+		go func() { io.Copy(stdin, s); stdin.Close() }()
+		err = cmd.Run()
+	}
 	code := 0
 	var ee *exec.ExitError
 	switch {

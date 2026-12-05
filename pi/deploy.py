@@ -21,7 +21,7 @@ HomeKit の常駐 (homectl-homekit@agent) は systemd で /dev もシステム�
 0. Raspberry Pi Imager で Raspberry Pi OS Lite (32-bit) を焼く。ホスト名 wakepi、ユーザー ama、
    SSH は公開鍵のみ (Mac の鍵)、Wi-Fi、国 JP を Imager で設定する。
 1. Pi で: sudo apt install -y tailscale (apt の source はこの deploy が置くので、先に 2 を流してもよい)
-   ★ sudo tailscale up --hostname=wakepi
+   ★ sudo tailscale up --hostname=wakepi (Tailscale SSH は deploy の最後の operation が有効にする)
 2. Mac で: mise run pi:apply
 3. リモートウェイク用のカーネル部品 (約 6 分。下の KERNEL_MODULES が無いとこの deploy が止まる):
    Pi で gw31415/wakepi の pi/kernel/build.sh <raspberrypi/linux の SHA> → 再起動
@@ -509,3 +509,16 @@ for marker in ['command="sudo -n /usr/local/sbin/wake-mac"', 'command="/usr/loca
     )
 files.link(name="/usr/local/bin/homectl-ssh", path="/usr/local/bin/homectl-ssh", present=False, _sudo=True)
 
+
+# ─── Tailscale SSH (最後に) ───────────────────────────────────────────
+# Mac の Secure Enclave の鍵が無くても、tailnet の Ama のログインの機器から ama で入れるようにする。
+# 有効にすると tailnet から 22 番に来た接続は sshd ではなく Tailscale が受け、誰がどのユーザーで
+# 入れるかは policy の ssh の行だけで決まる (管理画面。今は action check・users ["ama"]。agent を
+# 入れると agent-gate の制限を通らないシェルになるので、足さない)。AI (agent) の入口は別ノード home。
+# この deploy 自体が tailnet の SSH の上で動いているので、切り替えは終わってから少し遅らせて行う。
+if '"RunSSH": true' not in (host.get_fact(Command, "tailscale debug prefs") or ""):
+    server.shell(
+        name="Tailscale SSH を有効にする (5 秒後)",
+        commands=["systemd-run --on-active=5 tailscale set --ssh --accept-risk=lose-ssh"],
+        _sudo=True,
+    )
