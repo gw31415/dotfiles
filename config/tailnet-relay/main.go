@@ -7,29 +7,31 @@
 // not by the machine it runs on. Every outgoing connection (HTTP, SSH, TCP,
 // ping, DNS) goes through that node.
 //
-// The MCP entrance listens on this machine's Tailscale address (like
-// mcp-bridge), or on the relay node itself with -listen tsnet:<port>, and
-// requires a bearer token read from a file that is not in the repository.
+// The MCP entrance listens only on the relay node itself, so Tailscale
+// decides who may call it: whoever the policy lets reach the relay's port,
+// and, with -cap, only callers the policy grants that app capability.
+// There is no token. The caller Tailscale sees is the node
+// that forwards the request (the Cloudflare Tunnel replica), so the people
+// behind it are authenticated by the MCP portal in front of that tunnel.
 package main
 
 import (
 	"bytes"
 	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"log"
-	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"tailscale.com/client/local"
+	"tailscale.com/tailcfg"
 	"tailscale.com/tsnet"
 )
 
@@ -95,11 +97,14 @@ type tool struct {
 
 type server struct {
 	name  string
-	token string
+	lc    *local.Client
+	cap   tailcfg.PeerCapability // required of callers; empty: the policy's reachability alone
 	tools []tool
+	// authorize names the caller and says whether it may call; tests replace it.
+	authorize func(*http.Request) (string, bool)
 }
 
-const instructions = "Reaches machines on the owner's tailnet from outside it. The relay is its own tailnet node; the Tailscale policy for its tag decides which hosts and ports it can reach, so a refused or timed-out connection usually means the policy does not allow it. Hosts can be MagicDNS names (short or full), tailnet IPs or addresses behind subnet routers. Start with `peers` to see what is there."
+const instructions = "Reaches machines on the owner's tailnet from outside it. The relay is its own tailnet node; the Tailscale policy decides which hosts and ports it can reach, so a refused or timed-out connection may mean the policy does not allow it. Hosts can be MagicDNS names (short or full), tailnet IPs or addresses behind subnet routers. Start with `peers` to see what is there."
 
 func schema(required []string, props map[string]any) map[string]any {
 	if required == nil {
@@ -196,9 +201,27 @@ func errOrOK(err error) any {
 	return err
 }
 
+// caller asks Tailscale who is on the other end and whether the policy
+// grants it the capability.
+func (s *server) caller(r *http.Request) (string, bool) {
+	who, err := s.lc.WhoIs(r.Context(), r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr + " (unknown: " + err.Error() + ")", false
+	}
+	name := r.RemoteAddr
+	if who.Node != nil {
+		name = strings.TrimSuffix(who.Node.Name, ".")
+	}
+	if who.UserProfile != nil && who.Node != nil && !who.Node.IsTagged() {
+		name += " (" + who.UserProfile.LoginName + ")"
+	}
+	return name, s.cap == "" || who.CapMap.HasCapability(s.cap)
+}
+
 func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	status := http.StatusOK
-	defer func() { log.Printf("%s %s %s %d", r.RemoteAddr, r.Method, r.URL.Path, status) }()
+	from := r.RemoteAddr
+	defer func() { log.Printf("%s %s %s %d", from, r.Method, r.URL.Path, status) }()
 	reply := func(code int, body any) {
 		status = code
 		if body == nil {
@@ -217,8 +240,10 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply(http.StatusMethodNotAllowed, nil)
 		return
 	}
-	if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+s.token)) != 1 {
-		reply(http.StatusUnauthorized, nil)
+	name, allowed := s.authorize(r)
+	from = name
+	if !allowed {
+		reply(http.StatusForbidden, nil)
 		return
 	}
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
@@ -257,19 +282,6 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	reply(http.StatusAccepted, nil)
 }
 
-// tailscaleIP asks the host's tailscale CLI for this machine's IPv4 address.
-func tailscaleIP() (string, error) {
-	out, err := exec.Command("tailscale", "ip", "-4").Output()
-	if err != nil {
-		return "", fmt.Errorf("tailscale ip -4: %w", err)
-	}
-	ip, _, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")
-	if net.ParseIP(ip) == nil {
-		return "", fmt.Errorf("tailscale ip -4: unexpected output %q", ip)
-	}
-	return ip, nil
-}
-
 func readSecret(path string, min int) (string, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -293,21 +305,17 @@ func homeDir(parts ...string) string {
 func main() {
 	log.SetFlags(0)
 	conf := homeDir(".config", "tailnet-relay")
-	listen := flag.String("listen", "", "MCP entrance: host:port, or tsnet:<port> to listen on the relay node itself (default: this machine's Tailscale IPv4, port 8810)")
-	tokenFile := flag.String("token-file", filepath.Join(conf, "token"), "file holding the bearer token for the MCP entrance")
+	port := flag.Int("port", 8810, "port of the MCP entrance on the relay node")
+	capName := flag.String("cap", "", "app capability the policy must grant a caller, e.g. github.com/gw31415/dotfiles/cap/tailnet-relay (empty: anyone the policy lets reach the port)")
 	authKeyFile := flag.String("authkey-file", filepath.Join(conf, "authkey"), "file holding a Tailscale auth key; only read while the node is not logged in yet (TS_AUTHKEY works too)")
 	stateDir := flag.String("state", homeDir(".local", "share", "tailnet-relay"), "directory for the relay node's Tailscale state")
 	hostname := flag.String("hostname", "tailnet-relay", "the relay node's name on the tailnet")
-	tags := flag.String("tags", "tag:mcp-relay", "comma-separated tags the relay node advertises")
+	tags := flag.String("tags", "", "comma-separated tags the relay node advertises, e.g. tag:mcp-relay (the policy needs tagOwners for them)")
 	sshKey := flag.String("ssh-key", filepath.Join(conf, "id_ed25519"), "SSH private key offered by ssh_exec, if the file exists (Tailscale SSH needs none)")
 	knownHosts := flag.String("known-hosts", filepath.Join(conf, "known_hosts"), "known_hosts checked by ssh_exec, if the file exists")
 	verbose := flag.Bool("verbose", false, "print tsnet's own logs")
 	flag.Parse()
 
-	token, err := readSecret(*tokenFile, 32)
-	if err != nil {
-		log.Fatal(err)
-	}
 	if err := os.MkdirAll(*stateDir, 0o700); err != nil {
 		log.Fatal(err)
 	}
@@ -340,29 +348,18 @@ func main() {
 	}
 	log.Printf("relay node %s %v", st.Self.DNSName, st.Self.TailscaleIPs)
 
-	r := &relay{ts: ts, sshKey: *sshKey, knownHosts: *knownHosts}
-	if r.lc, err = ts.LocalClient(); err != nil {
-		log.Fatal(err)
-	}
-	s := &server{name: "tailnet-relay", token: token, tools: r.tools()}
-
-	var ln net.Listener
-	switch {
-	case strings.HasPrefix(*listen, "tsnet:"):
-		ln, err = ts.Listen("tcp", ":"+strings.TrimPrefix(*listen, "tsnet:"))
-	default:
-		if *listen == "" {
-			ip, err := tailscaleIP()
-			if err != nil {
-				log.Fatal(err)
-			}
-			*listen = net.JoinHostPort(ip, "8810")
-		}
-		ln, err = net.Listen("tcp", *listen)
-	}
+	lc, err := ts.LocalClient()
 	if err != nil {
 		log.Fatal(err)
 	}
-	log.Printf("tailnet-relay %s listening on %s", version, *listen)
+	r := &relay{ts: ts, lc: lc, sshKey: *sshKey, knownHosts: *knownHosts}
+	s := &server{name: "tailnet-relay", lc: lc, cap: tailcfg.PeerCapability(*capName), tools: r.tools()}
+	s.authorize = s.caller
+
+	ln, err := ts.Listen("tcp", fmt.Sprintf(":%d", *port))
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Printf("tailnet-relay %s listening on %s:%d (capability %q)", version, strings.TrimSuffix(st.Self.DNSName, "."), *port, *capName)
 	log.Fatal(http.Serve(ln, s))
 }

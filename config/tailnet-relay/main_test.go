@@ -8,23 +8,18 @@ import (
 	"testing"
 )
 
-func TestEntranceNeedsToken(t *testing.T) {
-	s := &server{name: "t", token: strings.Repeat("x", 32), tools: (&relay{}).tools()}
+func TestEntranceAsksTailscale(t *testing.T) {
+	s := &server{name: "t", tools: (&relay{}).tools()}
 	body := `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
-	for _, c := range []struct {
-		auth string
-		want int
-	}{{"", 401}, {"Bearer nope", 401}, {"Bearer " + s.token, 200}} {
-		req := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(body))
-		if c.auth != "" {
-			req.Header.Set("Authorization", c.auth)
-		}
+	for _, allowed := range []bool{false, true} {
+		s.authorize = func(*http.Request) (string, bool) { return "tunnel", allowed }
 		w := httptest.NewRecorder()
-		s.ServeHTTP(w, req)
-		if w.Code != c.want {
-			t.Errorf("auth %q: got %d, want %d", c.auth, w.Code, c.want)
+		s.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(body)))
+		want := map[bool]int{false: 403, true: 200}[allowed]
+		if w.Code != want {
+			t.Errorf("allowed %v: got %d, want %d", allowed, w.Code, want)
 		}
-		if c.want == 200 && !strings.Contains(w.Body.String(), `"ssh_exec"`) {
+		if allowed && !strings.Contains(w.Body.String(), `"ssh_exec"`) {
 			t.Errorf("tools/list lacks ssh_exec: %s", w.Body)
 		}
 	}

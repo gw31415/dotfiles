@@ -167,9 +167,10 @@ working_directory = "{{ env.HOME }}"
 restart = "always"
 
 # tailnet の中へ届く MCP サーバー (config/tailnet-relay、Go + tsnet の 1 バイナリ)。
-# 自分自身が tailnet のノード tailnet-relay (tag:mcp-relay) になり、届く先はそのタグの ACL で絞る。
-# 入口はこのマシンの Tailscale のアドレス:8810 (mcp-bridge と同じく Cloudflare の MCP ポータルの上流)。
-# ★ ~/.config/tailnet-relay/token と、初回だけ authkey (tag:mcp-relay 付き) を手で置く。
+# 自分自身が tailnet のノード tailnet-relay になり、入口はそのノードの :8810/mcp。トークンは無く、
+# 誰が呼べるか・どこへ届くかは Tailscale の policy に任せる (今は絞っていない)。
+# Cloudflare の MCP ポータルの上流 (mcp-bridge と同じトンネル越し)。
+# ★ 初回だけ tailnet へのログインが要る: ~/.config/tailnet-relay/authkey を置くか、journal のログイン URL を開く。
 #   ノードの状態は ~/.local/share/tailnet-relay/。policy の書き方は config/tailnet-relay/README.md。
 [tasks.tailnet-relay]
 description = "Build and run the MCP server that reaches into the tailnet"
