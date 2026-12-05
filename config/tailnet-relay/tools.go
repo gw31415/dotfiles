@@ -38,7 +38,7 @@ func (r *relay) tools() []tool {
 		r.rexTool(),
 		{
 			name:        "peers",
-			description: "List the nodes on the tailnet as the relay sees them: name, MagicDNS name, addresses, OS, tags, online state and subnet routes.",
+			description: "List the nodes on the tailnet as the relay sees them: name, MagicDNS name, addresses, OS, tags, online state, connection (direct or DERP) and subnet routes, and how to operate each: rex_label (use the rex tool with that server) and tailscale_ssh (use ssh_exec with that host).",
 			schema:      schema(nil, map[string]any{"online_only": prop("boolean", "Only list nodes that are online.")}),
 			run:         r.peers,
 		},
@@ -119,7 +119,10 @@ func (r *relay) peers(ctx context.Context, a args) ([]content, error) {
 		LastSeen   string   `json:"last_seen,omitempty"`
 		ExitNode   bool     `json:"exit_node_option,omitempty"`
 		Connection string   `json:"connection,omitempty"`
+		RexLabel   string   `json:"rex_label,omitempty"`
+		SSH        bool     `json:"tailscale_ssh,omitempty"`
 	}
+	rexLabels := r.rexLabels(ctx)
 	var out []node
 	for _, p := range st.Peer {
 		if a.boolean("online_only") && !p.Online {
@@ -140,6 +143,8 @@ func (r *relay) peers(ctx context.Context, a args) ([]content, error) {
 		if !p.Online && !p.LastSeen.IsZero() {
 			n.LastSeen = p.LastSeen.Format(time.RFC3339)
 		}
+		n.RexLabel = rexLabels[n.DNSName]
+		n.SSH = len(p.SSH_HostKeys) > 0
 		switch {
 		case p.CurAddr != "":
 			n.Connection = "direct " + p.CurAddr

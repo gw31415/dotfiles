@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -30,6 +31,50 @@ func (r *relay) rexTool() tool {
 
 var str = map[string]any{"type": "string"}
 
+// rexLabels maps a node's MagicDNS name to its label in `rex hosts`.
+func (r *relay) rexLabels(ctx context.Context) map[string]string {
+	out := map[string]string{}
+	cmd, err := r.rexCmd(ctx, "hosts", "list", "--json")
+	if err != nil {
+		return out
+	}
+	raw, err := cmd.Output()
+	if err != nil {
+		return out
+	}
+	var doc struct {
+		Hosts []struct {
+			Host struct {
+				Label     string   `json:"label"`
+				Endpoints []string `json:"endpoints"`
+			} `json:"host"`
+		} `json:"hosts"`
+	}
+	if json.Unmarshal(raw, &doc) != nil {
+		return out
+	}
+	for _, h := range doc.Hosts {
+		for _, e := range h.Host.Endpoints {
+			if u, err := url.Parse(e); err == nil && u.Hostname() != "" {
+				out[strings.TrimSuffix(u.Hostname(), ".")] = h.Host.Label
+			}
+		}
+	}
+	return out
+}
+
+// rexCmd prepares the rex CLI with its connections routed through the relay node.
+func (r *relay) rexCmd(ctx context.Context, argv ...string) (*exec.Cmd, error) {
+	addr, cred, _, err := r.ts.Loopback()
+	if err != nil {
+		return nil, fmt.Errorf("tsnet proxy: %w", err)
+	}
+	proxy := (&url.URL{Scheme: "socks5", User: url.UserPassword("tsnet", cred), Host: addr}).String()
+	cmd := exec.CommandContext(ctx, r.rexBin, argv...)
+	cmd.Env = append(os.Environ(), "HTTPS_PROXY="+proxy, "HTTP_PROXY="+proxy, "NO_PROXY=", "REX_SERVER=")
+	return cmd, nil
+}
+
 func (r *relay) rex(ctx context.Context, a args) ([]content, error) {
 	server, err := a.need("server")
 	if err != nil {
@@ -47,13 +92,10 @@ func (r *relay) rex(ctx context.Context, a args) ([]content, error) {
 		}
 		argv = append(argv, s)
 	}
-	addr, cred, _, err := r.ts.Loopback()
+	cmd, err := r.rexCmd(ctx, argv...)
 	if err != nil {
-		return nil, fmt.Errorf("tsnet proxy: %w", err)
+		return nil, err
 	}
-	proxy := (&url.URL{Scheme: "socks5", User: url.UserPassword("tsnet", cred), Host: addr}).String()
-	cmd := exec.CommandContext(ctx, r.rexBin, argv...)
-	cmd.Env = append(os.Environ(), "HTTPS_PROXY="+proxy, "HTTP_PROXY="+proxy, "NO_PROXY=", "REX_SERVER=")
 	if s := a.str("stdin"); s != "" {
 		cmd.Stdin = strings.NewReader(s)
 	}
