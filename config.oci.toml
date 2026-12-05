@@ -16,13 +16,10 @@
 #  ログインや、発行し直すのが簡単なトークンは控えず、作り直すときに発行し直す)
 #
 # 0. 新しいインスタンス (Ubuntu, arm64)。ユーザーは ubuntu (uid 1001)。
-#    外からは何も受けない (2026-12-05 に閉じた)。入口は tailnet (Rex・ssh・tsshd) と
-#    Cloudflare Tunnel (外向き接続) だけ。tailscale0 は tailscaled の ts-input が通す。
-#    - iptables: oci/iptables/rules.v4・rules.v6 → /etc/iptables/ (netfilter-persistent が読む)。
-#      v4 はイメージ既定のまま (22 は残すが Security List で落ちる)。tsshd 用の
-#      udp 61001-61999 は開けない (tailnet 越しなら要らない)。v6 も同じ形で既定拒否。
-#    - OCI の Security List も ingress は開けない (22・udp 61001-61999 も不要)。
-#    - rpcbind は使わない (NFS なし): sudo systemctl mask --now rpcbind.socket rpcbind.service
+#    iptables はイメージ既定に加えて udp 61001-61999 (tsshd) を開ける:
+#      /etc/iptables/rules.v4 の `--dport 22` の次に
+#      `-A INPUT -p udp -m udp --dport 61001:61999 -j ACCEPT` を足し、
+#      OCI の Security List でも同じ範囲を開ける。
 # 1. dotfiles: README の手順 (mise を /usr/local/bin に入れ、--adopt、
 #    `env = ["oci"]`、`mise bootstrap`)。そのあと `sudo loginctl enable-linger ubuntu`
 #    (rsplug-watch の user unit をログアウト後も動かすため)。
