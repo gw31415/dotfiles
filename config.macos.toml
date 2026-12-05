@@ -74,6 +74,7 @@ SSH_SK_PROVIDER = "/usr/lib/ssh-keychain.dylib"
 # "brew-cask:ghostty" = "latest"
 "brew-cask:gnucash" = "latest"
 "brew-cask:google-chrome" = "latest"
+"brew-cask:gw31415/tap/amacskk" = "latest"
 "brew-cask:gw31415/tap/dopa" = "latest"
 "brew-cask:gw31415/tap/ng" = "latest"
 "brew-cask:iloader" = "latest"
@@ -475,33 +476,17 @@ uvx --from pyinfra==3.11.3 pyinfra --diff inventory.py deploy.py'''
 description = "Build the homectl CLIs for the Pi (printer with MuPDF statically linked)"
 run = "{{ env.HOME }}/.config/mise/pi/build-homectl.sh"
 
-# amacSKK (macSKK の EGDP 対応のフォーク github.com/gw31415/amacSKK。bundle ID は
-# io.github.gw31415.inputmethod.amacSKK) の公証済みのリリースの最新を ~/Library/Input Methods/amacSKK.app に入れ、
-# 再起動する。リリースはフォークの Actions (release.yml、手動起動) が upstream の最新リリースに追従して作る。
-# amacSKK の入力メニューが、追従待ち・新しいリリース・Actions の失敗を知らせる。
-# 新しい入力メソッドとして初めて入れたときは、システム設定の「入力ソース」で amacSKK の入力モードを足す。
+# amacSKK (macSKK の EGDP 対応のフォーク github.com/gw31415/amacSKK) は上の brew-cask:gw31415/tap/amacskk で入れる。
+# リリースはフォークの Actions (release.yml、手動起動) が upstream の最新リリースに追従して作り、
+# amacSKK の入力メニューが追従待ち・新しいビルド・Actions の失敗を知らせる。
+# cask は版付きで、release.yml が tap の Casks/amacskk.rb を上げるので、更新は `brew upgrade --cask amacskk`。初めて入れたときはシステム設定の「入力ソース」で足す。
 # フォークは upstream (mtgto/macSKK) に PR を送らない。
-[tasks.macskk]
-description = "Install the latest notarized release of amacSKK into ~/Library/Input Methods"
-run = '''
-set -eu
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
-curl -fsSL -o "$tmp/amacSKK.zip" https://github.com/gw31415/amacSKK/releases/latest/download/amacSKK.zip
-ditto -x -k "$tmp/amacSKK.zip" "$tmp"
-spctl -a -t exec -vv "$tmp/amacSKK.app"
-dest="$HOME/Library/Input Methods/amacSKK.app"
-rm -rf "$dest"
-ditto "$tmp/amacSKK.app" "$dest"
-killall amacSKK 2>/dev/null || true
-'''
-
-# リリースを待たずに、手元で amacSKK の main をビルドし、Developer ID で署名・公証して入れる。
+# 次は、リリースを待たずに手元で amacSKK の main をビルドし、Developer ID で署名・公証して入れるタスク。
 # Xcode と、キーチェーンの「Developer ID Application」の証明書が要る。
 # ★ 公証には notarytool の keychain profile が要る (既定の名前は amacskk、MACSKK_NOTARY_PROFILE で変える)。
 #   作り直すときは App Store Connect の API キーで
 #   `xcrun notarytool store-credentials amacskk --key <AuthKey_*.p8> --key-id <Key ID> --issuer <Issuer ID>`。
-[tasks."macskk:build"]
+[tasks."amacskk:build"]
 description = "Build amacSKK's main locally, notarize it and install it into ~/Library/Input Methods"
 run = '''
 set -eu
