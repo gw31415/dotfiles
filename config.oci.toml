@@ -167,11 +167,14 @@ working_directory = "{{ env.HOME }}"
 restart = "always"
 
 # tailnet の中へ届く MCP サーバー (config/tailnet-relay、Go + tsnet の 1 バイナリ)。
-# 自分自身が tailnet のノード tailnet-relay になり、入口はそのノードの :8810/mcp。トークンは無く、
-# 誰が呼べるか・どこへ届くかは Tailscale の policy に任せる (今は絞っていない)。
-# Cloudflare の MCP ポータルの上流 (mcp-bridge と同じトンネル越し)。
+# 自分自身が tailnet のノード tailnet-relay になり、外への通信は全部そのノードから出る (今は policy で絞っていない)。
+# claude.ai からの入口は https://tailnet-relay.amas.dev/mcp: 専用の Cloudflare Tunnel (dashboard 管理) が
+# 127.0.0.1:8810 へ流し、手前の Access アプリ tailnet-relay (managed OAuth) が認証する。トークンは無い。
+# relay も cloudflared も Access の JWT (下の AUD) を確かめる。MCP ポータル mcp.amas.dev に上流として登録してある。
+# Cloudflare 側の作り方と作り直し方は config/tailnet-relay/README.md。
+# ★ ~/.config/tailnet-relay/tunnel-token (`cf tunnels token get <tunnel tailnet-relay の id>`) を手で置く。
 # ★ 初回だけ tailnet へのログインが要る: ~/.config/tailnet-relay/authkey を置くか、journal のログイン URL を開く。
-#   ノードの状態は ~/.local/share/tailnet-relay/。policy の書き方は config/tailnet-relay/README.md。
+#   ノードの状態は ~/.local/share/tailnet-relay/。
 [tasks.tailnet-relay]
 description = "Build and run the MCP server that reaches into the tailnet"
 dir = "{{ env.HOME }}/.config/mise/config/tailnet-relay"
@@ -179,13 +182,25 @@ run = '''
 set -eu
 bin="${XDG_CACHE_HOME:-$HOME/.cache}/tailnet-relay/tailnet-relay"
 CGO_ENABLED=0 go build -trimpath -o "$bin" .
-exec "$bin"
+exec "$bin" -local 127.0.0.1:8810 -access-team gw31415.cloudflareaccess.com \
+  -access-aud fd8a3ab6312c175daa9df76fd7e7c17a348905b1792d57bb1044864e37db8fe9
 '''
+
+[tasks."tailnet-relay:tunnel"]
+description = "Run the Cloudflare Tunnel in front of tailnet-relay"
+run = 'exec cloudflared tunnel --no-autoupdate run --token-file "$HOME/.config/tailnet-relay/tunnel-token"'
 
 [bootstrap.linux.systemd.units.tailnet-relay]
 description = "MCP server that reaches into the tailnet"
 exec_start = "/usr/local/bin/mise run tailnet-relay"
 environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
+working_directory = "{{ env.HOME }}"
+restart = "always"
+
+[bootstrap.linux.systemd.units.tailnet-relay-tunnel]
+description = "Cloudflare Tunnel in front of tailnet-relay"
+exec_start = "/usr/local/bin/mise run tailnet-relay:tunnel"
+environment = { PATH = "/usr/local/bin:/usr/bin:/bin" }
 working_directory = "{{ env.HOME }}"
 restart = "always"
 

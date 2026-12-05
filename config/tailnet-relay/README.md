@@ -3,8 +3,18 @@
 claude.ai のように tailnet に入っていないクライアントから、tailnet の中の機器に届くための MCP サーバー (Go の 1 バイナリ、状態は tsnet のノードの鍵だけ)。
 
 - 自分自身が tsnet で tailnet のノード `tailnet-relay` になる。HTTP・SSH・TCP・ping・DNS は全部このノードから出るので、届く先はホストではなくこのノードへの policy で決まる。root も tailscaled も要らない。
-- 入口は relay ノード自身の `:8810/mcp` (Streamable HTTP、状態なし) だけ。トークンは無く、誰が呼べるかは Tailscale に任せる: policy でこのポートに届くノードなら呼べる。`-cap <名前>` を付けると、policy の grant でその app capability を与えたノードだけに絞れる。
-- Cloudflare の MCP ポータルの上流にして、トンネル `mcp-bridge:tunnel` (Mac・OCI のホストの tailscaled 越し) から届く。Tailscale から見た呼び出し元はトンネルを動かすノードなので、その先の人の認証はポータル側 (Cloudflare Access) が担う。
+- 入口は 2 つ。どちらもトークンは無い。
+  - `-local 127.0.0.1:8810`: claude.ai からの入口。Cloudflare Tunnel が流してくる。`-access-team`・`-access-aud` を付けると、Cloudflare Access の JWT (`Cf-Access-Jwt-Assertion`) が正しいリクエストにしか答えない。
+  - relay ノード自身の `:8810`: tailnet の中から。誰が呼べるかは Tailscale の policy に任せる。`-cap <名前>` を付けると、grant でその app capability を与えたノードだけに絞れる。
+
+## Cloudflare 側 (dotfiles では宣言できないので、ここに作り方を書く。アカウント gw31415)
+
+- Tunnel `tailnet-relay` (dashboard 管理、`--config-source cloudflare`)。ingress は `tailnet-relay.amas.dev` → `http://127.0.0.1:8810` で、originRequest の access を required (team `gw31415`、AUD は下のアプリ)。残りは `http_status:404`。OCI の user unit `tailnet-relay-tunnel` が `--token-file` で動かす。
+- DNS: `tailnet-relay.amas.dev` CNAME `<tunnel id>.cfargotunnel.com` (proxied)。
+- Access アプリ `tailnet-relay` (self_hosted、domain `tailnet-relay.amas.dev`、policy は再利用の「プロジェクトオーナー」、managed OAuth を有効)。AUD は `config.oci.toml` の `tasks.tailnet-relay` に書いてある。
+- MCP サーバー `tailnet-relay` (HTTP URL `https://tailnet-relay.amas.dev/mcp`、OAuth) を MCP ポータル `home` (mcp.amas.dev) に足す。
+- 作り直すとき: Tunnel を作り直したら token を置き直す。Access アプリを作り直したら AUD が変わるので `tasks.tailnet-relay` と Tunnel の audTag を直す。
+- Pi などへ移すときは、relay と `tailnet-relay:tunnel` を一緒に移し、`~/.local/share/tailnet-relay/` (ノードの鍵) と tunnel-token を持っていけば URL もノードもそのまま。
 
 ## 道具
 
@@ -19,13 +29,14 @@ claude.ai のように tailnet に入っていないクライアントから、t
 
 ## git に置かないもの (どれも `~/.config/tailnet-relay/`、0600)
 
+- `tunnel-token`: Tunnel `tailnet-relay` の token (`cf tunnels token get <id>`)。
 - `authkey` (任意): 初回だけ使う Tailscale の auth key。無ければ journal に出るログイン URL を開いてもよい。ログインしたら消してよい (状態は `~/.local/share/tailnet-relay/`)。タグを付けないノードは鍵の期限が切れるので、管理画面で Disable key expiry にする。
 - `id_ed25519` (任意): Tailscale SSH でない機器に入るための鍵。公開鍵を相手の authorized_keys に置く。
 - `known_hosts` (任意): あれば ssh_exec がホスト鍵を照合する。無ければ照合せず、指紋を結果に添える (WireGuard の中なので相手のノードは確か)。
 
 ## Tailscale の policy (管理画面で手で書く。この repo では宣言しない)
 
-今は絞っていない (2026-12-05、tailnet の中なら無制限でよいという方針)。既定の allow-all のままで、relay はどこにでも届き、どのノードからでも呼べる。絞るときは `-tags tag:mcp-relay` で起動し直して、たとえば:
+今は絞っていない (2026-12-05、tailnet の中なら無制限でよいという方針)。既定の allow-all のままで、relay はどこにでも届き、tailnet のどのノードからでも呼べる。絞るときは `-tags tag:mcp-relay` で起動し直して、たとえば:
 
 ```jsonc
 "tagOwners": { "tag:mcp-relay": ["autogroup:admin"] },
