@@ -1,6 +1,12 @@
-github.com/Shougo/goda-skk.vim v0.0.0-20261201202322-3c832652970c h1:kBhMCsJPElfn6TMA1xy7U1IAbiMDeYv6MU7V9GaBxHw=
-github.com/Shougo/goda-skk.vim v0.0.0-20261201202322-3c832652970c/go.mod h1:eKHgyL+pLnkPbWoVEAETjxpOXpWxxazDcjpaMb9r2H0=
+github.com/Shougo/goda-skk.vim v0.23.0 h1:uvVkyNyKoyOoqFVls+jA/RBHlICAU8xPCY8qF+tObHc=
+github.com/Shougo/goda-skk.vim v0.23.0/go.mod h1:eKHgyL+pLnkPbWoVEAETjxpOXpWxxazDcjpaMb9r2H0=
 github.com/Shougo/goda.vim v0.14.2 h1:5ZhPCpkmhPxjBLcgtWubRJ4rnaU7TdbQyNycDCvU6dY=
 github.com/Shougo/goda.vim v0.14.2/go.mod h1:ohGPksso9XrqpdVRLS3TzoUtz2x3yMT8x+x+MnMpbM8=
+github.com/fsnotify/fsnotify v1.10.1 h1:b0/UzAf9yR5rhf3RPm9gf3ehBPpf0oZKIjtpKrx59Ho=
+github.com/fsnotify/fsnotify v1.10.1/go.mod h1:TLheqan6HD6GBK6PrDWyDPBaEV8LspOxvPSjC+bVfgo=
+github.com/gw31415/neoskkd v0.0.0-20261205114547-ff457e9531ec h1:GAP8X5NyfrAiz47k1pw+ECsp1ZS79Zh3OPmZCxQFCLo=
+github.com/gw31415/neoskkd v0.0.0-20261205114547-ff457e9531ec/go.mod h1:TafernCR2Mb3lqvPOoJtlA1vlYeSLYaBjwOtG9/+7Rw=
+golang.org/x/sys v0.13.0 h1:Af8nKPmuFypiUBjVoU9V20FiaFXOcuZI21p0ycVYYGE=
+golang.org/x/sys v0.13.0/go.mod h1:oPkhp1MJrh7nUepCBck5+mAzfO9JrbApNNgaTdGDITg=
 golang.org/x/text v0.44.0 h1:YItdp/mQNGnsmrgpcdA5yQ3bnRxCfo/Tj/iByGW9GGo=
 golang.org/x/text v0.44.0/go.mod h1:S4FR1waQ9LbjQTls97SyRjDaUUVkaM+cXwwuG/G+MwY=

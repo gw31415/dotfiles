@@ -102,13 +102,49 @@ environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/local/bin:/u
 working_directory = "{{ env.HOME }}"
 restart = "on-failure"
 
-# goda-skk が myhugejisyo を引く共有の SKK サーバー (config.toml の tasks.skkserv、127.0.0.1:1178)。
-[bootstrap.linux.systemd.units.skkserv]
-description = "Shared SKK server for goda-skk"
-exec_start = "/usr/local/bin/mise run skkserv"
+# goda-skk の辞書サーバー neoskkd (下の tasks.neoskkd)。OCI では共有の SKK サーバー (skkserv) は使わない。
+[bootstrap.linux.systemd.units.neoskkd]
+description = "neoskkd: SKK dictionary server ordering candidates by context, for goda-skk"
+exec_start = "/usr/local/bin/mise run neoskkd"
 environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
 working_directory = "{{ env.HOME }}"
 restart = "on-failure"
+
+# neoskkd (github.com/gw31415/neoskkd): myhugejisyo の候補を、カーソルの前の文に合わせて
+# shuntelligence (変換モデル) で並べ替える辞書サーバー。goda-skk の設定 (config/goda-skk/main.go) が
+# Linux ではこれだけを辞書にする。ソケットは ~/.local/state/neoskkd/neoskkd.sock。
+# - 版は config/goda-skk/go.mod の tool で決める (クライアントの neoskkdict と同じ版)。上げるときは
+#   config/goda-skk で `go get -tool github.com/gw31415/neoskkd/cmd/neoskkd@main`。cgo (C++17) なので g++ が要る。
+# - モデルと変換用の辞書は shuntelligence Open v1 の Release から取り、SHA-256 を確かめる (~/.local/share/neoskkd)。
+# - ユーザー辞書: goda-skk が ~/.skk/user-jisyo.utf8 に書いた学習を取り込んで、そのファイルを空にする。
+#   学習の記録は ~/.local/state/neoskkd/ (userdict-goda.jsonl と端末名 device)。作り直したら記録が消え、
+#   学習は 0 からになる (控えていない)。
+[tasks.neoskkd]
+description = "Build and run neoskkd, the context-aware SKK dictionary server for goda-skk"
+dir = "{{ env.HOME }}/.config/mise/config/goda-skk"
+run = '''
+set -eu
+models="$HOME/.local/share/neoskkd"
+state="$HOME/.local/state/neoskkd"
+bin="${XDG_CACHE_HOME:-$HOME/.cache}/neoskkd/neoskkd"
+mkdir -p "$models" "$state"
+r=https://github.com/shuntilettuce/Japanese-IME-for-HarmonyOS-next/releases/download/shuntelligence-open-v1
+get() { # get FILE SHA256
+  if [ ! -f "$models/$1" ]; then
+    curl -fL --retry 3 -o "$models/$1.part" "$r/$1"
+    mv "$models/$1.part" "$models/$1"
+  fi
+  echo "$2  $models/$1" | sha256sum -c --quiet -
+}
+get kkc_lex_clean.bin d39c3ac8ed890d4fe81723d318cc26abd204eedd169de7fa11f3af8e7247dfb5
+get kkc_variants_clean.tsv ea3d41dc049f7b84a93e6d2a843db5655bc336650f61ef5f2b33d317f2749fb4
+get shuntelligence-open-S9.bin 38bb28a57010e73b3f45db02c40fe0527c091139f89f083d01c78f19d5999dca
+go build -o "$bin" github.com/gw31415/neoskkd/cmd/neoskkd
+exec "$bin" --socket "$state/neoskkd.sock" --state "$state" \
+  --model "$models/shuntelligence-open-S9.bin" \
+  --dict "$HOME/.skk/SKK-JISYO.myhugejisyo.utf8" \
+  --user-dict "goda=$HOME/.skk/user-jisyo.utf8"
+'''
 
 # 在宅判定 (手順 10)。設定 (~/.config/home-presence/config.json) が無ければ何もせずに終わる。
 [bootstrap.linux.systemd.units.home-presence]
