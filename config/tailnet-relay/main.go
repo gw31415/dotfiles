@@ -101,11 +101,17 @@ type server struct {
 	lc    *local.Client
 	cap   tailcfg.PeerCapability // required of callers; empty: the policy's reachability alone
 	tools []tool
+	ups   []*upstream
 	// authorize names the caller and says whether it may call; tests replace it.
 	authorize func(*http.Request) (string, bool)
 }
 
 const instructions = "Reaches machines on the owner's tailnet from outside it. The relay is its own tailnet node; the Tailscale policy decides which hosts and ports it can reach, so a refused or timed-out connection may mean the policy does not allow it. Hosts can be MagicDNS names (short or full), tailnet IPs or addresses behind subnet routers. Start with `peers` to see what is there."
+
+// allTools is the relay's own tools and those of every upstream.
+func (s *server) allTools(ctx context.Context) []tool {
+	return append(append([]tool{}, s.tools...), upstreamTools(ctx, s.ups)...)
+}
 
 func schema(required []string, props map[string]any) map[string]any {
 	if required == nil {
@@ -157,13 +163,13 @@ func (s *server) handle(ctx context.Context, req request) map[string]any {
 			"protocolVersion": v,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
 			"serverInfo":      map[string]any{"name": s.name, "version": version},
-			"instructions":    instructions,
+			"instructions":    s.instructions(ctx),
 		})
 	case "ping":
 		return ok(map[string]any{})
 	case "tools/list":
 		list := []map[string]any{}
-		for _, t := range s.tools {
+		for _, t := range s.allTools(ctx) {
 			list = append(list, map[string]any{"name": t.name, "description": t.description, "inputSchema": t.schema})
 		}
 		return ok(map[string]any{"tools": list})
@@ -173,7 +179,7 @@ func (s *server) handle(ctx context.Context, req request) map[string]any {
 			Arguments args   `json:"arguments"`
 		}
 		json.Unmarshal(req.Params, &p)
-		for _, t := range s.tools {
+		for _, t := range s.allTools(ctx) {
 			if t.name != p.Name {
 				continue
 			}
@@ -193,6 +199,14 @@ func (s *server) handle(ctx context.Context, req request) map[string]any {
 		return fail(-32602, "unknown tool")
 	}
 	return fail(-32601, "method not found")
+}
+
+func (s *server) instructions(ctx context.Context) string {
+	if len(s.ups) == 0 {
+		return instructions
+	}
+	upstreamTools(ctx, s.ups) // learns each upstream's instructions on first contact
+	return instructions + " Tools named <machine>_<tool> are passed through to that machine's own MCP server (mcp-bridge), reached over the tailnet." + upstreamInstructions(s.ups)
 }
 
 func errOrOK(err error) any {
@@ -310,6 +324,7 @@ func main() {
 	local := flag.String("local", "", "also serve the MCP entrance on this local address (e.g. 127.0.0.1:8810) for a Cloudflare Tunnel; with -access-team and -access-aud, only requests carrying a valid Access token are answered")
 	accessTeam := flag.String("access-team", "", "Cloudflare Access team domain (x.cloudflareaccess.com) whose tokens the local entrance requires")
 	accessAud := flag.String("access-aud", "", "AUD tag of the Access application in front of the local entrance")
+	upstreamSpec := flag.String("upstreams", "", "comma-separated name=URL of MCP servers on the tailnet whose tools are passed through as <name>_<tool>, e.g. oci=http://oci-ama-private-work:8809/mcp")
 	capName := flag.String("cap", "", "app capability the policy must grant a caller, e.g. github.com/gw31415/dotfiles/cap/tailnet-relay (empty: anyone the policy lets reach the port)")
 	authKeyFile := flag.String("authkey-file", filepath.Join(conf, "authkey"), "file holding a Tailscale auth key; only read while the node is not logged in yet (TS_AUTHKEY works too)")
 	stateDir := flag.String("state", homeDir(".local", "share", "tailnet-relay"), "directory for the relay node's Tailscale state")
@@ -357,7 +372,11 @@ func main() {
 		log.Fatal(err)
 	}
 	r := &relay{ts: ts, lc: lc, sshKey: *sshKey, knownHosts: *knownHosts}
-	s := &server{name: "tailnet-relay", lc: lc, cap: tailcfg.PeerCapability(*capName), tools: r.tools()}
+	ups, err := parseUpstreams(*upstreamSpec, &http.Client{Transport: &http.Transport{DialContext: ts.Dial}, Timeout: callTimeout})
+	if err != nil {
+		log.Fatal(err)
+	}
+	s := &server{name: "tailnet-relay", lc: lc, cap: tailcfg.PeerCapability(*capName), tools: r.tools(), ups: ups}
 	s.authorize = s.caller
 
 	ln, err := ts.Listen("tcp", fmt.Sprintf(":%d", *port))

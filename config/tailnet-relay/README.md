@@ -16,6 +16,10 @@ claude.ai のように tailnet に入っていないクライアントから、t
 - 作り直すとき: Tunnel を作り直したら token を置き直す。Access アプリを作り直したら AUD が変わるので `tasks.tailnet-relay` と Tunnel の audTag を直す。
 - Pi などへ移すときは、relay と `tailnet-relay:tunnel` を一緒に移し、`~/.local/share/tailnet-relay/` (ノードの鍵) と tunnel-token を持っていけば URL もノードもそのまま。
 
+## 各マシンの mcp-bridge をまとめる (-upstreams)
+
+`-upstreams oci=http://oci-ama-private-work:8809/mcp,mac=...,pi=...` で、各マシンの mcp-bridge の道具を `oci_exec`・`mac_capture`・`pi_aircon` のような名前でそのまま出す。relay は tailnet のノードとして呼び、トークンは送らない。mcp-bridge は `-trust-node tailnet-relay` で、`tailscale whois` が relay だと答えた相手をトークンなしで通す。届かないマシンの道具は一覧から外れる (1 分ごとに聞き直す)。
+
 ## 道具
 
 | 名前 | すること |

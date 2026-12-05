@@ -168,6 +168,7 @@ restart = "always"
 
 # tailnet の中へ届く MCP サーバー (config/tailnet-relay、Go + tsnet の 1 バイナリ)。
 # 自分自身が tailnet のノード tailnet-relay になり、外への通信は全部そのノードから出る (今は policy で絞っていない)。
+# 各マシンの mcp-bridge (oci・mac・pi) の道具を oci_exec のような名前でまとめて出す (mcp-bridge は -trust-node でトークンなしに通す)。
 # claude.ai からの入口は https://tailnet-relay.amas.dev/mcp: 専用の Cloudflare Tunnel (dashboard 管理) が
 # 127.0.0.1:8810 へ流し、手前の Access アプリ tailnet-relay (managed OAuth) が認証する。トークンは無い。
 # relay も cloudflared も Access の JWT (下の AUD) を確かめる。MCP ポータル mcp.amas.dev に上流として登録してある。
@@ -183,7 +184,8 @@ set -eu
 bin="${XDG_CACHE_HOME:-$HOME/.cache}/tailnet-relay/tailnet-relay"
 CGO_ENABLED=0 go build -trimpath -o "$bin" .
 exec "$bin" -local 127.0.0.1:8810 -access-team gw31415.cloudflareaccess.com \
-  -access-aud fd8a3ab6312c175daa9df76fd7e7c17a348905b1792d57bb1044864e37db8fe9
+  -access-aud fd8a3ab6312c175daa9df76fd7e7c17a348905b1792d57bb1044864e37db8fe9 \
+  -upstreams oci=http://oci-ama-private-work:8809/mcp,mac=http://amacbook:8809/mcp,pi=http://wakepi:8809/mcp
 '''
 
 [tasks."tailnet-relay:tunnel"]

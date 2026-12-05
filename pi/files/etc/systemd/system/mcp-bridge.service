@@ -1,6 +1,7 @@
 # agent-gate の許可リスト (/usr/local/lib/agent/bin) を MCP のツールとして出す (mcp-bridge の gate モード)。
 # Cloudflare の MCP ポータルが、OCI か Mac のトンネルから tailnet 越しにここへ届く。Pi では cloudflared を動かさない。
 # 待ち受けは Tailscale の IPv4:8809 だけ。Bearer トークン /etc/mcp-bridge/token が無いと断る。
+# ただし tailnet のノード tailnet-relay (config/tailnet-relay) からは、tailscale whois で相手を確かめてトークンなしで通す。
 # できることは SSH の入口 (agent-gate) と同じ: 許可リストのコマンドをシェルを通さずに動かすだけ。
 [Unit]
 Description=MCP bridge (agent-gate allow-list as MCP tools)
@@ -9,7 +10,7 @@ After=network-online.target tailscaled.service
 
 [Service]
 User=agent
-ExecStart=/usr/local/bin/mcp-bridge gate -name pi -token-file /etc/mcp-bridge/token
+ExecStart=/usr/local/bin/mcp-bridge gate -name pi -token-file /etc/mcp-bridge/token -trust-node tailnet-relay
 # 起動直後は Tailscale の IP がまだ無く、落ちることがある。
 Restart=always
 RestartSec=10
