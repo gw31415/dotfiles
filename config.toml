@@ -189,6 +189,8 @@ ssh = "tssh"
 "~/.config/git/config" = { source = "config/git/config", mode = "symlink" }
 "~/.config/git/ignore" = { source = "config/git/ignore", mode = "symlink" }
 "~/.config/lazygit" = { source = "config/lazygit", mode = "symlink" }
+# 端末 (Rex) の init.lua。Claude Code などの上に Neovim の入力欄を浮かべる prompt box もここ。
+"~/.config/rex" = { source = "config/rex", mode = "symlink" }
 # その他 CLI
 "~/.config/fd/ignore" = { source = "config/fd/ignore", mode = "symlink" }
 "~/.config/freeze" = { source = "config/freeze", mode = "symlink" }
