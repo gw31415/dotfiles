@@ -21,7 +21,7 @@ HomeKit の常駐 (homectl-homekit@agent) は systemd で /dev もシステム�
 0. Raspberry Pi Imager で Raspberry Pi OS Lite (32-bit) を焼く。ホスト名 wakepi、ユーザー ama、
    SSH は公開鍵のみ (Mac の鍵)、Wi-Fi、国 JP を Imager で設定する。
 1. Pi で: sudo apt install -y tailscale (apt の source はこの deploy が置くので、先に 2 を流してもよい)
-   ★ sudo tailscale up --hostname=wakepi
+   ★ sudo tailscale up --hostname=wakepi (Tailscale SSH は下の operation が有効にする)
 2. Mac で: mise run pi:apply
 3. リモートウェイク用のカーネル部品 (約 6 分。下の KERNEL_MODULES が無いとこの deploy が止まる):
    Pi で gw31415/wakepi の pi/kernel/build.sh <raspberrypi/linux の SHA> → 再起動
@@ -135,6 +135,14 @@ apt.packages(
     name="パッケージ",
     # python3 は agent-gate、bluez は Hue。印刷は MuPDF を静的リンクした printer だけで動く。
     packages=["tailscale", "bluez", "python3"],
+    _sudo=True,
+)
+# Tailscale SSH: Mac の Secure Enclave の鍵が無くても、tailnet の同じログインのノード (OCI や tailnet-relay) から
+# ama で入れるようにする。誰がどのユーザーで入れるかは Tailscale の policy の ssh の行で決まる (管理画面)。
+# agent (AI) の入口は別ノード home (tailnet-gate) で、ここではない。
+server.shell(
+    name="Tailscale SSH を有効にする",
+    commands=["tailscale debug prefs | grep -q '\"RunSSH\": true' || tailscale set --ssh"],
     _sudo=True,
 )
 held = (host.get_fact(Command, "apt-mark showhold") or "").split()
