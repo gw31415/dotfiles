@@ -1,0 +1,57 @@
+---
+name: "mcp-portal"
+description: "Cloudflare Zero Trust の MCP サーバーポータル (mcp.amas.dev) に MCP サーバーを足す・外す・直すときと、claude.ai のコネクタをポータルにまとめるときに使う。登録、Access の設定、OAuth の承認、ポータル経由で見えないときの原因の切り分けを扱う。"
+---
+
+# MCP サーバーポータル (mcp.amas.dev)
+
+実行場所: oci (cf CLI と API トークンは OCI にある)。cf の一般的な使い方は `cloudflare-cf` スキル、OCI への入り方は `reach` スキル。
+
+mcp.amas.dev は Cloudflare Zero Trust の MCP サーバーポータル。claude.ai には「Amas mcp」(ツールがそのまま並ぶ) と「Amas MCP Codemode」(search / execute の 2 つだけ) の 2 つのコネクタとして入っている。中身のサーバー (upstream) はダッシュボード側の設定で、dotfiles には無い。
+
+## 前準備
+
+- Cloudflare のアカウントが 2 つあるので、`cf` は `CLOUDFLARE_ACCOUNT_ID` を指定して呼ぶ (値は `cf auth whoami` やダッシュボードの URL で確かめる)。
+- claude.ai のクラウド環境からは mcp.amas.dev や *.workers.dev に届かないことがある (プロキシが 403 を返す)。疎通や OAuth メタデータの確認は OCI から curl する。
+
+## ポータルに向くか
+
+upstream にできるのは、URL で届く MCP サーバーで、OAuth なら動的クライアント登録 (DCR) を受け付けるもの。OCI から `curl -s https://<host>/.well-known/oauth-protected-resource` と `.../.well-known/oauth-authorization-server` を見て `registration_endpoint` があるかを確かめる。
+
+- 向かない: Anthropic が動かすコネクタ (Gmail、Google Calendar、Google Drive、Microsoft 365、Claude Docs、Artifacts)。アプリの機能がそのコネクタ自体に依存している。
+- 向かない: OAuth メタデータを出さないもの (Dropbox)。
+- 様子見: DCR はあるが、許可したクライアントしか通さないかもしれないもの (Figma)。
+- 自作の Workers の MCP (Knowledge Hub、QB History) と Cloudflare 公式の https://mcp.cloudflare.com/mcp は向く。claude.ai の旧「Cloudflare Developer Platform」コネクタは非推奨なので、こちらに置き換える。
+
+## サーバーを足す
+
+1. サーバーを登録する。
+   ```sh
+   cf mcp servers create --id <id> --name <名前> --hostname https://<host>/mcp --description "<説明>" --auth-type oauth
+   ```
+2. **そのサーバー専用の Access アプリ (type `mcp`) とポリシーを作る。** 無いとポータルに足しても誰にも見えない。
+   ```sh
+   cf zero-trust access applications create --body '{"type":"mcp","name":"<名前>","destinations":[{"type":"via_mcp_server_portal","mcp_server_id":"<id>"}],"policies":[{"id":"<再利用ポリシーの id>","precedence":1}]}'
+   ```
+   再利用ポリシーの id は既存のサーバー (tailnet-relay など) の Access アプリから `cf zero-trust access applications get` で取る。
+3. ポータルに足す。`cf mcp portals update` は PUT なので、先に `cf mcp portals read` で今の内容を取り、ファイルに残してから、`name`、`hostname`、`description`、`code_mode`、`secure_web_gateway`、既存の `servers` を全部入れた本体で送る。抜けた項目は消える。
+4. 管理者の OAuth: ダッシュボードの Zero Trust → Access controls → AI controls → MCP servers で、そのサーバーの ︙ → Re-authenticate server。サーバーごとのページへの直リンクは無いので、Ama には一覧のページ `https://dash.cloudflare.com/<account-id>/one/access-controls/ai-controls` を渡し、押すボタンを書く。
+5. `cf mcp servers read <id>` で状態が ready になり、ツール数が出ていることを確かめる。
+
+## waiting のまま進まないとき
+
+upstream 自身が Cloudflare Access の managed OAuth で守られている (Knowledge Hub など) と、DCR で登録できる戻り先が `oauth_configuration.dynamic_client_registration.allowed_uris` に絞られている。そこに次の 2 つを足す。
+
+- 管理者用: `https://dash.cloudflare.com/<account-id>/one/access-controls/ai-controls/mcp-server/oauth-callback/<server-id>`
+- 利用者用: `https://<portal-host>/servers-callback` (共有の戻り先を使わない設定のとき)
+
+参考までに、手動 OAuth の共有の戻り先は `https://oauth-callbacks.cloudflareaccess.com/cdn-cgi/access/outbound-oauth-callback`。
+
+`cf zero-trust access applications update` も PUT なので、`get` の結果をそのまま保存し、`allowed_uris` だけ書き足した全体を送る。Access の設定変更なので、送る前に Ama の了承を取る。
+
+## claude.ai から見えるようにする
+
+- サーバーは on_behalf (利用者ごとの認可) なので、利用者がサーバーごとに承認する。承認は **claude.ai のコネクタごと** に要る。「Amas mcp」と「Amas MCP Codemode」は別々。
+- 承認ページは `portal_toggle_servers` ツールを呼ぶと返る `https://mcp.amas.dev/authorize?elicitationId=...` の URL。2 つのコネクタそれぞれで呼び、その URL をそのまま Ama に渡す (Ama は画面を辿らないので、最後の画面の URL を渡す)。
+- 動いている会話のツール一覧は、コネクタをつなぎ直しても増えない。確かめるときは Codemode の `portal_codemode_search` でツール名を探し、`portal_codemode_execute` で読むだけのツール (whoami、一覧、状態など) を実際に呼ぶ。`portal_list_servers` が古いまま「not found or no longer authorized」を返すのも同じ理由のことがある。
+- 確かめたあと、置き換え前の個別コネクタは Ama が https://claude.ai/settings/connectors で外す (Claude からは外せない)。
