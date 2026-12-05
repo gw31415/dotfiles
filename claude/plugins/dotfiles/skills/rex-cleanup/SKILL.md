@@ -36,7 +36,6 @@ for s in $(rex ls --json | jq -r '.sessions[].session_id'); do
 done
 ```
 
-- Code Mode のコネクタ（`portal_codemode_execute`）がある会話では、`mac` と `oci` の調べる・消すを execute 1 回にまとめる。無ければホストごとに `rex_exec` を 1 回ずつ呼ぶ。
 - `rex_exec` には `label` を `rex-cleanup-survey` のように付ける（ループが自分を飛ばすため）。
 - `block call` と `capture` には `-s` が要る。付けないと「block target not found」になる。
 

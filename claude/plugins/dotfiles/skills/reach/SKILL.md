@@ -48,7 +48,7 @@ mcp.amas.dev のコネクタ（Cloudflare の MCP ポータル）の上流は ta
 | `resolve`・`ping`・`http_request`・`tcp_check` | tailnet | 名前解決・疎通・HTTP・ポート |
 
 - ふつうは道具をじかに呼ぶ。1 つ 2 つの操作ならこれがいちばん速い。
-- Code Mode のコネクタ（URL に `?codemode=search_and_execute` を付けて登録したもの。道具は `portal_codemode_search` と `portal_codemode_execute` の 2 つだけになる）は、操作をいくつも続けるとき・複数のマシンをまたぐとき・結果を加工してから次を呼ぶときに使う。search で道具の名前と引数を確かめ、execute のコード 1 回にまとめて呼ぶ。両方のコネクタがある会話では、操作の数で選ぶ。
+- Code Mode のコネクタ（URL に `?codemode=search_and_execute` を付けて登録したもの。道具は `portal_codemode_search` と `portal_codemode_execute` の 2 つだけになる）は、操作をいくつも続けるとき・複数のマシンをまたぐとき・結果を加工してから次を呼ぶときに使う。search で道具の名前と引数を確かめ、execute のコード 1 回にまとめて呼ぶ。両方のコネクタがある会話では、操作の数で選ぶ。Code Mode の道具が遅延読み込みの一覧にしか出ていなくても使えるので、該当する作業なら ToolSearch で読み込んで使う。
 - 道具が見当たらなければ `portal_list_servers` を見る。無効なら `portal_toggle_servers` が返す URL を Ama に開いてもらう。道具の一覧は会話の開始時のものなので、選び直したあとは新しい会話が要る。
 - server `mac` が時間切れや接続失敗になったら Mac はスリープしている。`ssh_exec` で home に `wake-mac` を送り、5 秒待ってやり直す。Rex が答えても画面だけ眠っていることがあるので、画面操作の道具が止まったときも同じ（下の「Mac が応答しないとき」）。
 - relay は OCI だけで動く。OCI が落ちている間はどのマシンにも届かないので、Ama に伝える。
