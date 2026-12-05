@@ -210,7 +210,7 @@ showDesktopGestureEnabled = false
 
 # macSKK (入力メソッド) の設定は config/amacskk/config.toml (~/.config/amacskk に張る)。
 # フォークの macSKK はそのファイルを UserDefaults に書くので、ここでは defaults を宣言しない。
-# ユーザー辞書は neoskkd (~/.local/state/neoskkd/userdict-macskk.jsonl) が持つ。
+# ユーザー辞書は neoskkd (~/.local/state/neoskkd/userdict-amacskk.jsonl) が持つ。
 
 # Spotlight のショートカット (64, 65) だけを無効化し、他のホットキーは残す。
 [[bootstrap.macos.defaults_entries]]
@@ -475,25 +475,42 @@ uvx --from pyinfra==3.11.3 pyinfra --diff inventory.py deploy.py'''
 description = "Build the homectl CLIs for the Pi (printer with MuPDF statically linked)"
 run = "{{ env.HOME }}/.config/mise/pi/build-homectl.sh"
 
-# macSKK の EGDP 対応のフォーク amacSKK (github.com/gw31415/macSKK の main。bundle ID は
-# io.github.gw31415.inputmethod.amacSKK) をビルドし、Developer ID で署名して公証を付け、
-# ~/Library/Input Methods/amacSKK.app に入れて再起動する。Xcode と、キーチェーンの
-# 「Developer ID Application」の証明書が要る。
-# ★ 公証には notarytool の keychain profile が要る (既定の名前は amacskk、MACSKK_NOTARY_PROFILE で変える)。
-#   作り直すときは `xcrun notarytool store-credentials amacskk --apple-id <Apple ID> --team-id <Team ID>`
-#   (App 用パスワードを聞かれる)。
-# 入れたあと、システム設定の「入力ソース」で amacSKK の入力モードを足す (公式の macSKK とは別の入力ソース)。
-# フォークは upstream (mtgto/macSKK) に PR を送らない。upstream に追従するときはフォークの main を rebase する。
+# amacSKK (macSKK の EGDP 対応のフォーク github.com/gw31415/amacSKK。bundle ID は
+# io.github.gw31415.inputmethod.amacSKK) の公証済みのリリースの最新を ~/Library/Input Methods/amacSKK.app に入れ、
+# 再起動する。リリースはフォークの Actions (release.yml、手動起動) が upstream の最新リリースに追従して作る。
+# amacSKK の入力メニューが、追従待ち・新しいリリース・Actions の失敗を知らせる。
+# 新しい入力メソッドとして初めて入れたときは、システム設定の「入力ソース」で amacSKK の入力モードを足す。
+# フォークは upstream (mtgto/macSKK) に PR を送らない。
 [tasks.macskk]
-description = "Build the EGDP fork amacSKK, notarize it and install it into ~/Library/Input Methods"
+description = "Install the latest notarized release of amacSKK into ~/Library/Input Methods"
 run = '''
 set -eu
-src="${XDG_CACHE_HOME:-$HOME/.cache}/macskk/src"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+curl -fsSL -o "$tmp/amacSKK.zip" https://github.com/gw31415/amacSKK/releases/latest/download/amacSKK.zip
+ditto -x -k "$tmp/amacSKK.zip" "$tmp"
+spctl -a -t exec -vv "$tmp/amacSKK.app"
+dest="$HOME/Library/Input Methods/amacSKK.app"
+rm -rf "$dest"
+ditto "$tmp/amacSKK.app" "$dest"
+killall amacSKK 2>/dev/null || true
+'''
+
+# リリースを待たずに、手元で amacSKK の main をビルドし、Developer ID で署名・公証して入れる。
+# Xcode と、キーチェーンの「Developer ID Application」の証明書が要る。
+# ★ 公証には notarytool の keychain profile が要る (既定の名前は amacskk、MACSKK_NOTARY_PROFILE で変える)。
+#   作り直すときは App Store Connect の API キーで
+#   `xcrun notarytool store-credentials amacskk --key <AuthKey_*.p8> --key-id <Key ID> --issuer <Issuer ID>`。
+[tasks."macskk:build"]
+description = "Build amacSKK's main locally, notarize it and install it into ~/Library/Input Methods"
+run = '''
+set -eu
+src="${XDG_CACHE_HOME:-$HOME/.cache}/amacskk/src"
 if [ -d "$src/.git" ]; then
   git -C "$src" fetch -q origin main
   git -C "$src" reset -q --hard origin/main
 else
-  git clone -q https://github.com/gw31415/macSKK "$src"
+  git clone -q https://github.com/gw31415/amacSKK "$src"
 fi
 cd "$src"
 team=$(security find-identity -v -p codesigning | sed -n 's/.*"Developer ID Application: .* (\([A-Z0-9]*\))"$/\1/p' | head -n 1)
@@ -508,9 +525,6 @@ ditto -c -k --keepParent "$app" build/amacSKK.zip
 xcrun notarytool submit build/amacSKK.zip --keychain-profile "${MACSKK_NOTARY_PROFILE:-amacskk}" --wait
 xcrun stapler staple "$app"
 spctl -a -t exec -vv "$app"
-# ad-hoc 署名だったころのフォーク (macSKK.app) を外す
-rm -rf "$HOME/Library/Input Methods/macSKK.app"
-killall macSKK 2>/dev/null || true
 dest="$HOME/Library/Input Methods/amacSKK.app"
 rm -rf "$dest"
 ditto "$app" "$dest"
