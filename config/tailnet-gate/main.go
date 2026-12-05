@@ -38,7 +38,7 @@ func main() {
 	state := flag.String("state", "/var/lib/tailnet-gate", "directory for the node's Tailscale state")
 	gate := flag.String("gate", "/usr/local/bin/agent-gate", "program that runs a command from SSH_ORIGINAL_COMMAND (the allow-list)")
 	allow := flag.String("allow-login", "", "comma-separated Tailscale login names allowed besides this node's own")
-	timeout := flag.Duration("timeout", 2*time.Minute, "longest a command may run")
+	timeout := flag.Duration("timeout", 0, "longest a command may run (0: until the client leaves; presence watch streams)")
 	verbose := flag.Bool("verbose", false, "print tsnet's own logs")
 	flag.Parse()
 	if *hostname == "" {
@@ -93,7 +93,10 @@ func serve(c io.ReadWriteCloser, gate string, timeout time.Duration) {
 		s.Exit(1)
 		return
 	}
-	ctx, cancel := context.WithTimeout(s.Context(), timeout)
+	ctx, cancel := context.WithCancel(s.Context())
+	if timeout > 0 {
+		ctx, cancel = context.WithTimeout(s.Context(), timeout)
+	}
 	defer cancel()
 	cmd := exec.CommandContext(ctx, gate)
 	cmd.Env = append(os.Environ(), "SSH_ORIGINAL_COMMAND="+s.RawCommand())

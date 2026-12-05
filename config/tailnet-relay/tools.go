@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -650,7 +651,9 @@ func (r *relay) sshExec(ctx context.Context, a args) ([]content, error) {
 	if s := a.str("stdin"); s != "" {
 		sess.Stdin = strings.NewReader(s)
 	}
-	var out bytes.Buffer
+	// stdout と stderr は別々の goroutine が書くので、1 つの Buffer を共有するなら鍵を掛ける
+	// (掛けないと出力が消えることがある)。
+	var out lockedBuffer
 	sess.Stdout, sess.Stderr = &out, &out
 	err = sess.Run(command)
 	status := 0
@@ -668,4 +671,21 @@ func (r *relay) sshExec(ctx context.Context, a args) ([]content, error) {
 		res += "\n" + hostKeyNote
 	}
 	return text(res), nil
+}
+
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
 }
