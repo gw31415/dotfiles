@@ -1,6 +1,6 @@
 ---
 name: publish-skill
-description: gw31415 のスキルを作る・移す・claude.ai や Claude Code に入れるときに使う。zip のアップロードではなく、dotfiles リポジトリ（github.com/gw31415/dotfiles）の目録に載せて配る。「スキルを claude.ai に入れて」「このスキルを移して」「新しいスキルを作って配って」「他人のスキルを追加して」と頼まれたときに使う。
+description: gw31415 のスキルを作る・保存する・直す・移す・claude.ai や Claude Code に入れるときは、propose_skills のカードや zip、skill-creator より先に必ずこれを読む。スキルは dotfiles リポジトリ（github.com/gw31415/dotfiles）の目録に載せて配る。「スキルを保存して」「スキルにして」「今後も〜するようにして」「覚えておいて」をスキルで叶えるとき、「スキルを claude.ai に入れて」「このスキルを移して」「新しいスキルを作って配って」「他人のスキルを追加して」と頼まれたときに使う。
 ---
 
 # スキルは dotfiles の目録で配る
