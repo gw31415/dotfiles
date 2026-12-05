@@ -6,12 +6,15 @@
 //   node secrets.mjs restore <name> -   標準出力に出す (dir は tar.gz)
 //   node secrets.mjs save-host oci      host が oci のものをまとめて控える (restore-host で戻す)
 //   node secrets.mjs list               控えてある名前と更新日時
-//   node secrets.mjs deploy             Worker を当てる (secrets.json に名前を足したとき)
+//   node secrets.mjs deploy             Worker とキューを当てる (secrets.json に名前を足したとき)
 //
 // Secrets Store の値は API からは読めないので、取り出しは Worker (src/index.ts) を通す。
-// そのあいだだけ RESTORE_TOKEN を乱数に差し替え、終わったら別の乱数に戻す。
+// Worker は公開の入口を持たない。このマシンの tailnet の IP に一度きりの受け口を立て、
+// キューに「どの秘密を・どこへ」を積むと、Worker が Tunnel 経由でそこへ値を POST する。
+// なので取り出しは tailnet にいて cloudflared (rex-oci) が動いているマシン (OCI) でしかできない。
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { createServer } from "node:http";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -86,22 +89,49 @@ function unpack(e, bytes) {
 	}
 }
 
+const queueId = () =>
+	parseList(cf("queues", "list")).find((q) => q.queue_name === layout.queue)?.queue_id;
+
+// このマシンの MagicDNS の名前と tailnet の IPv4。
+function tailnetSelf() {
+	const self = JSON.parse(execFileSync("tailscale", ["status", "--self", "--json"], { encoding: "utf8" })).Self;
+	const ip = self.TailscaleIPs.find((a) => a.includes("."));
+	if (!self.DNSName || !ip) die("tailnet に入っていない (tailscale up)");
+	return { host: self.DNSName.replace(/\.$/, ""), ip };
+}
+
 async function fetchValue(name) {
-	const token = randomBytes(32).toString("hex");
-	put("RESTORE_TOKEN", token);
-	try {
-		const auth = { authorization: `Bearer ${token}` };
-		// 差し替えた値が Worker に届くまで少しかかる。
-		for (let i = 0; i < 20; i++) {
-			const r = await fetch(`${layout.url}/`, { headers: auth });
-			if (r.ok) break;
-			await new Promise((ok) => setTimeout(ok, 3000));
+	const queue = queueId() ?? die(`キュー ${layout.queue} が無い (node secrets.mjs deploy)`);
+	const { host, ip } = tailnetSelf();
+	const nonce = randomBytes(32).toString("hex");
+	let done;
+	const got = new Promise((ok) => (done = ok));
+	const server = createServer((req, res) => {
+		if (req.method !== "POST" || req.url !== `/${nonce}`) {
+			res.writeHead(404).end();
+			return;
 		}
-		const r = await fetch(`${layout.url}/${name}`, { headers: auth });
-		if (!r.ok) die(`${name}: ${r.status} ${await r.text()}`);
-		return Buffer.from(await r.text(), "base64");
+		const chunks = [];
+		req.on("data", (c) => chunks.push(c));
+		req.on("end", () => {
+			res.writeHead(204).end();
+			done({ status: req.headers["x-machine-secrets-status"], body: Buffer.concat(chunks).toString() });
+		});
+	});
+	await new Promise((ok, ng) => server.once("error", ng).listen(0, ip, ok));
+	const url = `http://${host}:${server.address().port}/${nonce}`;
+	const dir = mkdtempSync(join(tmpdir(), "machine-secrets-"));
+	try {
+		const body = join(dir, "body.json");
+		writeFileSync(body, JSON.stringify({ body: { name, url } }), { mode: 0o600 });
+		cf("queues", "messages", "push", queue, "--body", `@${body}`);
+		const timeout = new Promise((ok) => setTimeout(() => ok(undefined), 120_000).unref());
+		const r = (await Promise.race([got, timeout])) ?? die(`${name}: 2 分待っても Worker から届かない (cloudflared rex-oci は動いているか)`);
+		if (r.status !== "ok") die(`${name}: ${r.status} ${r.body.trim()}`);
+		return Buffer.from(r.body, "base64");
 	} finally {
-		put("RESTORE_TOKEN", randomBytes(32).toString("hex"));
+		rmSync(dir, { recursive: true, force: true });
+		server.close();
 	}
 }
 
@@ -148,14 +178,18 @@ switch (cmd) {
 		break;
 	}
 	case "deploy":
-		// binding は値が無いと当たらないので、RESTORE_TOKEN を乱数で作っておく (秘密は先に save しておく)。
-		put("RESTORE_TOKEN", randomBytes(32).toString("hex"));
+		// キューは Worker より先に要る。取り出し用だった RESTORE_TOKEN は残っていれば消す。
+		if (!queueId()) cf("queues", "create", "--queue-name", layout.queue);
 		execFileSync("npx", ["--no-install", "cf", "deploy"], {
 			cwd: here,
 			stdio: "inherit",
 			env: { ...process.env, CLOUDFLARE_ACCOUNT_ID: accountId },
 		});
+		{
+			const old = existing().get(`${layout.prefix}_RESTORE_TOKEN`);
+			if (old) cf("secrets-store", "secrets", "delete", old.id, "--store-id", layout.storeId);
+		}
 		break;
 	default:
-		die("使い方: node secrets.mjs save|restore <name> [-] / list");
+		die("使い方: node secrets.mjs save|restore <name> [-] / save-host|restore-host <host> / list / deploy");
 }
