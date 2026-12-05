@@ -3,9 +3,13 @@
 package main
 
 import (
+	"bytes"
 	"log"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strconv"
 
 	"kanarule"
 
@@ -19,6 +23,21 @@ import (
 func neoskkdSocket() string {
 	h, _ := os.UserHomeDir()
 	return filepath.Join(h, ".local", "state", "neoskkd", "neoskkd.sock")
+}
+
+// handoffDir は goda のユーザー辞書のファイルを置く場所。neoskkd (config.toml の tasks.neoskkd) が
+// --take-user-dict で取り込んではすぐ空にする受け渡し用のファイルなので、ディスクに残さない:
+// Linux は tmpfs の /run/user/<uid>、Mac は tmpfs が無いので再起動で消えるユーザーの一時フォルダ。
+// neoskkd の起動の手順と同じ場所にする (Neovim の環境変数に頼らない)。
+func handoffDir() string {
+	if runtime.GOOS == "darwin" {
+		out, err := exec.Command("getconf", "DARWIN_USER_TEMP_DIR").Output()
+		if err == nil && len(bytes.TrimSpace(out)) > 0 {
+			return filepath.Join(string(bytes.TrimSpace(out)), "goda-skk")
+		}
+		return filepath.Join(os.TempDir(), "goda-skk")
+	}
+	return filepath.Join("/run/user", strconv.Itoa(os.Getuid()), "goda-skk")
 }
 
 // dictionaries: neoskkd だけ。myhugejisyo を文脈 (カーソルの前の文) で並べ替え、補完もここから。
@@ -69,9 +88,10 @@ func main() {
 	nd := neoskkdict.New(neoskkdict.Params{Socket: neoskkdSocket()})
 	p, err := engine.New(engine.Config{
 		Dictionaries: dictionaries(nd),
-		// 学習した変換。neoskkd が --take-user-dict で同じファイルを取り込んで空にする。
-		// 候補の固定・後回し (pin・demote) は同じ名前に .order を付けたファイル。
-		UserDictionary:      "~/.skk/user-jisyo.utf8",
+		// 学習した変換。neoskkd が --take-user-dict で同じファイルを取り込んで空にする (学習は neoskkd が持つ)。
+		UserDictionary: filepath.Join(handoffDir(), "user-jisyo.utf8"),
+		// 候補の固定・後回し (pin・demote) は残すので、受け渡しのファイルの隣 (既定) ではなく ~/.skk に置く。
+		OrderFile:           "~/.skk/user-jisyo.utf8.order",
 		KanaTable:           kanaTable(),
 		MarkerHenkan:        new("▹"),
 		MarkerHenkanSelect:  new("▸"),
