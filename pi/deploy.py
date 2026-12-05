@@ -278,6 +278,30 @@ server.shell(
     _if=lambda: bool(host.get_fact(File, "/etc/systemd/system/mcp-bridge.service")),
     _sudo=True,
 )
+# ─── tailnet-gate (AI 用の入口だけのノード home) ──────────────────
+if not TAILNET_GATE_BIN and not host.get_fact(File, "/usr/local/bin/tailnet-gate", _sudo=True):
+    raise SystemExit("Pi に /usr/local/bin/tailnet-gate が無い。--data tailnet_gate_bin=<ファイル> を付けてもう一度")
+tailnet_gate_bin = (
+    files.put(
+        name="/usr/local/bin/tailnet-gate.new",
+        src=str(Path(TAILNET_GATE_BIN).expanduser()),
+        dest="/usr/local/bin/tailnet-gate.new",
+        mode="755",
+        _sudo=True,
+    )
+    if TAILNET_GATE_BIN
+    else None
+)
+if TAILNET_GATE_BIN:
+    server.shell(
+        name="/usr/local/bin/tailnet-gate を入れ替える",
+        commands=[
+            "cmp -s /usr/local/bin/tailnet-gate.new /usr/local/bin/tailnet-gate || { cp -p /usr/local/bin/tailnet-gate.new"
+            " /usr/local/bin/tailnet-gate.tmp && mv /usr/local/bin/tailnet-gate.tmp /usr/local/bin/tailnet-gate; }"
+        ],
+        _sudo=True,
+    )
+
 # ─── systemd ─────────────────────────────────────────────────────────────
 units = [
     put("etc/systemd/system/hidgadget.service"),
