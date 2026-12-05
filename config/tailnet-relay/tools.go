@@ -11,12 +11,15 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/knownhosts"
 	"golang.org/x/net/dns/dnsmessage"
 	"tailscale.com/client/local"
 	"tailscale.com/tailcfg"
@@ -24,8 +27,10 @@ import (
 )
 
 type relay struct {
-	ts *tsnet.Server
-	lc *local.Client
+	ts         *tsnet.Server
+	lc         *local.Client
+	sshKey     string
+	knownHosts string
 }
 
 func (r *relay) tools() []tool {
@@ -70,6 +75,18 @@ func (r *relay) tools() []tool {
 				"insecure_skip_verify": prop("boolean", "Accept any TLS certificate (self-signed devices)."),
 			}),
 			run: r.httpRequest,
+		},
+		{
+			name:        "ssh_exec",
+			description: "Run one command over SSH on a host and return its combined output and exit status. The relay logs in with its own key, so the host's authorized_keys for that user must hold the relay's public key. The command runs through the remote user's shell.",
+			schema: schema([]string{"host", "user", "command"}, map[string]any{
+				"host":            prop("string", "MagicDNS name or IP, optionally host:port."),
+				"user":            prop("string", "Remote user."),
+				"command":         prop("string", "Command line, run by the remote shell."),
+				"stdin":           prop("string", "Text for the command's standard input."),
+				"timeout_seconds": prop("number", "Timeout, 1-50. Default 45."),
+			}),
+			run: r.sshExec,
 		},
 		{
 			name:        "tcp_check",
@@ -537,4 +554,112 @@ func isText(contentType string, data []byte) bool {
 		return false
 	}
 	return utf8.Valid(data) && !bytes.ContainsRune(data, 0)
+}
+
+// ─── ssh_exec ─────────────────────────────────────────────────────────────
+
+func (r *relay) sshExec(ctx context.Context, a args) ([]content, error) {
+	host, err := a.need("host")
+	if err != nil {
+		return nil, err
+	}
+	user, err := a.need("user")
+	if err != nil {
+		return nil, err
+	}
+	command, err := a.need("command")
+	if err != nil {
+		return nil, err
+	}
+	timeout, err := a.num("timeout_seconds", 45, 1, 50)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Duration(timeout*float64(time.Second)))
+	defer cancel()
+
+	h, port, err := net.SplitHostPort(host)
+	if err != nil {
+		h, port = host, "22"
+	}
+	ip, err := r.lookup(ctx, h)
+	if err != nil {
+		return nil, err
+	}
+	addr := net.JoinHostPort(ip.String(), port)
+
+	// Ordinary sshd with the relay's key (Tailscale SSH is not used here).
+	var auth []ssh.AuthMethod
+	if pem, err := os.ReadFile(r.sshKey); err == nil {
+		signer, err := ssh.ParsePrivateKey(pem)
+		if err != nil {
+			return nil, fmt.Errorf("ssh key %s: %w", r.sshKey, err)
+		}
+		auth = append(auth, ssh.PublicKeys(signer))
+	}
+	// The connection runs inside WireGuard to a node the coordination server
+	// vouches for, so an unknown host key is accepted and reported; a
+	// known_hosts file, when present, is enforced.
+	var hostKeyNote string
+	hostKeyCallback := func(_ string, _ net.Addr, key ssh.PublicKey) error {
+		hostKeyNote = fmt.Sprintf("[host key %s %s not checked]", key.Type(), ssh.FingerprintSHA256(key))
+		return nil
+	}
+	if _, err := os.Stat(r.knownHosts); err == nil {
+		cb, err := knownhosts.New(r.knownHosts)
+		if err != nil {
+			return nil, fmt.Errorf("known_hosts: %w", err)
+		}
+		hostKeyCallback = func(_ string, remote net.Addr, key ssh.PublicKey) error {
+			// check under the name the caller used as well as the address
+			if err := cb(knownhosts.Normalize(net.JoinHostPort(h, port)), remote, key); err == nil {
+				return nil
+			}
+			return cb(addr, remote, key)
+		}
+	}
+	conn, err := r.ts.Dial(ctx, "tcp", addr)
+	if err != nil {
+		return nil, fmt.Errorf("connect %s: %w", addr, err)
+	}
+	defer conn.Close()
+	stop := context.AfterFunc(ctx, func() { conn.Close() })
+	defer stop()
+	sc, chans, reqs, err := ssh.NewClientConn(conn, addr, &ssh.ClientConfig{
+		User:            user,
+		Auth:            auth,
+		HostKeyCallback: hostKeyCallback,
+		Timeout:         15 * time.Second,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("ssh %s@%s: %w", user, h, err)
+	}
+	client := ssh.NewClient(sc, chans, reqs)
+	defer client.Close()
+	sess, err := client.NewSession()
+	if err != nil {
+		return nil, err
+	}
+	defer sess.Close()
+	if s := a.str("stdin"); s != "" {
+		sess.Stdin = strings.NewReader(s)
+	}
+	var out bytes.Buffer
+	sess.Stdout, sess.Stderr = &out, &out
+	err = sess.Run(command)
+	status := 0
+	var ee *ssh.ExitError
+	switch {
+	case ctx.Err() != nil:
+		return nil, errors.New(clip(strings.ToValidUTF8(out.String(), "�")) + "\n[stopped: the command did not finish in time]")
+	case errors.As(err, &ee):
+		status = ee.ExitStatus()
+	case err != nil:
+		return nil, fmt.Errorf("%s\n%w", clip(out.String()), err)
+	}
+	res := clip(strings.TrimRight(strings.ToValidUTF8(out.String(), "�"), "\n")) + fmt.Sprintf("\n[exit %d]", status)
+	if hostKeyNote != "" {
+		res += "\n" + hostKeyNote
+	}
+	return text(res), nil
 }

@@ -315,6 +315,8 @@ func main() {
 	stateDir := flag.String("state", homeDir(".local", "share", "tailnet-relay"), "directory for the relay node's Tailscale state")
 	hostname := flag.String("hostname", "tailnet-relay", "the relay node's name on the tailnet")
 	tags := flag.String("tags", "", "comma-separated tags the relay node advertises, e.g. tag:mcp-relay (the policy needs tagOwners for them)")
+	sshKey := flag.String("ssh-key", filepath.Join(conf, "id_ed25519"), "SSH private key used by ssh_exec")
+	knownHosts := flag.String("known-hosts", filepath.Join(conf, "known_hosts"), "known_hosts checked by ssh_exec, if the file exists")
 	verbose := flag.Bool("verbose", false, "print tsnet's own logs")
 	flag.Parse()
 
@@ -354,7 +356,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	r := &relay{ts: ts, lc: lc}
+	r := &relay{ts: ts, lc: lc, sshKey: *sshKey, knownHosts: *knownHosts}
 	s := &server{name: "tailnet-relay", lc: lc, cap: tailcfg.PeerCapability(*capName), tools: r.tools()}
 	s.authorize = s.caller
 

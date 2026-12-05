@@ -2,7 +2,7 @@
 
 claude.ai のように tailnet に入っていないクライアントから、tailnet の中の機器に届くための MCP サーバー (Go の 1 バイナリ、状態は tsnet のノードの鍵だけ)。
 
-- 自分自身が tsnet で tailnet のノード `tailnet-relay` になる。HTTP・TCP・ping・DNS は全部このノードから出るので、届く先はホストではなくこのノードへの policy で決まる。root も tailscaled も要らない。
+- 自分自身が tsnet で tailnet のノード `tailnet-relay` になる。HTTP・SSH・TCP・ping・DNS は全部このノードから出るので、届く先はホストではなくこのノードへの policy で決まる。root も tailscaled も要らない。
 - 入口は 2 つ。どちらもトークンは無い。
   - `-local 127.0.0.1:8810`: claude.ai からの入口。Cloudflare Tunnel が流してくる。`-access-team`・`-access-aud` を付けると、Cloudflare Access の JWT (`Cf-Access-Jwt-Assertion`) が正しいリクエストにしか答えない。
   - relay ノード自身の `:8810`: tailnet の中から。誰が呼べるかは Tailscale の policy に任せる。`-cap <名前>` を付けると、grant でその app capability を与えたノードだけに絞れる。
@@ -18,20 +18,21 @@ claude.ai のように tailnet に入っていないクライアントから、t
 
 ## 道具
 
-SSH でのコマンド実行は持たない (2026-12-05、Tailscale SSH も鍵も使わない方針。機器でのコマンドは各機器の mcp-bridge を使う)。
-
 | 名前 | すること |
 |---|---|
 | `peers` | relay から見える tailnet のノードの一覧 (名前・アドレス・タグ・online・経路) |
 | `resolve` | tailnet の DNS (MagicDNS・split DNS・外向き) で名前を引く。A/AAAA/CNAME/TXT/MX/SRV/PTR |
 | `ping` | `tsmp` (既定)・`disco`・`icmp` は Tailscale の ping、`tcp` はポートへの接続時間 |
 | `http_request` | HTTP(S) のリクエスト。本文はテキストか base64 |
+| `ssh_exec` | SSH で 1 コマンド実行。普通の sshd に relay の鍵 `id_ed25519` で入る (Tailscale SSH は使わない方針) |
 | `tcp_check` | ポートが開いているかとバナー |
 
 ## git に置かないもの (どれも `~/.config/tailnet-relay/`、0600)
 
 - `tunnel-token`: Tunnel `tailnet-relay` の token (`cf tunnels token get <id>`)。
 - `authkey` (任意): 初回だけ使う Tailscale の auth key。無ければ journal に出るログイン URL を開いてもよい。ログインしたら消してよい (状態は `~/.local/share/tailnet-relay/`)。タグを付けないノードは鍵の期限が切れるので、管理画面で Disable key expiry にする。
+- `id_ed25519`: ssh_exec の鍵 (2026-12-05 に OCI で作った)。入らせたい機器・ユーザーの authorized_keys に公開鍵を置く。
+- `known_hosts` (任意): あれば ssh_exec がホスト鍵を照合する。無ければ照合せず、指紋を結果に添える (WireGuard の中なので相手のノードは確か)。
 
 ## Tailscale の policy (管理画面で手で書く。この repo では宣言しない)
 
