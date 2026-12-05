@@ -24,14 +24,14 @@ claude.ai のように tailnet に入っていないクライアントから、t
 | `resolve` | tailnet の DNS (MagicDNS・split DNS・外向き) で名前を引く。A/AAAA/CNAME/TXT/MX/SRV/PTR |
 | `ping` | `tsmp` (既定)・`disco`・`icmp` は Tailscale の ping、`tcp` はポートへの接続時間 |
 | `http_request` | HTTP(S) のリクエスト。本文はテキストか base64 |
-| `ssh_exec` | SSH で 1 コマンド実行。Tailscale SSH の機器は鍵なし、普通の sshd には `id_ed25519` を使う |
+| `ssh_exec` | SSH で 1 コマンド実行。普通の sshd に relay の鍵 `id_ed25519` で入る (Tailscale SSH は使わない方針) |
 | `tcp_check` | ポートが開いているかとバナー |
 
 ## git に置かないもの (どれも `~/.config/tailnet-relay/`、0600)
 
 - `tunnel-token`: Tunnel `tailnet-relay` の token (`cf tunnels token get <id>`)。
 - `authkey` (任意): 初回だけ使う Tailscale の auth key。無ければ journal に出るログイン URL を開いてもよい。ログインしたら消してよい (状態は `~/.local/share/tailnet-relay/`)。タグを付けないノードは鍵の期限が切れるので、管理画面で Disable key expiry にする。
-- `id_ed25519` (任意): Tailscale SSH でない機器に入るための鍵。公開鍵を相手の authorized_keys に置く。
+- `id_ed25519`: ssh_exec の鍵 (2026-12-05 に OCI で作った)。入らせたい機器・ユーザーの authorized_keys に公開鍵を置く。
 - `known_hosts` (任意): あれば ssh_exec がホスト鍵を照合する。無ければ照合せず、指紋を結果に添える (WireGuard の中なので相手のノードは確か)。
 
 ## Tailscale の policy (管理画面で手で書く。この repo では宣言しない)
@@ -46,9 +46,6 @@ claude.ai のように tailnet に入っていないクライアントから、t
     "app": { "github.com/gw31415/dotfiles/cap/tailnet-relay": [{}] } },
   // relay が届いてよい先
   { "src": ["tag:mcp-relay"], "dst": ["wakepi"], "ip": ["tcp:22", "tcp:80", "icmp:*"] },
-],
-"ssh": [
-  { "action": "accept", "src": ["tag:mcp-relay"], "dst": ["tag:example"], "users": ["agent"] },
 ],
 ```
 

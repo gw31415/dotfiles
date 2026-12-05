@@ -78,7 +78,7 @@ func (r *relay) tools() []tool {
 		},
 		{
 			name:        "ssh_exec",
-			description: "Run one command over SSH on a host and return its combined output and exit status. Tailscale SSH hosts need no key (their policy decides the user); other hosts need the relay's key in authorized_keys. The command runs through the remote user's shell.",
+			description: "Run one command over SSH on a host and return its combined output and exit status. The relay logs in with its own key, so the host's authorized_keys for that user must hold the relay's public key. The command runs through the remote user's shell.",
 			schema: schema([]string{"host", "user", "command"}, map[string]any{
 				"host":            prop("string", "MagicDNS name or IP, optionally host:port."),
 				"user":            prop("string", "Remote user."),
@@ -588,8 +588,7 @@ func (r *relay) sshExec(ctx context.Context, a args) ([]content, error) {
 	}
 	addr := net.JoinHostPort(ip.String(), port)
 
-	// Tailscale SSH accepts the "none" method (the client always tries it
-	// first); a key is offered for ordinary sshd.
+	// Ordinary sshd with the relay's key (Tailscale SSH is not used here).
 	var auth []ssh.AuthMethod
 	if pem, err := os.ReadFile(r.sshKey); err == nil {
 		signer, err := ssh.ParsePrivateKey(pem)
