@@ -259,8 +259,9 @@ exec "$bin" "$HOME/.skk/SKK-JISYO.myhugejisyo.utf8"
 # - モデルと変換用の辞書は shuntelligence Open v1 の Release から取り、SHA-256 を確かめる (~/.local/share/neoskkd)。
 # - ユーザー辞書: goda-skk が書いた学習を取り込んで、そのファイルを空にする
 #   (オプトインの --take-user-dict。goda-skk.vim は学習を neoskkd に送れないため)。
-#   受け渡しにしか使わないファイルなので、ディスクに残さない場所に置く: Linux は tmpfs の /run/user/<uid>/goda-skk/、
-#   Mac は tmpfs が無いので、再起動で消えるユーザーの一時フォルダ (getconf DARWIN_USER_TEMP_DIR) の goda-skk/。
+#   受け渡しにしか使わないファイルなので、メモリの上に置く: Linux は tmpfs の /run/user/<uid>/goda-skk/、
+#   Mac は APFS の RAM ディスク /Volumes/GodaSKK (8 MB、Finder に出さない。mount_tmpfs は root が要るので使わない)。
+#   RAM ディスクはここで無ければ作る (ログイン時に launchd が neoskkd を起こすので、再起動のあとも作り直される)。
 #   goda の設定 (config/goda-skk/main.go の handoffDir) と同じ場所にする。
 #   X の削除は goda 設定の neoskkdict.WithPurge が neoskkd に送る。
 #   学習の記録は ~/.local/state/neoskkd/ (userdict-goda.jsonl と端末名 device)。作り直したら記録が消え、
@@ -273,7 +274,18 @@ set -eu
 models="$HOME/.local/share/neoskkd"
 state="$HOME/.local/state/neoskkd"
 bin="${XDG_CACHE_HOME:-$HOME/.cache}/neoskkd/neoskkd"
-if [ "$(uname)" = Darwin ]; then handoff="$(getconf DARWIN_USER_TEMP_DIR)goda-skk"; else handoff="/run/user/$(id -u)/goda-skk"; fi
+if [ "$(uname)" = Darwin ]; then
+  handoff=/Volumes/GodaSKK
+  if ! mount | grep -q " on $handoff ("; then
+    dev=$(hdiutil attach -nobrowse -nomount ram://16384 2>/dev/null | awk 'NR==1 {print $1}')
+    diskutil eraseVolume APFS GodaSKK "$dev" >/dev/null
+    vol=$(diskutil info "$handoff" | awk '/Device Node:/ {print $3}')
+    diskutil unmount "$vol" >/dev/null
+    diskutil mount -mountOptions nobrowse "$vol" >/dev/null
+  fi
+else
+  handoff="/run/user/$(id -u)/goda-skk"
+fi
 mkdir -p "$models" "$state" "$handoff"
 r=https://github.com/shuntilettuce/Japanese-IME-for-HarmonyOS-next/releases/download/shuntelligence-open-v1
 get() { # get FILE SHA256

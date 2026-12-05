@@ -3,10 +3,8 @@
 package main
 
 import (
-	"bytes"
 	"log"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -26,16 +24,12 @@ func neoskkdSocket() string {
 }
 
 // handoffDir は goda のユーザー辞書のファイルを置く場所。neoskkd (config.toml の tasks.neoskkd) が
-// --take-user-dict で取り込んではすぐ空にする受け渡し用のファイルなので、ディスクに残さない:
-// Linux は tmpfs の /run/user/<uid>、Mac は tmpfs が無いので再起動で消えるユーザーの一時フォルダ。
-// neoskkd の起動の手順と同じ場所にする (Neovim の環境変数に頼らない)。
+// --take-user-dict で取り込んではすぐ空にする受け渡し用のファイルなので、メモリの上に置く:
+// Linux は tmpfs の /run/user/<uid>、Mac は neoskkd の起動の手順が作る APFS の RAM ディスク。
+// neoskkd と同じ場所にする (Neovim の環境変数に頼らない)。
 func handoffDir() string {
 	if runtime.GOOS == "darwin" {
-		out, err := exec.Command("getconf", "DARWIN_USER_TEMP_DIR").Output()
-		if err == nil && len(bytes.TrimSpace(out)) > 0 {
-			return filepath.Join(string(bytes.TrimSpace(out)), "goda-skk")
-		}
-		return filepath.Join(os.TempDir(), "goda-skk")
+		return "/Volumes/GodaSKK"
 	}
 	return filepath.Join("/run/user", strconv.Itoa(os.Getuid()), "goda-skk")
 }
