@@ -157,7 +157,41 @@ func (r *relay) peers(ctx context.Context, a args) ([]content, error) {
 
 // ─── resolve ──────────────────────────────────────────────────────────────
 
+// fqdn turns a short name (no dot) into a MagicDNS name, as a tailnet
+// device's resolver would with its search domain.
+func (r *relay) fqdn(ctx context.Context, name string) string {
+	name = strings.TrimSuffix(name, ".")
+	if !strings.Contains(name, ".") {
+		if st, err := r.lc.StatusWithoutPeers(ctx); err == nil && st.CurrentTailnet != nil && st.CurrentTailnet.MagicDNSSuffix != "" {
+			name += "." + st.CurrentTailnet.MagicDNSSuffix
+		}
+	}
+	return name + "."
+}
+
+// query asks the tailnet's DNS. tsnet has no upstream resolver of its own,
+// so names outside the tailnet fall back to this machine's resolver (A and
+// AAAA only), and the answer says so.
 func (r *relay) query(ctx context.Context, name, typ string) ([]string, error) {
+	recs, err := r.queryTailnet(ctx, name, typ)
+	if err == nil || (typ != "A" && typ != "AAAA") {
+		return recs, err
+	}
+	ips, herr := net.DefaultResolver.LookupNetIP(ctx, map[string]string{"A": "ip4", "AAAA": "ip6"}[typ], strings.TrimSuffix(name, "."))
+	if herr != nil {
+		var dnsErr *net.DNSError
+		if errors.As(herr, &dnsErr) && dnsErr.IsNotFound {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("%v; host resolver: %v", err, herr)
+	}
+	for _, ip := range ips {
+		recs = append(recs, ip.Unmap().String()+" (host resolver)")
+	}
+	return recs, nil
+}
+
+func (r *relay) queryTailnet(ctx context.Context, name, typ string) ([]string, error) {
 	raw, _, err := r.lc.QueryDNS(ctx, name, typ)
 	if err != nil {
 		return nil, err
@@ -246,7 +280,7 @@ func (r *relay) resolve(ctx context.Context, a args) ([]content, error) {
 	if t := a.str("type"); t != "" {
 		types = []string{t}
 	}
-	name = strings.TrimSuffix(name, ".") + "."
+	name = r.fqdn(ctx, name)
 	if strings.EqualFold(a.str("type"), "PTR") {
 		if ip, err := netip.ParseAddr(strings.TrimSuffix(name, ".")); err == nil {
 			name = reverseName(ip)
@@ -293,7 +327,7 @@ func (r *relay) lookup(ctx context.Context, host string) (netip.Addr, error) {
 		return ip, nil
 	}
 	for _, t := range []string{"A", "AAAA"} {
-		recs, err := r.query(ctx, strings.TrimSuffix(host, ".")+".", t)
+		recs, err := r.query(ctx, r.fqdn(ctx, host), t)
 		if err != nil {
 			continue
 		}
