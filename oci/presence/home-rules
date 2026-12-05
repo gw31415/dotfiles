@@ -5,35 +5,31 @@
 #             → エアコン・照明・Hue を消す
 #             Wi-Fi が切れただけでは何もしない (家で Wi-Fi を切ることがある)。逆に Wi-Fi がつながったままの
 #             away は位置の誤りかもしれないので待つ (家を出れば 10 分ほどで Pi が disconnected を出す)。
-#   近づいた: 家へ向かって動いていて、着くまでの時間が「今の室温を目標まで変えるのにかかる時間」以下になったら
-#             エアコンをつける。かかる時間は 1 ℃ あたり min_per_degree 分 (lead_min〜lead_max 分)。
-#             速さは位置 2 つの家までの距離の縮み方から出す (止まっている・離れていくあいだはつけない)。
-#             室温が heat_below 未満なら暖房 heat_target、cool_above より上なら冷房 cool_target、
-#             あいだなら何もしない。エアコンがもうついていたら触らない (手で決めた設定を上書きしない)。
-#             つけたあと家から離れていったら (つけたときより cancel_m 遠く) 消す。
-#   着いた:   Wi-Fi で home になった、または家から arrive_m 以内の位置
-#             → 暗ければ (日の入り後) 照明をつける。エアコンがまだならここで同じ判定でつける。
+#   着いた:   Wi-Fi で home になった、または家から arrive_m 以内の位置 → 暗ければ (日の入り後) 照明をつける。
 #
 #   朝:       `home-rules morning` (毎朝 6 時に systemd の timer から)。在宅 (state が home) なら照明と Hue をつける。
 #             家で Wi-Fi を切っていても state は home のまま (位置で出かけたと分かるまで) なので、つく。
 #
-#   設定温度: 手で決めた温度を基準に、時間帯と天気の分だけずらす。`home-rules adjust` を 30 分ごとに
-#             timer から呼び、エアコンがついていれば、前にずらした分を戻してから今の分だけずらす。
-#             ずらしたあとに手で温度を変えていれば、その温度を新しい基準にする。除湿・送風は触らない。
-#             上のルールでエアコンをつけるときも、同じだけずらした温度でつける。
-#     時間帯: 0〜6 時は季節によらず少し涼しめ (night_delta: 暖房・自動 −2 ℃、冷房 −1 ℃)、
-#             6〜10 時は気持ち高め (morning_delta: どれも +1 ℃)。
-#     天気:   部屋は西向き。午後に晴れると西日で暑くなり、午前や曇り・雨の日は冷える。
-#             Open-Meteo (鍵なし) の予報から、西向きの壁 (傾き 90°、方位 西) に当たる日射 W/m² を
-#             終わったばかりの 1 時間と今の 1 時間の強いほうで決める (部屋は遅れて温まり、陰っても少し暖かい)。
-#             - 西日が sun_strong 以上: 暖房の季節 −2 ℃、冷房の季節 −1 ℃。sun_some 以上: どちらも −1 ℃
-#             - 暖房の季節の昼 (10〜17 時) に西日が弱い (午前の日陰・曇り・雨): +1 ℃
-#             暖房・冷房の季節は、モードが暖房・冷房ならそれ、自動なら今日の最高気温が season_c 未満なら暖房。
-#             予報は 1 時間ごとに取り直す。取れなければ天気の分は 0。場所は home-presence が覚えた家の位置を
-#             0.01° (約 1 km) に丸めて送る。
-#             時間帯と天気を足して delta_min〜delta_max ℃ に収める。
+#   エアコン: 「部屋の下のほう (座った高さ) の温度」をモデルで予測し、それが目標になるように決める。
+#             エアコンのセンサーは天井近くで体感より高く出る (寒いのに 29〜30 ℃) ので使わない。
+#     予測:   外気温 To と、西向きの壁に当たる日射 W (W/m²) は Open-Meteo の予報 (鍵なし) から。
+#             場所は home-presence が覚えた家の位置を 0.01° (約 1 km) に丸めて送る。
+#             - エアコンが設定 Ts で動いているとき、下のほうは  T = Ts − a·(Ts − To) + b·W/100
+#               (暖かい空気は上にたまるので、外が寒いほど下は設定より低い。西日は床と窓辺を温める)
+#             - エアコンが止まっているとき、部屋は      Tfree = To + free_gain + free_sun·W/100
+#     目標:   目標 G(時刻) = goal[暖房|冷房] + goal_offset (0〜6 時は少し涼しめ、6〜10 時は少し暖かめ)。
+#             設定温度は上の式を Ts について解いたもの (set_range に収める)。朝や夜は外が寒いので自然に上がり、
+#             西日の午後は下がる。30 分ごとに `home-rules adjust` が timer から見直す。
+#             手で温度を変えたら、そのときの予測 T を新しい goal として覚える (時刻の分は引いて)。
+#             自動モードなら、Tfree と目標から暖房・冷房を選び直す (自動のままだとセンサーの高さで冷房することがある)。
+#             除湿・送風は触らない。
+#     帰宅:   Tfree が目標から comfort より外れていれば、暖房・冷房が要る。下のほうを目標まで動かすのに
+#             差 × min_per_degree 分 (lead_min〜lead_max 分) かかるとみて、着くまでの時間がそれを切ったらつける。
+#             着くまでの時間は、家へ向かう速さ (位置 2 つの家までの距離の縮み方) から。止まっている・離れていく
+#             あいだはつけない。着いたときにまだなら、そこでつける。エアコンがもうついていたら触らない。
+#             つけたあと家から離れていったら (つけたときより cancel_m 遠く) 消す。
 #
-# 値を変えるときは ~/.config/home-presence/rules.json に変えたいものだけ書く (例: {"heat_target": 21})。
+# 値を変えるときは ~/.config/home-presence/rules.json に変えたいものだけ書く (例: {"a": 0.25})。
 # HOME_RULES_DRY=1 なら家電に送らず、送るはずのコマンドを出すだけ。
 import fcntl
 import json
@@ -47,18 +43,19 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 
 DEFAULTS = {
-    "heat_below": 18, "heat_target": 22,
-    "cool_above": 27, "cool_target": 26,
+    # モデル (下のほうの温度。上の説明の式)
+    "a": 0.2, "b": 0.5,                  # 外気との差のうち下に残る割合、西日 100 W/m² あたりの ℃
+    "free_gain": 4, "free_sun": 1.0,     # 止まっているときの外気との差 (℃)、西日 100 W/m² あたりの ℃
+    # 目標 (下のほうの温度)。goal は手で温度を変えると覚え直す (状態ファイルに残す)
+    "goal": {"heat": 23.5, "cool": 26.5},
+    "goal_offset": {"0": -1.5, "6": 0.5, "10": 0},  # 時 (日本時間) からの足し引き。夜は涼しめ、朝は暖かめ
+    "set_range": {"heat": [18, 28], "cool": [22, 30]},
+    "comfort": 1.0,                      # Tfree が目標からこれ以上外れたら暖房・冷房が要る
     "min_per_degree": 3, "lead_min": 10, "lead_max": 40,
     "max_km": 20,          # これより遠くではつけない
     "arrive_m": 100,
     "cancel_m": 1000,
-    "check_every_s": 300,  # 近づいているあいだ室温を読む間隔の下限
-    "night_delta": {"heat": -2, "auto": -2, "cool": -1},   # 0〜6 時
-    "morning_delta": {"heat": 1, "auto": 1, "cool": 1},    # 6〜10 時
-    "sun_strong": 300, "sun_some": 200,  # 西向きの壁の日射 W/m²
-    "season_c": 20,                       # 自動のとき、今日の最高気温がこれ未満なら暖房の季節
-    "delta_min": -3, "delta_max": 2,
+    "check_every_s": 300,  # 近づいているあいだに判定する間隔の下限
     "wakepi": ["ssh", "-F", "~/.ssh/config", "-o", "ConnectTimeout=10", "wakepi"],  # この後ろに aircon などを付ける
 }
 STATE = "~/.local/state/home-rules.json"
@@ -100,62 +97,77 @@ class Rules:
             return h >= 17 or h < 6
         return sun_elevation(self.home["lat"], self.home["lon"], t) < 0
 
-    @staticmethod
-    def band(t):
-        h = datetime.fromtimestamp(t, timezone(timedelta(hours=9))).hour
-        return "night" if h < 6 else "morning" if h < 10 else "day"
-
-    def delta(self, band, mode):
-        return self.c.get(f"{band}_delta", {}).get(mode, 0)
-
-    def weather_delta(self, mode, t):
-        """天気の分 (℃) と、その理由。"""
+    # ─── 下のほうの温度のモデル ───
+    def outside(self, t):
+        """(外気温, 西日 W/m²)。予報が無ければ None。
+        日射は「その時刻までの 1 時間」の平均なので、終わったばかりの 1 時間と今の 1 時間の強いほう
+        (部屋は日が当たってから遅れて温まり、陰ってもしばらく暖かい)。"""
         w = self.weather()
-        if not w or mode not in ("heat", "cool", "auto"):
-            return 0, None
-        c = self.c
-        jst = datetime.fromtimestamp(t, timezone(timedelta(hours=9)))
-        now = jst.strftime("%Y-%m-%dT%H:00")
-        if now not in w["time"]:
-            return 0, None
-        i = w["time"].index(now)
-        # Open-Meteo の日射は「その時刻までの 1 時間」の平均。終わったばかりの 1 時間と今の 1 時間を見る
-        # (部屋は日が当たってから遅れて温まり、日が陰っても 1 時間ほどは暖かい)
-        sun = max((x or 0 for x in w["west"][i:i + 2]), default=0)
-        today = [x for tt, x in zip(w["time"], w["temperature_2m"]) if tt[:10] == now[:10] and x is not None]
-        heating = mode == "heat" or (mode == "auto" and today and max(today) < c["season_c"])
-        if sun >= c["sun_strong"]:
-            return (-2 if heating else -1), f"西日 {sun:.0f} W/m²"
-        if sun >= c["sun_some"]:
-            return -1, f"西日 {sun:.0f} W/m²"
-        if heating and 10 <= jst.hour < 17:
-            return 1, f"日が当たらない ({sun:.0f} W/m²)"
-        return 0, None
-
-    def total_delta(self, mode, t):
-        d = self.delta(self.band(t), mode)
-        wd, why = self.weather_delta(mode, t)
-        return min(self.c["delta_max"], max(self.c["delta_min"], d + wd)), why
-
-    def target(self, mode):
-        return self.c[f"{mode}_target"] + self.total_delta(mode, self.now)[0]
-
-    def plan(self, room):
-        c = self.c
-        if room is None:
+        if not w:
             return None
-        if room < c["heat_below"]:
-            return "heat", self.target("heat"), self.target("heat") - room
-        if room > c["cool_above"]:
-            return "cool", self.target("cool"), room - self.target("cool")
-        return None
+        key = datetime.fromtimestamp(t, timezone(timedelta(hours=9))).strftime("%Y-%m-%dT%H:00")
+        if key not in w["time"] or w["time"].index(key) + 1 >= len(w["time"]):
+            return None
+        i = w["time"].index(key)
+        to = [x for x in w["temperature_2m"][i:i + 2] if x is not None]
+        if not to:
+            return None
+        return sum(to) / len(to), max((x or 0 for x in w["west"][i:i + 2]), default=0)
 
-    def lead_min(self, diff):
-        c = self.c
-        return min(max(diff * c["min_per_degree"], c["lead_min"]), c["lead_max"])
+    def goal(self, season, t):
+        h = datetime.fromtimestamp(t, timezone(timedelta(hours=9))).hour
+        off = 0
+        for k, v in sorted(self.c["goal_offset"].items(), key=lambda kv: int(kv[0])):
+            if h >= int(k):
+                off = v
+        return self.st.get("goal", {}).get(season, self.c["goal"][season]) + off, off
 
+    def lower(self, ts, t):
+        """設定 ts で動いているときの下のほうの温度。"""
+        o = self.outside(t)
+        if not o:
+            return None
+        to, w = o
+        return ts - self.c["a"] * (ts - to) + self.c["b"] * w / 100
+
+    def free(self, t):
+        """エアコンが止まっているときの部屋の温度。"""
+        o = self.outside(t)
+        return None if not o else o[0] + self.c["free_gain"] + self.c["free_sun"] * o[1] / 100
+
+    def setpoint(self, season, t):
+        """下のほうが目標になる設定温度 (整数)。"""
+        o = self.outside(t)
+        if not o:
+            return None
+        to, w = o
+        a, b = self.c["a"], self.c["b"]
+        ts = (self.goal(season, t)[0] - a * to - b * w / 100) / (1 - a)
+        lo, hi = self.c["set_range"][season]
+        return int(min(hi, max(lo, math.floor(ts + 0.5 + 1e-9))))
+
+    def need(self, t):
+        """エアコンなしで目標から外れるなら "heat" / "cool" と、目標までの差 (℃)。足りていれば (None, 0)。"""
+        f = self.free(t)
+        if f is None:
+            return None, 0
+        gh, gc = self.goal("heat", t)[0], self.goal("cool", t)[0]
+        if f < gh - self.c["comfort"]:
+            return "heat", gh - f
+        if f > gc + self.c["comfort"]:
+            return "cool", f - gc
+        return None, 0
+
+    # ─── エアコンを動かす ───
     def ac_on_if_needed(self, why, eta_min=None):
-        """エアコンが消えていて、室温が外れていれば、つける。つけたら True。"""
+        """エアコンが消えていて、着くころに暖房・冷房が要るならつける。つけたら True。"""
+        at = self.now + (eta_min or 0) * 60
+        season, diff = self.need(at)
+        if not season:
+            return False
+        lead = min(max(diff * self.c["min_per_degree"], self.c["lead_min"]), self.c["lead_max"])
+        if eta_min is not None and eta_min > lead:
+            return False
         s = self.run(["aircon", "status"])
         if not s:
             return False
@@ -163,36 +175,62 @@ class Rules:
             self.log(f"{why}: エアコンはもうついている。触らない")
             self.st["ac"] = "user"
             return False
-        p = self.plan(s.get("room_temp"))
-        if not p:
-            return False
-        mode, target, diff = p
-        if eta_min is not None and eta_min > self.lead_min(diff):
-            return False
-        self.log(f"{why}: 室温 {s.get('room_temp')} ℃ → {mode} {target} ℃"
-                 + ("" if eta_min is None else f" (着くまで約 {eta_min:.0f} 分)"))
-        self.run(["aircon", "on", "--mode", mode, "--temp", str(target)])
+        ts = self.setpoint(season, at)
+        self.log(f"{why}: 止めたままだと {self.free(at):.1f} ℃、目標 {self.goal(season, at)[0]:.1f} ℃ → {season} {ts} ℃"
+                 + ("" if eta_min is None else f" (着くまで約 {eta_min:.0f} 分、要る時間 {lead:.0f} 分)"))
+        self.run(["aircon", "on", "--mode", season, "--temp", str(ts)])
+        self.st["set"] = ts
         return True
 
     def adjust(self, now):
-        """前にずらした分を戻し、今の時間帯と天気の分だけずらす。"""
+        """ついていれば、下のほうが目標になるように設定温度 (と自動のときはモード) を決め直す。"""
         self.now = now
         s = self.run(["aircon", "status"])
         if not s or s.get("power") != "on" or s.get("target_temp") is None:
-            self.st.pop("shift", None)
+            self.st.pop("set", None)
             return
-        prev = self.st.pop("shift", None)
-        t = s["target_temp"]
-        if prev and t == prev["to"]:
-            t = prev["from"]  # 手で変えていなければ元の温度が基準
-        d, why = self.total_delta(s.get("mode"), now)
-        n = min(30, max(16, t + d))
-        if n != s["target_temp"]:
-            self.log(f"{self.band(now)}{'・' + why if why else ''}: {s.get('mode')} {s['target_temp']} ℃ → {n} ℃"
-                     f" (基準 {t} ℃)")
-            self.run(["aircon", "set", "--temp", str(n)])
-        if n != t:
-            self.st["shift"] = {"from": t, "to": n}
+        mode, cur = s.get("mode"), s["target_temp"]
+        if mode == "auto":
+            season = self.need(now)[0]
+            if not season:
+                return  # エアコンなしで足りる。自動に任せる
+        elif mode in ("heat", "cool"):
+            season = mode
+        else:
+            return  # 除湿・送風
+        if "set" in self.st and cur != self.st["set"] and mode != "auto":
+            # 手で変えた: そのときの下のほうの温度を新しい目標にする
+            t = self.lower(cur, now)
+            if t is not None:
+                g = round(t - self.goal(season, now)[1], 1)
+                self.st.setdefault("goal", {})[season] = g
+                self.log(f"手で {cur} ℃ にした: {season} の目標 (下のほう) を {g} ℃ にする")
+        ts = self.setpoint(season, now)
+        if ts is None:
+            return  # 予報が無ければ触らない
+        if ts != cur or mode == "auto":
+            o = self.outside(now)
+            self.log(f"外 {o[0]:.1f} ℃・西日 {o[1]:.0f} W/m²・目標 {self.goal(season, now)[0]:.1f} ℃ → "
+                     f"{season} {ts} ℃ (下のほう {self.lower(ts, now):.1f} ℃。今は {mode} {cur} ℃)")
+            self.run(["aircon", "set", "--mode", season, "--temp", str(ts)] if mode == "auto"
+                     else ["aircon", "set", "--temp", str(ts)])
+        self.st["set"] = ts
+
+    def plan(self, t0):
+        """確かめる用: 今日このあとの 1 時間ごとの見込み。"""
+        out = []
+        for k in range(24):
+            t = t0 + k * 3600
+            o = self.outside(t)
+            if not o:
+                break
+            need = self.need(t)[0]
+            season = need or "heat"
+            ts = self.setpoint(season, t)
+            out.append(f"{datetime.fromtimestamp(t, timezone(timedelta(hours=9))):%H時}  外 {o[0]:4.1f}  西日 {o[1]:3.0f}"
+                       f"  止めたまま {self.free(t):4.1f}  目標 {self.goal(season, t)[0]:4.1f}  → {need or '-':4} {ts}"
+                       f" (下のほう {self.lower(ts, t):4.1f})")
+        return out
 
     def morning(self, presence, now):
         self.adjust(now)
@@ -312,7 +350,7 @@ def load(path, default):
 
 
 def main():
-    cmd = sys.argv[1] if sys.argv[1:] in (["morning"], ["adjust"], ["weather"]) else None
+    cmd = sys.argv[1] if sys.argv[1:] in (["morning"], ["adjust"], ["plan"]) else None
     v = None if cmd else json.load(sys.stdin)
     cfg = {**DEFAULTS, **load(CONFIG, {})}
     path = os.path.expanduser(STATE)
@@ -321,12 +359,13 @@ def main():
     with open(os.open(path + ".lock", os.O_WRONLY | os.O_CREAT, 0o600)) as lk:
         fcntl.flock(lk, fcntl.LOCK_EX)
         st = load(path, {})
+        if "shift" in st:  # 前の形 (基準からずらす) から: 最後に送った温度だけ引き継ぐ
+            st["set"] = st.pop("shift")["to"]
         presence = load(PRESENCE_STATE, {}) or {}
         r = Rules(cfg, st, make_run(cfg, os.environ.get("HOME_RULES_DRY") == "1"), presence.get("home"),
                   weather=lambda: weather(st, presence.get("home")))
-        if cmd == "weather":  # 確かめる用: 今の天気の分を出す
-            for m in ("heat", "cool", "auto"):
-                print(m, r.total_delta(m, time.time()))
+        if cmd == "plan":
+            print("\n".join(r.plan(time.time())))
         elif cmd == "morning":
             r.morning(presence, time.time())
         elif cmd == "adjust":
