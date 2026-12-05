@@ -80,7 +80,6 @@ SSH_SK_PROVIDER = "/usr/lib/ssh-keychain.dylib"
 "brew-cask:iloader" = "latest"
 "brew-cask:keybase" = "latest"
 "brew-cask:macfuse" = "latest"
-"brew-cask:macskk" = "latest"
 "brew-cask:musescore" = "latest"
 "brew-cask:musicbrainz-picard" = "latest"
 # ad-hoc 署名のため、初回は `xattr -dr com.apple.quarantine /Applications/Sonora.app` が必要。
@@ -215,9 +214,11 @@ showDesktopGestureEnabled = false
 # bootstrap を実行する端末に「フルディスクアクセス」か「ほかのアプリのデータへのアクセス」が要る。
 # 反映には macSKK の再起動 (`killall macSKK`、入力メソッドなのですぐ立ち上がり直す) が要る。
 # ユーザー辞書 (Documents/Dictionaries/skk-jisyo.utf8) は学習データなので dotfiles には置かない。
-# goda-skk の学習は neoskkd (~/.local/state/neoskkd/) が持つので、今の macSKK からは引けない
-# (macSKK を neoskkd のプロトコル EGDP に対応させるまで)。
+# macSKK は EGDP に対応させたフォーク (github.com/gw31415/macSKK) を `mise run macskk` で入れる。
+# egdpEnabled で、ユーザー辞書の代わりに neoskkd (クライアント名 macskk) が学習を持ち、文脈で候補を並べる。
+# ローカルのユーザー辞書 (skk-jisyo.utf8) はそのとき読み書きされない。
 [bootstrap.macos.defaults."net.mtgto.inputmethod.macSKK"]
+egdpEnabled = true
 # ローマ字の配列は Dvorak。
 selectedInputSource = "com.apple.keylayout.Dvorak"
 selectedKeyBindingSetId = "macSKK"
@@ -576,3 +577,29 @@ uvx --from pyinfra==3.11.3 pyinfra --diff inventory.py deploy.py'''
 [tasks."pi:homectl"]
 description = "Build the homectl CLIs for the Pi (printer with MuPDF statically linked)"
 run = "{{ env.HOME }}/.config/mise/pi/build-homectl.sh"
+
+# macSKK の EGDP 対応のフォーク (github.com/gw31415/macSKK の main) をビルドして
+# ~/Library/Input Methods/macSKK.app に入れ、再起動する。Xcode が要る。署名は ad-hoc なので iCloud 同期は使えない。
+# 公式の cask (brew-cask:macskk) は root の持ち物の .app を置くので、入れ替える前に一度だけ
+# `brew uninstall --cask macskk` (sudo のパスワードが要る) で外しておく。
+# フォークは upstream (mtgto/macSKK) に PR を送らない。upstream に追従するときはフォークの main を rebase する。
+[tasks.macskk]
+description = "Build the EGDP fork of macSKK and install it into ~/Library/Input Methods"
+run = '''
+set -eu
+src="${XDG_CACHE_HOME:-$HOME/.cache}/macskk/src"
+if [ -d "$src/.git" ]; then
+  git -C "$src" fetch -q origin main
+  git -C "$src" reset -q --hard origin/main
+else
+  git clone -q https://github.com/gw31415/macSKK "$src"
+fi
+cd "$src"
+xcodebuild -quiet -project macSKK.xcodeproj -scheme macSKK -configuration Release \
+  DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY=- -derivedDataPath build/dd \
+  -archivePath build/macSKK.xcarchive archive
+dest="$HOME/Library/Input Methods/macSKK.app"
+rm -rf "$dest"
+cp -R "build/macSKK.xcarchive/Products/Library/Input Methods/macSKK.app" "$dest"
+killall macSKK 2>/dev/null || true
+'''

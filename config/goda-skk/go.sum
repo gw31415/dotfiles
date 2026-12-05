@@ -6,6 +6,8 @@ github.com/fsnotify/fsnotify v1.10.1 h1:b0/UzAf9yR5rhf3RPm9gf3ehBPpf0oZKIjtpKrx5
 github.com/fsnotify/fsnotify v1.10.1/go.mod h1:TLheqan6HD6GBK6PrDWyDPBaEV8LspOxvPSjC+bVfgo=
 github.com/gw31415/neoskkd v0.0.0-20261205120559-bf8d487cef74 h1:RBeQQ3+nQ3RzINzHUYZDtIQBW1X0tDoOvdo+s/+QPsA=
 github.com/gw31415/neoskkd v0.0.0-20261205120559-bf8d487cef74/go.mod h1:TafernCR2Mb3lqvPOoJtlA1vlYeSLYaBjwOtG9/+7Rw=
+github.com/gw31415/neoskkd v0.0.0-20261205125444-4bd561b76eb6 h1:SVh9MJk8LbiVQzs6qqzoxbGjeTZ1jUnO1DXl0Yy/UA4=
+github.com/gw31415/neoskkd v0.0.0-20261205125444-4bd561b76eb6/go.mod h1:TafernCR2Mb3lqvPOoJtlA1vlYeSLYaBjwOtG9/+7Rw=
 golang.org/x/sys v0.13.0 h1:Af8nKPmuFypiUBjVoU9V20FiaFXOcuZI21p0ycVYYGE=
 golang.org/x/sys v0.13.0/go.mod h1:oPkhp1MJrh7nUepCBck5+mAzfO9JrbApNNgaTdGDITg=
 golang.org/x/text v0.44.0 h1:YItdp/mQNGnsmrgpcdA5yQ3bnRxCfo/Tj/iByGW9GGo=
