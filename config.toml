@@ -262,7 +262,6 @@ exec "$bin" "$HOME/.skk/user-jisyo.utf8" "$HOME/.skk/SKK-JISYO.myhugejisyo.utf8"
 #   tunnel.json  トンネルの credentials (全マシンで同じトンネルのレプリカ)
 #   tunnel.yml   tunnel: <id> / credentials-file: <tunnel.json> / warp-routing: {enabled: true} / ingress: [{service: http_status:404}]
 # Mac は launchd、OCI は systemd user unit から起動する。Pi は同じバイナリの gate モード (pi/deploy.py)。
-# tailnet のノード tailnet-relay (config/tailnet-relay) は、tailscale whois で相手を確かめてトークンなしで通す (-trust-node)。
 [tasks.mcp-bridge]
 description = "Build and run the MCP bridge that exposes this machine's Rex server"
 dir = "{{ env.HOME }}/.config/mise/config/mcp-bridge"
@@ -270,7 +269,7 @@ run = '''
 set -eu
 bin="${XDG_CACHE_HOME:-$HOME/.cache}/mcp-bridge/mcp-bridge"
 CGO_ENABLED=0 go build -o "$bin" .
-exec "$bin" rex -trust-node tailnet-relay
+exec "$bin" rex
 '''
 
 # mcp-bridge を Cloudflare につなぐトンネル。どのマシンのレプリカからでも、tailnet 越しにほかのマシンの mcp-bridge へ届く。

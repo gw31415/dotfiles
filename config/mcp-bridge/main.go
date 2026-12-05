@@ -11,7 +11,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
@@ -72,7 +71,6 @@ type server struct {
 	instructions string
 	tools        func() []tool
 	token        string
-	trusted      map[string]bool // tailnet node names let in without the token
 }
 
 func schema(required []string, props map[string]any) map[string]any {
@@ -191,7 +189,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply(http.StatusMethodNotAllowed, nil)
 		return
 	}
-	if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+s.token)) != 1 && !s.trustedPeer(r.RemoteAddr) {
+	if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+s.token)) != 1 {
 		reply(http.StatusUnauthorized, nil)
 		return
 	}
@@ -229,32 +227,6 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reply(http.StatusAccepted, nil)
-}
-
-// trustedPeer asks Tailscale which node is calling (the address is a
-// tailnet address, as this server only listens on one) and lets it in if it
-// is one of the -trust-node names: the tailnet-relay node needs no token.
-func (s *server) trustedPeer(remote string) bool {
-	if len(s.trusted) == 0 {
-		return false
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	out, err := exec.CommandContext(ctx, "tailscale", "whois", "--json", remote).Output()
-	if err != nil {
-		return false
-	}
-	var who struct {
-		Node struct {
-			Name         string
-			ComputedName string
-		}
-	}
-	if json.Unmarshal(out, &who) != nil {
-		return false
-	}
-	short, _, _ := strings.Cut(who.Node.Name, ".")
-	return s.trusted[short] || s.trusted[strings.TrimSuffix(who.Node.Name, ".")]
 }
 
 // tailscaleIP asks the local tailscale CLI for this machine's IPv4 address.
@@ -305,7 +277,6 @@ func main() {
 	name := fs.String("name", host, "name reported to the MCP client")
 	instructionsFile := fs.String("instructions", "", "file whose text replaces the default server instructions")
 	rexBin := fs.String("rex", "rex", "rex mode: path of the rex CLI")
-	trust := fs.String("trust-node", "", "comma-separated tailnet node names that may call without the token (asked of `tailscale whois`)")
 	dir := fs.String("dir", "/usr/local/lib/agent/bin", "gate mode: directory of the allowed commands")
 	fs.Parse(os.Args[2:])
 
@@ -320,12 +291,6 @@ func main() {
 		s = gateServer(*dir)
 	}
 	s.name, s.token = *name, token
-	s.trusted = map[string]bool{}
-	for _, n := range strings.Split(*trust, ",") {
-		if n = strings.TrimSpace(n); n != "" {
-			s.trusted[n] = true
-		}
-	}
 	if *instructionsFile != "" {
 		b, err := os.ReadFile(*instructionsFile)
 		if err != nil {
