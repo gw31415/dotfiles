@@ -75,6 +75,9 @@ SSH_SK_PROVIDER = "/usr/lib/ssh-keychain.dylib"
 "brew-cask:gnucash" = "latest"
 "brew-cask:google-chrome" = "latest"
 "brew-cask:gw31415/tap/dopa" = "latest"
+# ng の cask は version が nightly のコミットハッシュで、ng の nightly が更新するたびに変わる。
+# mise が入れたもの (Homebrew が入れたものではない) なら `mise run update` の
+# `mise bootstrap packages upgrade` が版の違いを見て入れ替える。
 "brew-cask:gw31415/tap/ng" = "latest"
 "brew-cask:iloader" = "latest"
 "brew-cask:keybase" = "latest"
@@ -311,10 +314,10 @@ value = false
 "extension:patch" = "io.github.gw31415.ng"
 
 # macOS 26.4 以降は既定アプリを変えるたびに確認ダイアログが出る (同じ値の再設定では出ない)。
-# ng.app は手動でビルドして入れるので、無い Mac では何もしない。
+# ng.app (cask の gw31415/tap/ng) がまだ無い Mac では何もしない。
 [bootstrap.hooks.post-defaults]
 run = ["""
-  if [ -d "$HOME/Applications/ng.app" ]; then
+  if [ -d /Applications/ng.app ]; then
     /opt/homebrew/bin/utiluti manage --include-unmanaged
   fi
   """]
