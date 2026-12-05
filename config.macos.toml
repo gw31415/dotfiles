@@ -33,12 +33,9 @@ SSH_SK_PROVIDER = "/usr/lib/ssh-keychain.dylib"
 # ログインシェルは Homebrew の fish。ng.app の ng-launcher は `/bin/zsh -lc` で nvim を起動するため、
 # その PATH (mise shims 等) を ~/.zshenv で渡す。OCI には zsh が無い。
 "~/.zshenv" = { source = "files/zshenv", mode = "symlink" }
-# amacSKK (macSKK のフォーク) のローマ字表 (goda-skk・goda-anymotion も同じファイルを読む)。サンドボックスで
-# コンテナの外を読めないため、シンボリックリンクではなくコピー。コンテナへの書き込みには、
-# bootstrap を実行する端末に「フルディスクアクセス」か「ほかのアプリのデータへのアクセス」が要る。
-"~/Library/Containers/io.github.gw31415.inputmethod.amacSKK/Data/Documents/Settings/kana-rule.conf" = { source = "files/kana-rule.conf", mode = "copy" }
-# amacSKK の設定。amacSKK はサンドボックスの例外で ~/.config を読めるので、シンボリックリンクでよい。
-"~/.config/macskk" = { source = "config/macskk", mode = "symlink" }
+# amacSKK の設定とローマ字表 (kana-rule.conf は files/kana-rule.conf へのリンク。goda-skk・goda-anymotion も同じファイルを読む)。
+# amacSKK はサンドボックスの例外で ~/.config を読めるので、シンボリックリンクでよい。
+"~/.config/amacskk" = { source = "config/amacskk", mode = "symlink" }
 
 # Brewfile 相当。Homebrew 本体を shell task から呼び出さず、
 # mise が宣言状態を検査して必要な package だけを導入する。
@@ -211,7 +208,7 @@ showDesktopGestureEnabled = false
 "rex.server.block-plugin-reload-enabled" = false
 "rex.server.tailnet-enabled" = true
 
-# macSKK (入力メソッド) の設定は config/macskk/config.toml (~/.config/macskk に張る)。
+# macSKK (入力メソッド) の設定は config/amacskk/config.toml (~/.config/amacskk に張る)。
 # フォークの macSKK はそのファイルを UserDefaults に書くので、ここでは defaults を宣言しない。
 # ユーザー辞書は neoskkd (~/.local/state/neoskkd/userdict-macskk.jsonl) が持つ。
 

@@ -1,6 +1,6 @@
-# macSKK (EGDP 対応のフォーク github.com/gw31415/macSKK) の設定。~/.config/macskk/config.toml として読まれる。
-# macSKK のメニューの「設定…」はこのファイルをエディタで開く。保存すると反映される
-# (その場で反映できないキーは macSKK が終了して読み直す)。
+# amacSKK (macSKK の EGDP 対応のフォーク github.com/gw31415/macSKK) の設定。~/.config/amacskk/config.toml として読まれる。
+# amacSKK のメニューの「設定…」はこのファイルをエディタで開く。保存すると反映される
+# (その場で反映できないキーは amacSKK が終了して読み直す)。
 # 最上位のキーは UserDefaults のキー (macSKK/Settings/UserDefaultsKeys.swift) と同じ。キーを消すと既定値に戻る。
 # 辞書はいつも neoskkd (クライアント名 macskk) を引き、学習も neoskkd が持つ。ファイル辞書・skkserv・iCloud 同期の設定は書けない。
 # ローマ字の配列は Dvorak。
