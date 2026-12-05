@@ -332,9 +332,9 @@ func main() {
 	}
 	defer ts.Close()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	st, err := ts.Up(ctx)
-	cancel()
+	// Waits as long as it takes: on first run without an auth key, until
+	// someone opens the login URL printed above.
+	st, err := ts.Up(context.Background())
 	if err != nil {
 		log.Fatalf("tsnet: %v", err)
 	}
