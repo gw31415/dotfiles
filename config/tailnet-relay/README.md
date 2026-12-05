@@ -24,22 +24,37 @@ claude.ai のように tailnet に入っていないクライアントから、t
 | `resolve` | tailnet の DNS (MagicDNS・split DNS・外向き) で名前を引く。A/AAAA/CNAME/TXT/MX/SRV/PTR |
 | `ping` | `tsmp` (既定)・`disco`・`icmp` は Tailscale の ping、`tcp` はポートへの接続時間 |
 | `http_request` | HTTP(S) のリクエスト。本文はテキストか base64 |
-| `ssh_exec` | SSH で 1 コマンド実行。普通の sshd に relay の鍵 `id_ed25519` で入る (Tailscale SSH は使わない方針) |
+| `ssh_exec` | SSH で 1 コマンド実行。Tailscale SSH で入るので鍵は無い。入れる機器とユーザーは policy の `ssh` で relay のタグにだけ許す |
 | `tcp_check` | ポートが開いているかとバナー |
 
 ## git に置かないもの (どれも `~/.config/tailnet-relay/`、0600)
 
 - `tunnel-token`: Tunnel `tailnet-relay` の token (`cf tunnels token get <id>`)。
 - `authkey` (任意): 初回だけ使う Tailscale の auth key。無ければ journal に出るログイン URL を開いてもよい。ログインしたら消してよい (状態は `~/.local/share/tailnet-relay/`)。タグを付けないノードは鍵の期限が切れるので、管理画面で Disable key expiry にする。
-- `id_ed25519`: ssh_exec の鍵 (2026-12-05 に OCI で作った)。入らせたい機器・ユーザーの authorized_keys に公開鍵を置く。
 - `known_hosts` (任意): あれば ssh_exec がホスト鍵を照合する。無ければ照合せず、指紋を結果に添える (WireGuard の中なので相手のノードは確か)。
 
 ## Tailscale の policy (管理画面で手で書く。この repo では宣言しない)
 
-今は絞っていない (2026-12-05、tailnet の中なら無制限でよいという方針)。既定の allow-all のままで、relay はどこにでも届き、tailnet のどのノードからでも呼べる。絞るときは `-tags tag:mcp-relay` で起動し直して、たとえば:
+relay ノードはタグ `tag:mcp-relay` を持つ。通信 (ip) は絞っていない (2026-12-05、tailnet の中なら無制限という方針。既定の allow-all のまま)。
+
+ssh_exec は Tailscale SSH で入る。Tailscale SSH はタグの付いた送り元からはタグの付いた機器にしか入れないので、入らせる機器にもタグを付け、その機器で `tailscale set --ssh` を有効にする。policy にはたとえば:
 
 ```jsonc
-"tagOwners": { "tag:mcp-relay": ["autogroup:admin"] },
+"tagOwners": {
+  "tag:mcp-relay":  ["autogroup:admin"],
+  "tag:relay-ssh":  ["autogroup:admin"],   // relay に SSH させる機器
+},
+"ssh": [
+  // relay だけが、tag:relay-ssh の機器に、決めたユーザーで入れる (タグの送り元は check にできない)
+  { "action": "accept", "src": ["tag:mcp-relay"], "dst": ["tag:relay-ssh"], "users": ["ubuntu"] },
+],
+```
+
+ほかの送り元からの Tailscale SSH の行は書かない (relay だけに許す)。
+
+通信も絞るときは、既定の `* → *:*` の行の `src` を `autogroup:member` にし、relay の行を足す:
+
+```jsonc
 "grants": [
   // 呼び出し: トンネルを動かすノードだけ (-cap を付けたときは app で capability も渡す)
   { "src": ["oci-ama-private-work"], "dst": ["tag:mcp-relay"], "ip": ["tcp:8810"],
@@ -48,8 +63,6 @@ claude.ai のように tailnet に入っていないクライアントから、t
   { "src": ["tag:mcp-relay"], "dst": ["wakepi"], "ip": ["tcp:22", "tcp:80", "icmp:*"] },
 ],
 ```
-
-既定の `* → *:*` の行が残っていると tagged のノードも全部に届くので、絞るときはその行の `src` を `autogroup:member` にする。
 
 ## ビルド
 
