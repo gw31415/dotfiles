@@ -38,6 +38,12 @@ upstream にできるのは、URL で届く MCP サーバーで、OAuth なら�
 4. 管理者の OAuth: ダッシュボードの Zero Trust → Access controls → AI controls → MCP servers で、そのサーバーの ︙ → Re-authenticate server。サーバーごとのページへの直リンクは無いので、Ama には一覧のページ `https://dash.cloudflare.com/<account-id>/one/access-controls/ai-controls` を渡し、押すボタンを書く。
 5. `cf mcp servers read <id>` で状態が ready になり、ツール数が出ていることを確かめる。
 
+## 道具一覧の更新
+
+- 上流の道具を変えたとき (Knowledge Hub などをデプロイしたあと)、ポータルは DCR の上流を約 2 時間ごとに管理者の資格で自分で取り直す。待てないときは `mise run mcp:sync` (全部) か `mise run mcp:sync <id>` で今すぐ取り直す。各サーバーの状態、認証、道具の数を表で出し、ready でないものがあれば exit 1。Ama の操作は要らない。
+- 状態が Sync required などになったら、管理者の承認が切れている。下の 4 の再承認だけが Ama の操作になる。
+- claude.ai 側は、新しい会話なら新しい一覧が見える。Codemode は動いている会話でもその場で引く。
+
 ## waiting のまま進まないとき
 
 upstream 自身が Cloudflare Access の managed OAuth で守られている (Knowledge Hub など) と、DCR で登録できる戻り先が `oauth_configuration.dynamic_client_registration.allowed_uris` に絞られている。そこに次の 2 つを足す。

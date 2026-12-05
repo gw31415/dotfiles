@@ -182,6 +182,13 @@ exec "$bin" -local 127.0.0.1:8810 -access-team gw31415.cloudflareaccess.com \
 description = "Run the Cloudflare Tunnel in front of tailnet-relay"
 run = 'exec cloudflared tunnel --no-autoupdate run --token-file "$HOME/.config/tailnet-relay/tunnel-token"'
 
+# MCP サーバーポータル mcp.amas.dev の上流の道具一覧を今すぐ取り直し、状態を表で出す (oci/mcp-portal/sync.sh)。
+# `mise run mcp:sync` で全部、`mise run mcp:sync knowledge-hub` で 1 つ。ポータル自身も約 2 時間ごとに取り直す。
+[tasks."mcp:sync"]
+description = "Sync the MCP server portal's upstream servers now and show their state"
+dir = "{{ env.HOME }}/.config/mise"
+run = "sh oci/mcp-portal/sync.sh"
+
 [bootstrap.linux.systemd.units.tailnet-relay]
 description = "MCP server that reaches into the tailnet"
 exec_start = "/usr/local/bin/mise run tailnet-relay"

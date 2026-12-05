@@ -30,7 +30,7 @@ description: gw31415 のスキルを作る・保存する・直す・移す・cl
 2. 新しいプラグインなら `<場所>/.claude-plugin/plugin.json`（`{"name", "description"}`）を作り、目録の `plugins` に `{"name", "source": "./<場所>", "description"}` を足す。
 3. 他のリポジトリのスキルは、目録に `{"name": "<そのプラグインの名前>", "source": {"source": "github", "repo": "<owner>/<repo>"}, "description"}` を足す。相手に `.claude-plugin/plugin.json` が無く `skills/` だけのときは `"strict": false, "skills": "./skills"` も付ける。
 4. `mise run skills:check` で確かめ、main に直接コミットして push する（dotfiles は PR にしない）。
-5. claude.ai の反映: Customize → Plugins の dotfiles で「Check for updates」。新しいプラグインはそこから「インストール」する（既存プラグインへのスキル追加なら不要）。マーケットプレイスが未追加なら Add → Add marketplace に `gw31415/dotfiles`。
+5. claude.ai の反映: Customize → Plugins の dotfiles で「Check for updates」。これは Ama の操作で、Claude から押す手段は無いので、push したら https://claude.ai/customize/plugins を渡す。新しいプラグインはそこから「インストール」する（既存プラグインへのスキル追加なら不要）。マーケットプレイスが未追加なら Add → Add marketplace に `gw31415/dotfiles`。
 6. Claude Code は起動時に同期する（v2.1.273 以降、claude.ai アカウントでログインしていること）。`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` を設定すると同期が止まるので付けない。動いている会話では `/reload-plugins`。
 7. 同じスキルの古い版（アカウントの zip スキル、別に追加したマーケットプレイス、`~/.claude/skills/` の手置き）が残っていれば、新しい方が見えたのを確かめてから消す。二重に読み込まれるため。
 8. 確認: `mise run skills:check` の警告が消えたか（OCI で Claude Code を一度起動した後）。`claude -p '使えるスキルの名前を列挙して' </dev/null` で `<plugin>:<skill>` が出るか。
