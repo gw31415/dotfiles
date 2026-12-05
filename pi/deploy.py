@@ -267,17 +267,6 @@ server.shell(
     _sudo=True,
 )
 
-# ─── 片付け: mcp-bridge (claude.ai からの入口は tailnet-relay → home ノードに移した) ─────
-server.shell(
-    name="mcp-bridge を止めて消す",
-    commands=[
-        "systemctl disable --now mcp-bridge.service || true",
-        "rm -rf /etc/systemd/system/mcp-bridge.service /usr/local/bin/mcp-bridge /usr/local/bin/mcp-bridge.new /etc/mcp-bridge",
-        "systemctl daemon-reload",
-    ],
-    _if=lambda: bool(host.get_fact(File, "/etc/systemd/system/mcp-bridge.service")),
-    _sudo=True,
-)
 # ─── tailnet-gate (AI 用の入口だけのノード home) ──────────────────
 if not TAILNET_GATE_BIN and not host.get_fact(File, "/usr/local/bin/tailnet-gate", _sudo=True):
     raise SystemExit("Pi に /usr/local/bin/tailnet-gate が無い。--data tailnet_gate_bin=<ファイル> を付けてもう一度")
