@@ -11,6 +11,8 @@
 # (★ = 秘密。作り直すのが手間なものは Cloudflare Secrets Store に控えてある:
 #  bot の .env と DB → 手順 5、そのほか → cloudflare/machine-secrets/secrets.json の一覧
 #  (`mise run secrets:restore`、Pi の分は Mac の pi:secrets-restore)。
+#  取り出しの Worker は公開の入口が無く、Tunnel rex-oci 経由で tailnet 上のこのサーバーに値を送る。
+#  なので restore は Tailscale (手順 3) のあとで、rex-oci が Mac かこのサーバーのどちらかで動いているときに行う。
 #  ログインや、発行し直すのが簡単なトークンは控えず、作り直すときに発行し直す)
 #
 # 0. 新しいインスタンス (Ubuntu, arm64)。ユーザーは ubuntu (uid 1001)。
@@ -167,6 +169,7 @@ restart = "always"
 # 秘密の控え (cloudflare/machine-secrets)。作り直すのが手間な秘密を Cloudflare Secrets Store に置く。
 # 控える: home-presence の設定を変えたら `mise run secrets:save`。戻す: 作り直したら `mise run secrets:restore`。
 # どちらも cf のログイン (cf auth login) が要る。Pi の分は Mac の pi:secrets-save / pi:secrets-restore。
+# restore は tailnet にいて、Tunnel rex-oci (mcp-bridge:tunnel、Mac か OCI) が動いていることも要る。
 [tasks."secrets:save"]
 description = "Save this server's secrets to the Cloudflare Secrets Store"
 dir = "{{ env.HOME }}/.config/mise/cloudflare/machine-secrets"
