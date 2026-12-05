@@ -33,11 +33,11 @@ SSH_SK_PROVIDER = "/usr/lib/ssh-keychain.dylib"
 # ログインシェルは Homebrew の fish。ng.app の ng-launcher は `/bin/zsh -lc` で nvim を起動するため、
 # その PATH (mise shims 等) を ~/.zshenv で渡す。OCI には zsh が無い。
 "~/.zshenv" = { source = "files/zshenv", mode = "symlink" }
-# macSKK のローマ字表 (goda-skk・goda-anymotion も同じファイルを読む)。macSKK はサンドボックスで
+# amacSKK (macSKK のフォーク) のローマ字表 (goda-skk・goda-anymotion も同じファイルを読む)。サンドボックスで
 # コンテナの外を読めないため、シンボリックリンクではなくコピー。コンテナへの書き込みには、
 # bootstrap を実行する端末に「フルディスクアクセス」か「ほかのアプリのデータへのアクセス」が要る。
-"~/Library/Containers/net.mtgto.inputmethod.macSKK/Data/Documents/Settings/kana-rule.conf" = { source = "files/kana-rule.conf", mode = "copy" }
-# macSKK の設定。フォークの macSKK はサンドボックスの例外で ~/.config を読めるので、シンボリックリンクでよい。
+"~/Library/Containers/io.github.gw31415.inputmethod.amacSKK/Data/Documents/Settings/kana-rule.conf" = { source = "files/kana-rule.conf", mode = "copy" }
+# amacSKK の設定。amacSKK はサンドボックスの例外で ~/.config を読めるので、シンボリックリンクでよい。
 "~/.config/macskk" = { source = "config/macskk", mode = "symlink" }
 
 # Brewfile 相当。Homebrew 本体を shell task から呼び出さず、
@@ -478,13 +478,17 @@ uvx --from pyinfra==3.11.3 pyinfra --diff inventory.py deploy.py'''
 description = "Build the homectl CLIs for the Pi (printer with MuPDF statically linked)"
 run = "{{ env.HOME }}/.config/mise/pi/build-homectl.sh"
 
-# macSKK の EGDP 対応のフォーク (github.com/gw31415/macSKK の main) をビルドして
-# ~/Library/Input Methods/macSKK.app に入れ、再起動する。Xcode が要る。署名は ad-hoc なので iCloud 同期は使えない。
-# 公式の cask (brew-cask:macskk) は root の持ち物の .app を置くので、入れ替える前に一度だけ
-# `brew uninstall --cask macskk` (sudo のパスワードが要る) で外しておく。
+# macSKK の EGDP 対応のフォーク amacSKK (github.com/gw31415/macSKK の main。bundle ID は
+# io.github.gw31415.inputmethod.amacSKK) をビルドし、Developer ID で署名して公証を付け、
+# ~/Library/Input Methods/amacSKK.app に入れて再起動する。Xcode と、キーチェーンの
+# 「Developer ID Application」の証明書が要る。
+# ★ 公証には notarytool の keychain profile が要る (既定の名前は amacskk、MACSKK_NOTARY_PROFILE で変える)。
+#   作り直すときは `xcrun notarytool store-credentials amacskk --apple-id <Apple ID> --team-id <Team ID>`
+#   (App 用パスワードを聞かれる)。
+# 入れたあと、システム設定の「入力ソース」で amacSKK の入力モードを足す (公式の macSKK とは別の入力ソース)。
 # フォークは upstream (mtgto/macSKK) に PR を送らない。upstream に追従するときはフォークの main を rebase する。
 [tasks.macskk]
-description = "Build the EGDP fork of macSKK and install it into ~/Library/Input Methods"
+description = "Build the EGDP fork amacSKK, notarize it and install it into ~/Library/Input Methods"
 run = '''
 set -eu
 src="${XDG_CACHE_HOME:-$HOME/.cache}/macskk/src"
@@ -495,11 +499,23 @@ else
   git clone -q https://github.com/gw31415/macSKK "$src"
 fi
 cd "$src"
+team=$(security find-identity -v -p codesigning | sed -n 's/.*"Developer ID Application: .* (\([A-Z0-9]*\))"$/\1/p' | head -n 1)
+[ -n "$team" ] || { echo "Developer ID Application の証明書がありません" >&2; exit 1; }
+rm -rf build/amacSKK.xcarchive build/amacSKK.zip
 xcodebuild -quiet -project macSKK.xcodeproj -scheme macSKK -configuration Release \
-  DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY=- -derivedDataPath build/dd \
-  -archivePath build/macSKK.xcarchive archive
-dest="$HOME/Library/Input Methods/macSKK.app"
-rm -rf "$dest"
-cp -R "build/macSKK.xcarchive/Products/Library/Input Methods/macSKK.app" "$dest"
+  DEVELOPMENT_TEAM="$team" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Developer ID Application" \
+  OTHER_CODE_SIGN_FLAGS="--timestamp --options=runtime" CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
+  -derivedDataPath build/dd -archivePath build/amacSKK.xcarchive archive
+app="build/amacSKK.xcarchive/Products/Library/Input Methods/amacSKK.app"
+ditto -c -k --keepParent "$app" build/amacSKK.zip
+xcrun notarytool submit build/amacSKK.zip --keychain-profile "${MACSKK_NOTARY_PROFILE:-amacskk}" --wait
+xcrun stapler staple "$app"
+spctl -a -t exec -vv "$app"
+# ad-hoc 署名だったころのフォーク (macSKK.app) を外す
+rm -rf "$HOME/Library/Input Methods/macSKK.app"
 killall macSKK 2>/dev/null || true
+dest="$HOME/Library/Input Methods/amacSKK.app"
+rm -rf "$dest"
+ditto "$app" "$dest"
+killall amacSKK 2>/dev/null || true
 '''
