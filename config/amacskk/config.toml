@@ -1,17 +1,42 @@
-# amacSKK (macSKK の EGDP 対応のフォーク github.com/gw31415/macSKK) の設定。~/.config/amacskk/config.toml として読まれる。
+# amacSKK (macSKK の EGDP 対応のフォーク github.com/gw31415/amacSKK) の設定。~/.config/amacskk/config.toml として読まれる。
 # amacSKK のメニューの「設定…」はこのファイルをエディタで開く。保存すると反映される
 # (その場で反映できないキーは amacSKK が終了して読み直す)。
 # 最上位のキーは UserDefaults のキー (macSKK/Settings/UserDefaultsKeys.swift) と同じ。キーを消すと既定値に戻る。
-# 辞書はいつも neoskkd (クライアント名 macskk) を引き、学習も neoskkd が持つ。ファイル辞書・skkserv・iCloud 同期の設定は書けない。
+# 辞書はいつも neoskkd (クライアント名 amacskk) を引き、学習も neoskkd が持つ。ファイル辞書・skkserv・iCloud 同期の設定は書けない。
 # ローマ字の配列は Dvorak。
 selectedInputSource = "com.apple.keylayout.Dvorak"
+selectCandidateKeys = "AOEUIDHTN"
+
 selectedKeyBindingSetId = "macSKK"
 keyBindingSets = []
-# 候補の選択キーは Dvorak のホームポジション。
-selectCandidateKeys = "AOEUIDHTN"
 completionConfirmationTimeLimit = 86400000
-# 自前で SKK を持つアプリ (Neovim の goda-skk) では直接入力にする。
+
 directModeBundleIdentifiers = ["com.neovide.neovide", "com.mitchellh.ghostty"]
+
+# 端末などで変換中の文字列がうまく出ないアプリへの回避策。
+[[workarounds]]
+bundleIdentifier = "net.kovidgoyal.kitty"
+insertBlankString = true
+showMarkerWhenEmpty = false
+treatFirstCharacterAsMarkedText = false
+
+[[workarounds]]
+bundleIdentifier = "jp.naver.line.mac"
+insertBlankString = true
+showMarkerWhenEmpty = false
+treatFirstCharacterAsMarkedText = false
+
+[[workarounds]]
+bundleIdentifier = "org.alacritty"
+insertBlankString = true
+showMarkerWhenEmpty = false
+treatFirstCharacterAsMarkedText = false
+
+[[workarounds]]
+bundleIdentifier = "com.mitchellh.ghostty"
+insertBlankString = false
+showMarkerWhenEmpty = true
+treatFirstCharacterAsMarkedText = false
 
 # neoskkd のソケット。config.toml の tasks.neoskkd が開くもの。
 [neoskkd]
@@ -61,28 +86,3 @@ relative = "yesterday"
 [[dateConversions.yomis]]
 yomi = "tomorrow"
 relative = "tomorrow"
-
-# 端末などで変換中の文字列がうまく出ないアプリへの回避策。
-[[workarounds]]
-bundleIdentifier = "net.kovidgoyal.kitty"
-insertBlankString = true
-showMarkerWhenEmpty = false
-treatFirstCharacterAsMarkedText = false
-
-[[workarounds]]
-bundleIdentifier = "jp.naver.line.mac"
-insertBlankString = true
-showMarkerWhenEmpty = false
-treatFirstCharacterAsMarkedText = false
-
-[[workarounds]]
-bundleIdentifier = "org.alacritty"
-insertBlankString = true
-showMarkerWhenEmpty = false
-treatFirstCharacterAsMarkedText = false
-
-[[workarounds]]
-bundleIdentifier = "com.mitchellh.ghostty"
-insertBlankString = false
-showMarkerWhenEmpty = true
-treatFirstCharacterAsMarkedText = false
