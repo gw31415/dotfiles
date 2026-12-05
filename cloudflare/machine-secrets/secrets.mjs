@@ -187,7 +187,7 @@ switch (cmd) {
 		});
 		{
 			const old = existing().get(`${layout.prefix}_RESTORE_TOKEN`);
-			if (old) cf("secrets-store", "secrets", "delete", old.id, "--store-id", layout.storeId);
+			if (old) cf("secrets-store", "secrets", "delete", old.id, "--store-id", layout.storeId, "--force");
 		}
 		break;
 	default:
