@@ -131,7 +131,7 @@ mkdir -p "$models" "$state"
 r=https://github.com/shuntilettuce/Japanese-IME-for-HarmonyOS-next/releases/download/shuntelligence-open-v1
 get() { # get FILE SHA256
   if [ ! -f "$models/$1" ]; then
-    curl -fL --retry 3 -o "$models/$1.part" "$r/$1"
+    curl -fsSL --retry 3 -o "$models/$1.part" "$r/$1"
     mv "$models/$1.part" "$models/$1"
   fi
   echo "$2  $models/$1" | sha256sum -c --quiet -
