@@ -495,7 +495,9 @@ else
   git clone -q https://github.com/gw31415/macSKK "$src"
 fi
 cd "$src"
-xcodebuild -quiet -project macSKK.xcodeproj -scheme macSKK -configuration Release \
+# 上流の macSKK.xcodeproj を写し、フォークで足したファイルと entitlements を書き込む
+python3 script/egdp-xcodeproj.py
+xcodebuild -quiet -project macSKK-EGDP.xcodeproj -scheme macSKK -configuration Release \
   DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY=- -derivedDataPath build/dd \
   -archivePath build/macSKK.xcarchive archive
 dest="$HOME/Library/Input Methods/macSKK.app"
