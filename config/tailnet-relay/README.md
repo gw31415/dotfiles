@@ -1,0 +1,60 @@
+# tailnet-relay
+
+claude.ai のように tailnet に入っていないクライアントから、tailnet の中の機器に届くための MCP サーバー (Go の 1 バイナリ、状態は tsnet のノードの鍵だけ)。
+
+- 自分自身が tsnet で tailnet のノード `tailnet-relay` になる。HTTP・SSH・TCP・ping・DNS は全部このノードから出るので、届く先はホストではなくこのノードへの policy で決まる。root も tailscaled も要らない。
+- 入口は 2 つ。どちらもトークンは無い。
+  - `-local 127.0.0.1:8810`: claude.ai からの入口。Cloudflare Tunnel が流してくる。`-access-team`・`-access-aud` を付けると、Cloudflare Access の JWT (`Cf-Access-Jwt-Assertion`) が正しいリクエストにしか答えない。
+  - relay ノード自身の `:8810`: tailnet の中から。誰が呼べるかは Tailscale の policy に任せる。`-cap <名前>` を付けると、grant でその app capability を与えたノードだけに絞れる。
+
+## Cloudflare 側 (dotfiles では宣言できないので、ここに作り方を書く。アカウント gw31415)
+
+- Tunnel `tailnet-relay` (dashboard 管理、`--config-source cloudflare`)。ingress は `tailnet-relay.amas.dev` → `http://127.0.0.1:8810` で、originRequest の access を required (team `gw31415`、AUD は下のアプリ)。残りは `http_status:404`。OCI の user unit `tailnet-relay-tunnel` が `--token-file` で動かす。
+- DNS: `tailnet-relay.amas.dev` CNAME `<tunnel id>.cfargotunnel.com` (proxied)。
+- Access アプリ `tailnet-relay` (self_hosted、domain `tailnet-relay.amas.dev`、policy は再利用の「プロジェクトオーナー」、managed OAuth を有効)。AUD は `config.oci.toml` の `tasks.tailnet-relay` に書いてある。
+- MCP サーバー `tailnet-relay` (HTTP URL `https://tailnet-relay.amas.dev/mcp`、OAuth) を MCP ポータル `home` (mcp.amas.dev) に足す。
+- 作り直すとき: Tunnel を作り直したら token を置き直す。Access アプリを作り直したら AUD が変わるので `tasks.tailnet-relay` と Tunnel の audTag を直す。
+- Pi などへ移すときは、relay と `tailnet-relay:tunnel` を一緒に移し、`~/.local/share/tailnet-relay/` (ノードの鍵) と tunnel-token を持っていけば URL もノードもそのまま。
+
+## Rex と wakepi
+
+- `rex`: 引数をそのまま `rex -S <server> …` に渡す。CLI を API に訳し直さない。rex の接続は `HTTPS_PROXY` (tsnet の SOCKS5 ループバック) で relay ノードから出る。Rex サーバーは Tailscale のログインで相手を確かめ (`allow_tailnet_members: false` なら同じログインのノードだけ)、relay ノードは Ama のログインなので通る。ホストのラベルは rex の hosts (`rex hosts`) のもの。
+- `ssh_exec`: `~/.ssh/agent_ed25519` (wakepi の agent-gate に入る既存の鍵) で SSH する。ホスト鍵は `~/.ssh/known_hosts` と `known_hosts.wakepi` で確かめ、載っていない相手は断る。Tailscale SSH は使わない。
+
+## 道具
+
+| 名前 | すること |
+|---|---|
+| `peers` | relay から見える tailnet のノードの一覧 (名前・アドレス・タグ・online・経路) |
+| `resolve` | tailnet の DNS (MagicDNS・split DNS・外向き) で名前を引く。A/AAAA/CNAME/TXT/MX/SRV/PTR |
+| `ping` | `tsmp` (既定)・`disco`・`icmp` は Tailscale の ping、`tcp` はポートへの接続時間 |
+| `http_request` | HTTP(S) のリクエスト。本文はテキストか base64 |
+| `rex` | `rex -S <server> <args...>` をそのまま実行 |
+| `ssh_exec` | SSH で 1 コマンド実行 (既存の鍵 `~/.ssh/agent_ed25519`) |
+| `tcp_check` | ポートが開いているかとバナー |
+
+## git に置かないもの (どれも `~/.config/tailnet-relay/`、0600)
+
+- `tunnel-token`: Tunnel `tailnet-relay` の token (`cf tunnels token get <id>`)。
+- `authkey` (任意): 初回だけ使う Tailscale の auth key。無ければ journal に出るログイン URL を開いてもよい。ログインしたら消してよい (状態は `~/.local/share/tailnet-relay/`)。タグを付けないノードは鍵の期限が切れるので、管理画面で Disable key expiry にする。
+- `known_hosts` (任意): あれば ssh_exec がホスト鍵を照合する。無ければ照合せず、指紋を結果に添える (WireGuard の中なので相手のノードは確か)。
+
+## Tailscale の policy (管理画面で手で書く。この repo では宣言しない)
+
+relay ノードはタグを持たず、Ama のログインのノード (Rex サーバーが同じログインのノードしか通さないため)。通信 (ip) は絞っていない (2026-12-05、tailnet の中なら無制限という方針。既定の allow-all のまま)。
+
+通信も絞るときは、既定の `* → *:*` の行の `src` を `autogroup:member` にし、relay の行を足す:
+
+```jsonc
+"grants": [
+  // 呼び出し: トンネルを動かすノードだけ (-cap を付けたときは app で capability も渡す)
+  { "src": ["oci-ama-private-work"], "dst": ["tailnet-relay"], "ip": ["tcp:8810"],
+    "app": { "github.com/gw31415/dotfiles/cap/tailnet-relay": [{}] } },
+  // relay が届いてよい先
+  { "src": ["tailnet-relay"], "dst": ["wakepi"], "ip": ["tcp:22", "tcp:80", "icmp:*"] },
+],
+```
+
+## ビルド
+
+`CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" .`。Pi Zero W (ARMv6) 向けは `GOOS=linux GOARCH=arm GOARM=6`。tsnet を含むので 20〜30MB、常駐の RSS は 30MB ほど。
