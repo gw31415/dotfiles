@@ -5,8 +5,6 @@
 Host wakepi
   HostName home
   User agent
-  IdentitiesOnly yes
-  IdentityFile none
   UserKnownHostsFile ~/.ssh/known_hosts.home
   StrictHostKeyChecking accept-new
   BatchMode yes
