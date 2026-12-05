@@ -18,6 +18,8 @@ github.com/gw31415/neoskkd v0.0.0-20261205173238-97bea0849c55 h1:0yf+1nE6DGz/WxK
 github.com/gw31415/neoskkd v0.0.0-20261205173238-97bea0849c55/go.mod h1:TafernCR2Mb3lqvPOoJtlA1vlYeSLYaBjwOtG9/+7Rw=
 github.com/gw31415/neoskkd v0.0.0-20261205175539-f22cf0d88007 h1:+MmtjuK0lm1xgqYDljGLJe3qQaHs5SoTCzilsPvKWFQ=
 github.com/gw31415/neoskkd v0.0.0-20261205175539-f22cf0d88007/go.mod h1:TafernCR2Mb3lqvPOoJtlA1vlYeSLYaBjwOtG9/+7Rw=
+github.com/gw31415/neoskkd v0.0.0-20261205175859-a0734183f97f h1:4pAzdM7x++JGtEj2vh5rAbU0+vFlYRv9+XQkLHW+7wI=
+github.com/gw31415/neoskkd v0.0.0-20261205175859-a0734183f97f/go.mod h1:TafernCR2Mb3lqvPOoJtlA1vlYeSLYaBjwOtG9/+7Rw=
 golang.org/x/sys v0.13.0 h1:Af8nKPmuFypiUBjVoU9V20FiaFXOcuZI21p0ycVYYGE=
 golang.org/x/sys v0.13.0/go.mod h1:oPkhp1MJrh7nUepCBck5+mAzfO9JrbApNNgaTdGDITg=
 golang.org/x/text v0.44.0 h1:YItdp/mQNGnsmrgpcdA5yQ3bnRxCfo/Tj/iByGW9GGo=
