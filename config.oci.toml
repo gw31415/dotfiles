@@ -116,7 +116,9 @@ restart = "on-failure"
 # - 版は config/goda-skk/go.mod の tool で決める (クライアントの neoskkdict と同じ版)。上げるときは
 #   config/goda-skk で `go get -tool github.com/gw31415/neoskkd/cmd/neoskkd@main`。cgo (C++17) なので g++ が要る。
 # - モデルと変換用の辞書は shuntelligence Open v1 の Release から取り、SHA-256 を確かめる (~/.local/share/neoskkd)。
-# - ユーザー辞書: goda-skk が ~/.skk/user-jisyo.utf8 に書いた学習を取り込んで、そのファイルを空にする。
+# - ユーザー辞書: goda-skk が ~/.skk/user-jisyo.utf8 に書いた学習を取り込んで、そのファイルを空にする
+#   (オプトインの --take-user-dict。goda-skk.vim は学習を neoskkd に送れないため)。
+#   X の削除は goda 設定の neoskkdict.WithPurge が neoskkd に送る。
 #   学習の記録は ~/.local/state/neoskkd/ (userdict-goda.jsonl と端末名 device)。作り直したら記録が消え、
 #   学習は 0 からになる (控えていない)。
 [tasks.neoskkd]
@@ -143,7 +145,7 @@ go build -o "$bin" github.com/gw31415/neoskkd/cmd/neoskkd
 exec "$bin" --socket "$state/neoskkd.sock" --state "$state" \
   --model "$models/shuntelligence-open-S9.bin" \
   --dict "$HOME/.skk/SKK-JISYO.myhugejisyo.utf8" \
-  --user-dict "goda=$HOME/.skk/user-jisyo.utf8"
+  --take-user-dict "goda=$HOME/.skk/user-jisyo.utf8"
 '''
 
 # 在宅判定 (手順 10)。設定 (~/.config/home-presence/config.json) が無ければ何もせずに終わる。
