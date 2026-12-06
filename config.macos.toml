@@ -431,10 +431,11 @@ throttle_interval = 30
 stdout_path = "~/Library/Logs/wakepi-screenlock.log"
 stderr_path = "~/Library/Logs/wakepi-screenlock.log"
 
-# claude.ai の rex_exec などが tailnet から Rex にコマンドを走らせている間 (と、その後 5 分) だけ、
-# dopa で Mac のスリープを止める (files/rex-dopa-monitor.py)。gw31415/herdr-dopa-monitor の Rex 版。
-# Mac 上の Claude Code は自分で caffeinate し、Claude デスクトップアプリは遠隔のフォルダ・画面操作の間
-# だけ自分で止めるので、それ以外の外からの Rex の作業だけを見る。Rex にはプラグインの仕組みが無いので常駐にする。
+# Rex で作業が走っている間だけ dopa で Mac のスリープを止める (files/rex-dopa-monitor.py)。
+# gw31415/herdr-dopa-monitor の Rex 版。Rex にはプラグインの仕組みが無いので常駐にする。作業中とみなすのは
+# - 端末のエージェントが OSC 7501 で working を報告している間 (Claude Code は自前の caffeinate と重複するが、
+#   ほかのエージェントのため)
+# - claude.ai の rex_exec が Rex にコマンドを走らせている間と、その後 5 分
 # dopa (brew-cask:gw31415/tap/dopa) の dopa-daemon が要る (sudo dopa-daemon install、作り直し手順)。
 # Claude デスクトップの「アプリ起動中はスリープさせない」はずっと効くのでオフにしてある。
 [bootstrap.macos.launchd.agents.rex-dopa-monitor]

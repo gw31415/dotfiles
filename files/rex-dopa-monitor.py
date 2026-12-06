@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""claude.ai などから tailnet 経由で Rex にコマンドを走らせている間だけ、dopa で Mac のスリープを止める。
+"""Rex で作業が走っている間だけ、dopa で Mac のスリープを止める。
 
 gw31415/herdr-dopa-monitor の Rex 版。Rex にはプラグインの仕組みが無いので、launchd の常駐
 (config.macos.toml の rex-dopa-monitor) として動かす。
 
-Mac の上で動く Claude Code は自分で caffeinate し、Claude デスクトップアプリは遠隔のフォルダ・画面
-操作の間だけ自分でスリープを止める。どちらも面倒を見ないのが、tailnet-relay の rex_exec のように
-外から Rex にコマンドを走らせる作業なので、それだけを見る。
-
-- rex_exec が作るセッション (ラベル mcp-) が 1 つでもある間 (= コマンドが走っている間) は作業中。
-- 呼び出しと呼び出しの間 (クラウド側が考えている間) に寝ないよう、最後のセッションが消えてから
+作業中とみなすのは次のどちらか。
+- Rex の端末のどれかが Program Status Protocol (OSC 7501) で "working" を報告している。Claude Code
+  など対応したエージェントが報告する (blocked=返事待ち・idle・done は作業中でない)。Claude Code は
+  自分でも caffeinate するので重複するが、ほかのエージェントのために見る。
+- claude.ai の rex_exec が作るセッション (ラベル mcp-) がある (= 外からのコマンドが走っている)。
+  呼び出しと呼び出しの間 (クラウド側が考えている間) に寝ないよう、最後のセッションが消えてから
   LINGER_SECONDS 秒は持ち続ける。
 - 作業中は dopa の control socket に接続して session.acquire し、終わったら session.release して切る。
   dopa のセッションは接続に紐づくので、この常駐が死ねば dopa 側で外れる。
-- セッションの出入りは `rex events --all --json` で追い、取りこぼしに備えて 2 分ごとに一覧を読み直す。
+- `rex events --all --json` で追い、取りこぼしに備えて 2 分ごとに API で全体を読み直す。
 """
 
 import json
@@ -33,7 +33,7 @@ DOPA_SOCK = os.environ.get("DOPA_SOCK", "/var/run/dopa/control.sock")
 REMOTE_LABEL_PREFIX = "mcp-"
 LINGER_SECONDS = 300
 RECONCILE_SECONDS = 120
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 
 
 def log(*args):
@@ -96,22 +96,34 @@ class Dopa:
         self.session_id = None
 
 
+def rex_api(method, args, session=None):
+    cmd = [REX, "api", "call"] + (["-s", session] if session else []) + [method, json.dumps(args)]
+    out = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
+    if out.returncode != 0:
+        raise RuntimeError(f"{method}: {out.stderr.strip()[:200]}")
+    return json.loads(out.stdout)
+
+
 class Monitor:
     def __init__(self):
         self.lock = threading.Lock()
         self.remote = set()  # rex_exec のセッション
-        self.last_busy = 0.0
+        self.status = {}  # (session_id, block_id, record_id) -> OSC 7501 の state
+        self.last_remote = 0.0
         self.dopa = Dopa()
+
+    def agents_working(self):
+        return any(s == "working" for s in self.status.values())
 
     def apply(self):
         now = time.monotonic()
         if self.remote:
-            self.last_busy = now
-        want = bool(self.remote) or now - self.last_busy < LINGER_SECONDS
+            self.last_remote = now
+        want = self.agents_working() or bool(self.remote) or now - self.last_remote < LINGER_SECONDS
         if want and not self.dopa.held:
             try:
                 self.dopa.acquire()
-                log("remote work: acquired dopa session", self.dopa.session_id)
+                log("working: acquired dopa session", self.dopa.session_id, self.describe())
             except Exception as e:
                 log("acquire failed:", e)
         elif not want and self.dopa.held:
@@ -119,16 +131,37 @@ class Monitor:
             self.dopa.release()
             log("idle: released dopa session", sid)
 
+    def describe(self):
+        busy = sorted({k[1][-6:] for k, s in self.status.items() if s == "working"})
+        return f"(agents={busy} remote={len(self.remote)})"
+
     def reconcile(self):
-        out = subprocess.run([REX, "api", "call", "session.list", "{}"], capture_output=True, text=True, timeout=20)
-        if out.returncode != 0:
-            raise RuntimeError(out.stderr.strip()[:200])
-        sessions = json.loads(out.stdout)["sessions"]
+        status, remote = {}, set()
+        for sess in rex_api("session.list", {})["sessions"]:
+            sid = sess["session_id"]
+            if (sess.get("label") or "").startswith(REMOTE_LABEL_PREFIX):
+                remote.add(sid)
+            try:
+                blocks = rex_api("session.list_blocks", {}, session=sid)["blocks"]
+            except Exception as e:
+                log("list_blocks failed:", e)
+                continue
+            for b in blocks:
+                bid = b["block_id"]
+                try:
+                    recs = rex_api(
+                        "block.method", {"block_id": bid, "method": "program_status", "args": {}}, session=sid
+                    )["records"]
+                except Exception:
+                    continue  # 端末でない block
+                for r in recs:
+                    status[(sid, bid, r.get("id", ""))] = r.get("state", "idle")
         with self.lock:
-            self.remote = {
-                s["session_id"] for s in sessions if (s.get("label") or "").startswith(REMOTE_LABEL_PREFIX)
-            }
+            self.status, self.remote = status, remote
             self.apply()
+
+    def drop(self, pred):
+        self.status = {k: v for k, v in self.status.items() if not pred(k)}
 
     def on_event(self, ev):
         t, p = ev.get("type"), ev.get("payload", {})
@@ -139,9 +172,28 @@ class Monitor:
                     return
                 self.remote.add(s["session_id"])
             elif t == "session_destroyed":
-                if p.get("session_id") not in self.remote:
+                sid = p.get("session_id")
+                self.remote.discard(sid)
+                self.drop(lambda k: k[0] == sid)
+            elif t == "session_event":
+                sid, e = p.get("session_id"), p.get("event", {})
+                et, ep = e.get("type"), e.get("payload", {})
+                bid = ep.get("block_id")
+                if et == "block_closed":
+                    self.drop(lambda k: k[1] == bid)
+                elif et == "block_event":
+                    name, bp = ep.get("name"), ep.get("payload", {})
+                    if name == "program_status_changed":
+                        self.status[(sid, bid, bp.get("id", ""))] = bp.get("record", {}).get("state", "idle")
+                    elif name == "program_status_removed":
+                        for rid in bp.get("ids", []):
+                            self.status.pop((sid, bid, rid), None)
+                    elif name == "child_exited":
+                        self.drop(lambda k: k[1] == bid)
+                    else:
+                        return
+                else:
                     return
-                self.remote.discard(p.get("session_id"))
             else:
                 return
             self.apply()
@@ -169,7 +221,7 @@ def main():
     mon = Monitor()
     events = subprocess.Popen([REX, "events", "--all", "--json"], stdout=subprocess.PIPE, text=True)
     mon.reconcile()  # events を開いてから読むので、その間の出入りは取りこぼさない
-    log("started", f"remote={len(mon.remote)}")
+    log("started", mon.describe())
     threading.Thread(target=timer_loop, args=(mon,), daemon=True).start()
     for line in events.stdout:
         try:
