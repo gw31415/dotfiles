@@ -7,7 +7,7 @@ description: "Cloudflare Zero Trust の MCP サーバーポータル (mcp.amas.d
 
 実行場所: oci (cf CLI と API トークンは OCI にある)。cf の一般的な使い方は `cloudflare-cf` スキル、OCI への入り方は `reach` スキル。
 
-mcp.amas.dev は Cloudflare Zero Trust の MCP サーバーポータル。claude.ai には「Amas mcp」(ツールがそのまま並ぶ) と「Amas MCP Codemode」(search / execute の 2 つだけ) の 2 つのコネクタとして入っている。中身のサーバー (upstream) はダッシュボード側の設定で、dotfiles には無い。
+mcp.amas.dev は Cloudflare Zero Trust の MCP サーバーポータル。claude.ai には「Amas mcp」と「Amas MCP Codemode」の 2 つのコネクタとして入っている。ポータルの Code Mode は `default_on` なので、どちらのコネクタも search / execute の 2 つだけを見せる。個々のツールをそのまま並べたいときは、コネクタの URL に `?codemode=off` を付ける。中身のサーバー (upstream) はダッシュボード側の設定で、dotfiles には無い。
 
 ## 前準備
 
@@ -34,7 +34,7 @@ upstream にできるのは、URL で届く MCP サーバーで、OAuth なら�
    cf zero-trust access applications create --body '{"type":"mcp","name":"<名前>","destinations":[{"type":"via_mcp_server_portal","mcp_server_id":"<id>"}],"policies":[{"id":"<再利用ポリシーの id>","precedence":1}]}'
    ```
    再利用ポリシーの id は既存のサーバー (tailnet-relay など) の Access アプリから `cf zero-trust access applications get` で取る。
-3. ポータルに足す。`cf mcp portals update` は PUT なので、先に `cf mcp portals read` で今の内容を取り、ファイルに残してから、`name`、`hostname`、`description`、`code_mode`、`secure_web_gateway`、既存の `servers` を全部入れた本体で送る。抜けた項目は消える。
+3. ポータルに足す。`cf mcp portals update` は PUT なので、先に `cf mcp portals read` で今の内容を取り、ファイルに残してから、`name`、`hostname`、`description`、`code_mode`、`secure_web_gateway`、既存の `servers` を全部入れた本体で送る。抜けた項目は消える。`code_mode` は今の値 (`default_on`) のまま送る。
 4. 管理者の OAuth: ダッシュボードの Zero Trust → Access controls → AI controls → MCP servers で、そのサーバーの ︙ → Re-authenticate server。サーバーごとのページへの直リンクは無いので、Ama には一覧のページ `https://dash.cloudflare.com/<account-id>/one/access-controls/ai-controls` を渡し、押すボタンを書く。
 5. `cf mcp servers read <id>` で状態が ready になり、ツール数が出ていることを確かめる。
 

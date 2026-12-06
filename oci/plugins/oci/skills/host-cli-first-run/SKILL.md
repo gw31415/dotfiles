@@ -7,14 +7,16 @@ description: "OCI サーバーの CLI(cf、audiveris-native など)を claude.ai
 
 実行場所: oci。
 
-OCI の CLI を使うときの共通ルール。claude.ai からは mcp.amas.dev のコネクタの `rex_exec` (server `oci`) で実行する(入り方は `reach` スキル)。
+OCI の CLI を使うときの共通ルール。claude.ai からは mcp.amas.dev のコネクタの Code Mode (`portal_codemode_execute`) の中で `rex_exec` (server `oci`) を呼んで実行する(呼び方は `reach` スキル)。
 各 CLI のスキルには CLI 固有の知識(コマンド・導入手順・認証)だけを置き、存在確認と導入の一般論はここに任せる。
 
 ## 1. 事前確認をしない
 
 「あるか見に行く」だけの呼び出しはしない。導入済みの前提で、最初から本来のコマンドを実行する。
 
-`rex_exec(server="oci", command="<cli> <引数>", cwd="<作業ディレクトリ>")`
+`codemode.tailnet_relay_rex_exec({server: "oci", command: "<cli> <引数>", cwd: "<作業ディレクトリ>"})`
+
+失敗したときの切り分け (下の 2) も同じ execute のコードの中で続けてよい。
 
 `rex_exec` は `sh -c` で、ログインシェルの環境(mise の shims、`~/.local/bin` など)が効く。失敗そのものが確認になるので、成功したときの追加コストはゼロ。
 

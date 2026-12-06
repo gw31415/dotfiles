@@ -5,7 +5,7 @@ description: Rex（mac・oci）に残った不要なセッションを調べて�
 
 # Rex の不要なセッションを消す
 
-Rex のホストは `mac` と `oci` の 2 つ。入り方は `reach` スキル、Rex の操作は `rex` スキルにある。claude.ai からは `rex`・`rex_exec` の道具で、Claude Code からは `rex -S <host>` で同じことをする。
+Rex のホストは `mac` と `oci` の 2 つ。入り方は `reach` スキル、Rex の操作は `rex` スキルにある。claude.ai からは Code Mode の execute の中で `rex`・`rex_exec` を呼んで（呼び方は `reach`）、Claude Code からは `rex -S <host>` で同じことをする。
 
 ## 残る理由
 
