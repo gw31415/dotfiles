@@ -32,11 +32,12 @@
 #    tsshd は trzsz の PPA (https://launchpad.net/~trzsz/+archive/ubuntu/ppa)。
 # 3. ★ Tailscale: `sudo tailscale up` でログインし直す (ノード名 oci-ama-private-work)。
 #    出口ノードにはしない (2026-12-05 にやめた。--advertise-exit-node は付けない)。
-# 4. sidestore-reflector: gw31415/sidestore-tailscale を clone し、README の Install どおり
-#      CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o sidestore-reflector ./cmd/sidestore-reflector
-#    でビルドして /usr/local/bin に置く (Go は mise の go)。
-#    oci/systemd/sidestore-reflector.service を入れて enable --now。
-#    ★ tailnet には別ノード sidestore-reflector として参加し直す (状態は /var/lib/private/sidestore-reflector)。
+# 4. SideStore のリフレクター (tailnet に別ノードを作らず、このサーバーの tailscaled の上で netfilter で行う):
+#      sudo install -m755 oci/sidestore-reflect/sidestore-reflect /usr/local/sbin/
+#      sudo install -m644 oci/systemd/sidestore-reflect.service /etc/systemd/system/
+#      sudo systemctl daemon-reload && sudo systemctl enable --now sidestore-reflect
+#    仕組みと iPhone の SideStore の設定 (Device IP はこのサーバーの tailnet IPv4) は script の先頭。
+#    iOS 端末を足したら sudo systemctl restart sidestore-reflect。
 # 5. discord-secretary-bot (rustxng, wasm-compiler を含む): gw31415/discord-secretary-bot の
 #    README「本番と開発」と deploy/ (botctl install, rustxng-install, unit, AppArmor) に従う。
 #    prod/dev の .env (MASTER_KEY を含む) と data/bot.db は Cloudflare に毎日控えてある

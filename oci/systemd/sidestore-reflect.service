@@ -1,0 +1,14 @@
+[Unit]
+Description=SideStore reflector on the host Tailscale (netfilter)
+# tailscale0 は tailscaled を再起動すると作り直され、転送の設定が消えるので一緒に止めて起こす
+After=tailscaled.service
+BindsTo=tailscaled.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/sidestore-reflect start
+ExecStop=/usr/local/sbin/sidestore-reflect stop
+
+[Install]
+WantedBy=tailscaled.service
