@@ -1,0 +1,50 @@
+# self-improve スキルが main に直接 push した変更 (コミットが "skill-learn" で始まる) を確かめ、
+# claude/self-improve-guard.sh に通らなかったものを revert する。
+# 確認・支払い・送信・サインインの決まりを、自己改善の書き換えが変えないようにするための見張り。
+name: self-improve guard
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: self-improve-guard
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 100
+      - name: Check skill-learn commits
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+        run: |
+          set -eu
+          if git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            commits=$(git rev-list --reverse "$BEFORE..$AFTER")
+          else
+            commits=$AFTER
+          fi
+          bad=""
+          for c in $commits; do
+            git log -1 --format=%s "$c" | grep -q '^skill-learn' || continue
+            # ガードは push 前の main にあるもの (守るファイルの書き換えに左右されない) を使う。
+            git show "$BEFORE:claude/self-improve-guard.sh" > /tmp/guard.sh 2>/dev/null || git show "$c^:claude/self-improve-guard.sh" > /tmp/guard.sh
+            if ! sh /tmp/guard.sh "$c"; then bad="$c $bad"; fi
+          done
+          [ -n "$bad" ] || { echo "skill-learn のコミットはすべて通過"; exit 0; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for c in $bad; do
+            git revert --no-edit "$c"
+          done
+          git push origin HEAD:main
+          echo "::error::self-improve-guard に通らなかった skill-learn のコミットを revert した: $bad"
+          exit 1
