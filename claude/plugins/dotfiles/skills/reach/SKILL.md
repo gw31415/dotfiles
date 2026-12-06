@@ -70,7 +70,7 @@ c=$(rex -S mac new <作業の名前> --json --keep-open -- sh -c '<コマンド>
 s=$(printf '%s' "$c" | jq -r .session_id)
 b=$(printf '%s' "$c" | jq -r '.initial_windows[0].block_ids[0]')
 rex -S mac capture -b "$b" --trim     # 出力を読む。終わっていなければ少し待って読み直す
-rex -S mac kill "$s"                  # 読み終えたら必ず消す
+rex -S mac kill "$s"                  # 読み終えたらすぐ消す（会話の終わりまで待たない）
 ```
 
 - `--keep-open` を付ける。付けないと、コマンドが終わった時点で端末が消えて読めなくなる。
