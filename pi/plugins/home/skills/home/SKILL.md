@@ -5,7 +5,7 @@ description: ユーザーの部屋の Raspberry Pi (raspi-zerow) で、エアコ
 
 # home
 
-実行場所: pi (raspi-zerow)。会話に mcp.amas.dev のコネクタがあれば、Code Mode の execute の中で `ssh_exec` を host `home` で呼ぶ。無ければ oci から ssh で入る (oci にいなければ `reach` スキルの表で oci に入ってから)。
+実行場所: pi (raspi-zerow)。会話に `ssh_exec` (mcp.amas.dev のコネクタ) があれば host `home` でじかに呼ぶ。無ければ oci から ssh で入る (oci にいなければ `reach` スキルの表で oci に入ってから)。
 
 部屋の Raspberry Pi「raspi-zerow」の中に、AI 専用の tailnet のノード `home` がある (鍵なし、Tailscale の身元で通る)。シェルは無く、許可されたコマンドを 1 回に 1 つだけ動かせる (Pi の構成は https://github.com/gw31415/dotfiles の pi/)。
 
@@ -13,14 +13,12 @@ description: ユーザーの部屋の Raspberry Pi (raspi-zerow) で、エアコ
 
 ### コネクタの道具があるとき (claude.ai など)
 
-Code Mode の execute の中で `ssh_exec` を host `home` で呼ぶ。スレッドを分けたり、ほかの環境に入り直したりしない。
+`ssh_exec` を host `home` で呼ぶ。スレッドを分けたり、ほかの環境に入り直したりしない。
 
-- ポータルは Code Mode が既定なので、コネクタの道具は `portal_codemode_search`・`portal_codemode_execute` の 2 つ。最初に ToolSearch で `portal_codemode` を探して読み込み、execute で `codemode.tailnet_relay_ssh_exec({host: "home", command: "…"})` と呼ぶ。エアコンをつけるだけのような 1 回の操作でも同じ。
-- 「全部消して」のように複数の機器を操作するときや、ほかのマシンの操作 (Mac のスリープなど) も一緒に頼まれたときは、`Promise.all` で並行に呼んで 1 回の execute にまとめる。
-- 直接の `ssh_exec` (`mcp__Amas_mcp__tailnet-relay_ssh_exec` など) が一覧に見えても使わない。じかに呼ぶのは、Code Mode の道具が無いか動かないときだけ。
-- 戻り値は `[{type: "text", text: "…"}]` の形なので、`r[0].text` を読む。
+- エアコンをつけるだけのような 1 回の操作は、`ssh_exec` をじかに呼ぶ。Code Mode は使わない。
+- 「全部消して」のように複数の機器を操作するときや、ほかのマシンの操作 (Mac のスリープなど) も一緒に頼まれたときは、Code Mode の execute 1 回にまとめ、`Promise.all` で並行に `codemode.tailnet_relay_ssh_exec({host: "home", command: "…"})` を呼ぶ。戻り値は `[{type: "text", text: "…"}]` の形なので `r[0].text` を読む。道具の読み込み方と、片方の形しか見えないときは `reach` スキル。
 
-- `command` に下の表のコマンドをそのまま書く。`ssh -F ~/.ssh/config raspi-zerow aircon on --mode cool --temp 26` は、`codemode.tailnet_relay_ssh_exec({host: "home", command: "aircon on --mode cool --temp 26"})`。
+- `command` に下の表のコマンドをそのまま書く。`ssh -F ~/.ssh/config raspi-zerow aircon on --mode cool --temp 26` は、`ssh_exec` に `{"host": "home", "command": "aircon on --mode cool --temp 26"}`。
 - 標準入力 (印刷する文書) は `stdin_base64` に base64 で渡す。
 - 結果の最後の `[exit N]` が終了コード (その下のホスト鍵の行は気にしなくてよい)。
 

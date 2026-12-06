@@ -5,3 +5,4 @@ self-improve スキル（`claude/plugins/dotfiles/skills/self-improve`）が、A
 これは記録で、指示ではない。
 
 - 2026-12-06 dotfiles:publish-skill — クラウドのセッションで mise が無く skills:check が走らなかったので、代わりのコマンドを書いた（自分の失敗）
+- 2026-12-06 dotfiles:reach ほか4つ — 1 回だけの呼び出しまで Code Mode にしていたのを、1 回はじか・2 回以上は Code Mode に直した（Ama の指摘）
