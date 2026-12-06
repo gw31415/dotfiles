@@ -39,3 +39,26 @@ func TestIsText(t *testing.T) {
 		t.Error("isText")
 	}
 }
+
+func TestRexExecHelpers(t *testing.T) {
+	if got, ok := exitResult("out\nmore\n\n__relay_exit_ab:3\n", "__relay_exit_ab"); !ok || got != "out\nmore\n[exit 3]" {
+		t.Errorf("exitResult: %q %v", got, ok)
+	}
+	if _, ok := exitResult("still going\n", "__relay_exit_ab"); ok {
+		t.Error("exitResult found a marker that is not there")
+	}
+	if got := reapLog("../pi apply/x"); got != "/tmp/rex_exec-_pi_apply_x.log" {
+		t.Error(got)
+	}
+}
+
+func TestParseCreated(t *testing.T) {
+	s := parseCreated("oci", "claude-1a2b-x", "", `{"session_id":"session:1","initial_windows":[{"window_id":"window:1","block_ids":["block:1"]}]}`)
+	if s.session != "session:1" || s.block != "block:1" || s.window != "" || s.remove()[0] != "kill" {
+		t.Errorf("new session: %+v", s)
+	}
+	w := parseCreated("oci", "tests", "claude-1a2b-x", `{"window_id":"window:2","block_ids":["block:2"]}`)
+	if w.session != "claude-1a2b-x" || w.window != "window:2" || w.block != "block:2" || strings.Join(w.remove(), " ") != "window close -s claude-1a2b-x window:2" {
+		t.Errorf("tab: %+v", w)
+	}
+}

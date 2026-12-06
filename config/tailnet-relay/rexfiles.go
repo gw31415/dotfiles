@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"mime"
@@ -26,12 +27,13 @@ func (r *relay) rexExtraTools() []tool {
 	return []tool{
 		{
 			name:        "rex_exec",
-			description: "Run a shell command (sh -c) in a new Rex session on a tailnet host and return its terminal output and exit status. If it outlives timeout_seconds (max 45) the session is kept: read it later with the rex tool (capture -s <label>) and remove it with kill.",
+			description: "Run a shell command (sh -c) on a tailnet host through Rex and return its terminal output and exit status. It runs in a new session, or, with session, in a new tab of a session you already opened for this work. The session or tab is closed as soon as the command ends. If it outlives timeout_seconds (max 45) the call returns early and says how to read the running terminal with the rex tool; when the command ends the terminal is closed and its output saved to /tmp/rex_exec-<label>.log on that host (read it with rex_file_read).",
 			schema: schema([]string{"server", "command"}, map[string]any{
 				"server":          server,
 				"command":         prop("string", "Shell command, run with sh -c in the login environment."),
 				"cwd":             prop("string", "Working directory (default: home)."),
-				"label":           prop("string", "Session label (default: a random mcp-xxxxxx)."),
+				"label":           prop("string", "Name of the new session, or of the tab with session. Start it with your prefix and the work, e.g. claude-1a2b-pi-apply (default: a random claude-xxxxxx)."),
+				"session":         prop("string", "An existing session (label or ID) to run in as a new tab, instead of opening a session. The session itself is left open."),
 				"timeout_seconds": prop("number", "How long to wait for it to finish (default 30, max 45)."),
 			}),
 			run: r.rexExec,
@@ -94,8 +96,44 @@ func randHex(n int) string {
 	return hex.EncodeToString(b)
 }
 
-// rexExec starts the command in a fresh session and waits for an exit marker on
-// the terminal, because Rex gives back a screen, not a process result.
+// execTerm is the terminal rex_exec ran its command in: a session of its own,
+// or a tab (window) it opened in a session the caller already has.
+type execTerm struct {
+	server  string
+	session string // session ID or label
+	window  string // set when the command runs in a tab of an existing session
+	block   string
+	label   string
+}
+
+func (t execTerm) capture() []string {
+	argv := []string{"capture", "-s", t.session, "--trim", "--unwrap"}
+	switch {
+	case t.block != "":
+		argv = append(argv, "-b", t.block)
+	case t.window != "":
+		argv = append(argv, "-w", t.window)
+	}
+	return argv
+}
+
+// remove closes the tab, or kills the session when rex_exec made it.
+func (t execTerm) remove() []string {
+	if t.window != "" {
+		return []string{"window", "close", "-s", t.session, t.window}
+	}
+	return []string{"kill", t.session}
+}
+
+// readLater tells the caller how to read the terminal while it still runs.
+func (t execTerm) readLater() string {
+	return "capture " + strings.Join(t.capture()[1:], " ")
+}
+
+// rexExec starts the command in a fresh session, or in a new tab of the
+// session the caller names, and waits for an exit marker on the terminal,
+// because Rex gives back a screen, not a process result. The session or tab
+// is removed as soon as the command ends, also after the call has returned.
 func (r *relay) rexExec(ctx context.Context, a args) ([]content, error) {
 	server, err := a.need("server")
 	if err != nil {
@@ -112,34 +150,42 @@ func (r *relay) rexExec(ctx context.Context, a args) ([]content, error) {
 	wait = max(1, min(wait, 45))
 	label := a.str("label")
 	if label == "" {
-		label = "mcp-" + randHex(3)
+		label = "claude-" + randHex(3)
 	}
+	into := a.str("session")
 	marker := "__relay_exit_" + randHex(4)
 	script := command + "\nprintf '\\n" + marker + ":%s\\n' \"$?\""
 	argv := []string{"new", label, "--json", "--keep-open"}
+	if into != "" {
+		argv = []string{"window", "new", "-s", into, label, "--json", "--keep-open", "--focus=false"}
+	}
 	if cwd := a.str("cwd"); cwd != "" {
 		argv = append(argv, "--cwd", cwd)
 	}
 	argv = append(argv, "--", "sh", "-c", script)
-	if _, err := r.rexOK(ctx, server, argv...); err != nil {
+	created, err := r.rexOK(ctx, server, argv...)
+	if err != nil {
 		return nil, err
 	}
+	t := parseCreated(server, label, into, created)
 	deadline := time.Now().Add(time.Duration(wait * float64(time.Second)))
 	for {
-		code, out, err := r.rexRun(ctx, server, "", "capture", "-s", label, "--trim", "--unwrap")
+		code, out, err := r.rexRun(ctx, server, "", t.capture()...)
 		if err != nil {
 			return nil, err
 		}
-		if i := strings.LastIndex(out, marker+":"); code == 0 && i >= 0 {
-			status := "?"
-			if f := strings.Fields(out[i+len(marker)+1:]); len(f) > 0 {
-				status = f[0]
-			}
-			r.rexRun(ctx, server, "", "kill", label)
-			return text(clip(strings.TrimRight(strings.ToValidUTF8(out[:i], "�"), "\n")) + "\n[exit " + status + "]"), nil
+		if result, ok := exitResult(out, marker); code == 0 && ok {
+			r.rexRun(ctx, server, "", t.remove()...)
+			return text(clip(result)), nil
 		}
 		if !time.Now().Before(deadline) {
-			return text(clip(strings.ToValidUTF8(out, "�")) + "\n[still running in session " + label + ": read it later with the rex tool (capture -s " + label + "), remove it with kill]"), nil
+			log := reapLog(label)
+			go r.reapWhenDone(t, marker, log)
+			what := "session " + label
+			if t.window != "" {
+				what = "tab " + label + " of session " + into
+			}
+			return text(clip(strings.ToValidUTF8(out, "�")) + "\n[still running in " + what + ": read it with the rex tool (" + t.readLater() + "). When it ends, the " + strings.Fields(what)[0] + " is closed and its output saved to " + log + " on " + server + " (read it with rex_file_read)]"), nil
 		}
 		select {
 		case <-ctx.Done():
@@ -147,6 +193,115 @@ func (r *relay) rexExec(ctx context.Context, a args) ([]content, error) {
 		case <-time.After(300 * time.Millisecond):
 		}
 	}
+}
+
+// parseCreated reads the JSON that `rex new` or `rex window new` printed.
+func parseCreated(server, label, into, created string) execTerm {
+	var made struct {
+		SessionID string   `json:"session_id"`
+		WindowID  string   `json:"window_id"`
+		BlockIDs  []string `json:"block_ids"`
+		Windows   []struct {
+			BlockIDs []string `json:"block_ids"`
+		} `json:"initial_windows"`
+	}
+	json.Unmarshal([]byte(created), &made)
+	t := execTerm{server: server, label: label, session: made.SessionID}
+	if into != "" {
+		t.session, t.window = into, made.WindowID
+		if t.window == "" {
+			t.window = label
+		}
+	}
+	if t.session == "" {
+		t.session = label
+	}
+	if len(made.BlockIDs) > 0 {
+		t.block = made.BlockIDs[0]
+	} else if len(made.Windows) > 0 && len(made.Windows[0].BlockIDs) > 0 {
+		t.block = made.Windows[0].BlockIDs[0]
+	}
+	return t
+}
+
+// exitResult cuts the screen at the exit marker that rex_exec's script prints
+// and appends the status, or reports false while the marker has not appeared.
+func exitResult(screen, marker string) (string, bool) {
+	i := strings.LastIndex(screen, marker+":")
+	if i < 0 {
+		return "", false
+	}
+	status := "?"
+	if f := strings.Fields(screen[i+len(marker)+1:]); len(f) > 0 {
+		status = f[0]
+	}
+	return strings.TrimRight(strings.ToValidUTF8(screen[:i], "�"), "\n") + "\n[exit " + status + "]", true
+}
+
+// reapLog is where a reaped session's output is kept on its host.
+func reapLog(label string) string {
+	safe := strings.Map(func(c rune) rune {
+		if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_' || c == '.' {
+			return c
+		}
+		return '_'
+	}, label)
+	return "/tmp/rex_exec-" + strings.TrimLeft(safe, ".") + ".log"
+}
+
+// reapFor bounds how long the relay watches a session that rex_exec returned
+// from early; one still running after that is left to the rex-cleanup skill.
+const reapFor = 12 * time.Hour
+
+// reapWhenDone removes a session or tab that rex_exec stopped waiting for as
+// soon as its command ends, so a finished command does not stay behind as an
+// exited pane. The output is first saved to logPath on that host, since the
+// terminal that held it is gone. It stops early when the terminal disappears.
+func (r *relay) reapWhenDone(t execTerm, marker, logPath string) {
+	ctx, cancel := context.WithTimeout(context.Background(), reapFor)
+	defer cancel()
+	for ctx.Err() == nil {
+		if t.block != "" {
+			// rex wait returns when the terminal's child exits, even with --keep-open.
+			r.rexRun(ctx, t.server, "", "wait", "-s", t.session, t.block)
+		}
+		code, out, err := r.rexRun(ctx, t.server, "", t.capture()...)
+		switch {
+		case err != nil && ctx.Err() != nil:
+			return
+		case err == nil && code != 0:
+			return // the terminal is gone: someone already removed it
+		case err == nil:
+			if result, ok := exitResult(out, marker); ok {
+				if err := r.saveOnHost(ctx, t.server, logPath, result); err != nil {
+					fmt.Fprintf(os.Stderr, "rex_exec: keeping %s on %s, its output could not be saved: %v\n", t.label, t.server, err)
+					return
+				}
+				r.rexRun(ctx, t.server, "", t.remove()...)
+				return
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(5 * time.Second):
+		}
+	}
+}
+
+// saveOnHost writes text to an absolute path on a Rex host with rex cp.
+func (r *relay) saveOnHost(ctx context.Context, server, path, text string) error {
+	dir, err := os.MkdirTemp("", "relay-reap-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	local := filepath.Join(dir, filepath.Base(path))
+	if err := os.WriteFile(local, []byte(text+"\n"), 0o600); err != nil {
+		return err
+	}
+	_, err = r.rexOK(ctx, server, "cp", local, ":"+path)
+	return err
 }
 
 func (r *relay) rexFileRead(ctx context.Context, a args) ([]content, error) {
