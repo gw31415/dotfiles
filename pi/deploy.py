@@ -189,7 +189,7 @@ if host.get_fact(Command, "readlink /usr/local/sbin/wake-mac || true") != "/usr/
     )
 for name in WAKEPI_OLD_SCRIPTS:
     files.file(name=f"以前の /usr/local/sbin/{name} を消す", path=f"/usr/local/sbin/{name}", present=False, _sudo=True)
-put("etc/wakepi/wakepi.conf")
+wakepi_conf = put("etc/wakepi/wakepi.conf")  # wakepi status は起動時に読むので、変わったら起動し直す
 
 # ─── homectl (家電ごとの CLI) ─────────────────────────────────────────────
 if HOMECTL_DIST:
@@ -331,7 +331,7 @@ systemd.service(
     name="wakepi-status を新しい wakepi で起動し直す",
     service="wakepi-status.service",
     restarted=True,
-    _if=lambda: units[1].did_change() or bool(wakepi_bin and wakepi_bin.did_change()),
+    _if=lambda: units[1].did_change() or wakepi_conf.did_change() or bool(wakepi_bin and wakepi_bin.did_change()),
     _sudo=True,
 )
 systemd.service(

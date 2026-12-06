@@ -10,8 +10,11 @@ After=network-online.target bluetooth.service bluetooth-unblock.service
 [Service]
 User=%i
 ExecStart=/usr/local/bin/homekit
-# wakepi status (root) が書く Mac の様子。ホームに「Mac の画面」(在室センサー) として出す。/run は読めるだけ
+# wakepi status (root) が書く Mac の様子。ホームに「Mac の画面」(スイッチ) として出す。/run は読めるだけ
 Environment=HOMECTL_WAKEPI_STATE=/run/wakepi/mac.json
+# スイッチを切り替えたときの要求をここに書き、wakepi status が読む (wakepi.conf の SCREEN_REQUEST と同じ場所)
+RuntimeDirectory=homectl-homekit
+Environment=HOMECTL_WAKEPI_REQUEST=/run/homectl-homekit/mac-screen
 Restart=on-failure
 RestartSec=10
 Nice=5
