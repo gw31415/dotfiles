@@ -10,6 +10,8 @@ After=network-online.target bluetooth.service bluetooth-unblock.service
 [Service]
 User=%i
 ExecStart=/usr/local/bin/homekit
+# wakepi status (root) が書く Mac の様子。ホームに「Mac の画面」(在室センサー) として出す。/run は読めるだけ
+Environment=HOMECTL_WAKEPI_STATE=/run/wakepi/mac.json
 Restart=on-failure
 RestartSec=10
 Nice=5
