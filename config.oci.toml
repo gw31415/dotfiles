@@ -86,7 +86,7 @@
 #    - oci/systemd/rustxng.service.d/proxy.conf → /etc/systemd/system/rustxng.service.d/ (0644)
 #      sudo systemctl daemon-reload && sudo systemctl restart rustxng
 #    - Pi 側の tinyproxy は pi/deploy.py。Tailscale の policy で OCI から wakepi の tcp:8888 に届くこと。
-#    - どちらから出たか: sudo tail /var/log/squid/access.log (FIRST_PARENT_MISS/wakepi = Pi、HIER_DIRECT = 直接)
+#    - どちらから出たか: sudo tail /var/log/squid/access.log (FIRSTUP_PARENT = Pi、HIER_DIRECT = 直接)
 #
 # ─── 置かないもの ─────────────────────────────────────────────────────
 # 秘密の値と、非公開ソフトウェア (Rex 等のクローズドベータ) の入手方法
