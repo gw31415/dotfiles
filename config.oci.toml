@@ -209,6 +209,42 @@ exec "$bin" -local 127.0.0.1:8810 -access-team gw31415.cloudflareaccess.com \
 description = "Run the Cloudflare Tunnel in front of tailnet-relay"
 run = 'exec cloudflared tunnel --no-autoupdate run --token-file "$HOME/.config/tailnet-relay/tunnel-token"'
 
+# Pomerado (gw31415/pomerado、private。Pomerado/pomerado (MIT) の道具作りを Claude Code (claude -p) で動かすフォーク)。
+# Web サイトでの作業を MCP の道具にする。mint (道具作り) と、作った道具 (~/.local/state/pomerado/integrations の各フォルダ) を
+# 1 つの MCP サーバーとして 127.0.0.1:8820/mcp に出す (mcp-hub.js)。道具作りは OCI の Claude Code のログインで動く。
+# ブラウザは Playwright の Chromium (要る共有ライブラリは上の手順 2)。
+# claude.ai からの入口は https://pomerado.amas.dev/mcp: Tunnel tailnet-relay に経路を足して 127.0.0.1:8820 へ流し、
+# Access アプリ pomerado (self_hosted、managed OAuth、ポリシーは tailnet-relay と同じ再利用のもの) が認証する。
+# cloudflared もサーバーも Access の JWT (下の AUD) を確かめる。MCP ポータル mcp.amas.dev に上流 pomerado として載せ、
+# ElevenLabs と同じく Codemode からだけ使う (default_disabled)。作り直し方は config/tailnet-relay/README.md の Cloudflare 側。
+# 作り直すとき: `mise run pomerado:build` (gh のログインが要る) のあと bootstrap で unit を入れる。
+[tasks."pomerado:build"]
+description = "Clone or update the Pomerado fork and build it"
+run = '''
+set -eu
+src="$HOME/.local/share/pomerado"
+if [ -d "$src/.git" ]; then git -C "$src" pull --ff-only; else gh repo clone gw31415/pomerado "$src"; fi
+cd "$src"
+mise trust -q mise.toml
+mise install -q
+mise exec -- pnpm install --frozen-lockfile
+mise exec -- pnpm build
+mise exec -- pnpm exec playwright install chromium-headless-shell
+'''
+
+[tasks.pomerado]
+description = "Run Pomerado's MCP server (mint and the minted tools over HTTP)"
+dir = "{{ env.HOME }}/.local/share/pomerado"
+env = { POMERADO_MODEL_PROVIDER = "claude-code" }
+run = '''
+set -eu
+root="${XDG_STATE_HOME:-$HOME/.local/state}/pomerado/integrations"
+mkdir -p "$root"
+exec mise exec -- node dist/typescript/src/standalone/mcp-hub.js --root "$root" --listen 127.0.0.1:8820 \
+  --access-team gw31415.cloudflareaccess.com \
+  --access-aud 31c189d40cffd29eecda86b2c6568c8342946240aa7e6efc415715b405f77064
+'''
+
 # MCP サーバーポータル mcp.amas.dev の上流の道具一覧を今すぐ取り直し、状態を表で出す (oci/mcp-portal/sync.sh)。
 # `mise run mcp:sync` で全部、`mise run mcp:sync knowledge-hub` で 1 つ。ポータル自身も約 2 時間ごとに取り直す。
 [tasks."mcp:sync"]
@@ -227,6 +263,13 @@ restart = "always"
 description = "Cloudflare Tunnel in front of tailnet-relay"
 exec_start = "/usr/local/bin/mise run tailnet-relay:tunnel"
 environment = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+working_directory = "{{ env.HOME }}"
+restart = "always"
+
+[bootstrap.linux.systemd.units.pomerado]
+description = "Pomerado's MCP server (mint and the minted tools)"
+exec_start = "/usr/local/bin/mise run pomerado"
+environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
 working_directory = "{{ env.HOME }}"
 restart = "always"
 
