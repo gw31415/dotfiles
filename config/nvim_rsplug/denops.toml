@@ -25,7 +25,6 @@ vim.keymap.set('n', '<c-g>C', '<cmd>Gin commit --amend<cr>', { silent = true })
 [[plugins]]
 repo = "lambdalisue/vim-guise"
 start = true
-depends = "denops.vim"
 lua_before = '''
 -- vim-guise は自分の環境変数に GUISE_ADDRESS を入れ、:terminal の子 nvim に受け渡す。
 -- :restart の新サーバーはこれを古い値のまま継ぐので、guise が自分を子と誤認して
