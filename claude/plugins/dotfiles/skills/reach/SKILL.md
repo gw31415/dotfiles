@@ -40,7 +40,7 @@ mcp.amas.dev のコネクタ（Cloudflare の MCP ポータル）の上流のう
 
 | 道具 | 相手 | すること |
 |---|---|---|
-| `rex_exec` | Rex のホスト（server `mac`・`oci`） | `sh -c` で実行し、出力と終了コードを返す。45 秒まで。越えたらセッションが残るので `rex-cleanup` の「その場で消す」で待って読み、消す |
+| `rex_exec` | Rex のホスト（server `mac`・`oci`） | `sh -c` で実行し、出力と終了コードを返す。新しいセッションか、`session` を渡せばそのセッションの新しいタブで動き、終わればそのセッション・タブは閉じる。45 秒まで待ち、越えても終われば閉じて出力を `/tmp/rex_exec-<label>.log` に残す（下の「セッションの数と名前」） |
 | `rex_file_read`・`rex_file_write` | 同上 | ファイルを読む・書く（rex cp）。画像は画像として返る |
 | `rex` | 同上 | `rex -S <server> <args...>` をそのまま。`capture`・`send`・`list`・`kill`・`api call` など。使い方は `rex` スキルと `["--help"]` |
 | `ssh_exec` | Tailscale の身元で入れる SSH（host `iwd-homectl` = raspi-zerow の家電） | 1 コマンド実行。raspi-zerow で使えるコマンドは `home` スキル |
@@ -63,21 +63,36 @@ mcp.amas.dev のコネクタ（Cloudflare の MCP ポータル）の上流のう
 
 `rex -S <ラベル>` で相手の Rex サーバーにつなぐ。ラベルは `mac` と `oci`。認証は Tailscale の本人確認だけで、鍵やパスワードは要らない。Rex の細かい使い方は `rex` スキルにある。
 
-結果を読みたいコマンドは、専用のセッションを作り、読み、消す。
+### セッションの数と名前
+
+Ama の Rex に並ぶので、セッションを作りすぎない。
+
+- 1 つの作業には 1 つのセッションを既定にする。コマンドごと・手順ごとに新しいセッションを開かず、そのセッションのタブ（`rex window new -s`）やペイン（`rex split`）に分ける。別のセッションにするのは理由があるとき（別のホスト、Ama に残して見てもらうもの、並べて長く動かすものを分けたいなど）だけで、1 つに縛るものではない。
+- 名前は `claude-<4 文字>-<作業名>`（例 `claude-k3p9-pi-apply`）。`claude-` は Claude が作った印、4 文字（英小文字と数字）は会話の印で、会話で最初に Rex を使うときに決めて、その会話の間は同じものを使う（別の会話のものと見分けるため）。作業名は英小文字とハイフンで何の作業か分かるもの。タブの名前は作業名の中の手順（`build`、`tests` など）。
+- claude.ai から:
+  - コマンド 1 つで済む作業は、`rex_exec` に `label` をこの名前で渡すだけ。終われば閉じる。
+  - コマンドが 2 つ以上になる作業は、先に `rex new claude-<4 文字>-<作業名>`（コマンド無し）でセッションを開き、以降の `rex_exec` には `session` にその名前、`label` にタブの名前を渡す。各コマンドはそのセッションのタブで動き、終わればタブが閉じる。作業が終わったらすぐ `kill` でセッションを消す（`rex-cleanup`）。
+  - `rex_exec` が 45 秒を越えて返ったら、動いている間は返事にある `capture` で読む。終わればタブ・セッションは閉じ、出力は相手の `/tmp/rex_exec-<label>.log` に残るので `rex_file_read` で読む。待つなら `rex wait -s <セッション> <block> --for 40s` を `rex_exec` で流してから読む。
+
+### Claude Code から
+
+作業のセッションを 1 つ開き、コマンドはそのタブで動かして読み、作業が終わったらすぐ消す。
 
 ```sh
-c=$(rex -S mac new <作業の名前> --json --keep-open -- sh -c '<コマンド>')
-s=$(printf '%s' "$c" | jq -r .session_id)
-b=$(printf '%s' "$c" | jq -r '.initial_windows[0].block_ids[0]')
-rex -S mac capture -b "$b" --trim     # 出力を読む。終わっていなければ少し待って読み直す
-rex -S mac kill "$s"                  # 読み終えたらすぐ消す（会話の終わりまで待たない）
+s=$(rex -S mac new claude-<4 文字>-<作業名> --json | jq -r .session_id)
+c=$(rex -S mac window new -s "$s" <手順> --json --keep-open --focus=false -- sh -c '<コマンド>')
+b=$(printf '%s' "$c" | jq -r '.block_ids[0]')
+rex -S mac wait -s "$s" "$b"                 # 終わるまで待つ（終了コードが返る）
+rex -S mac capture -s "$s" -b "$b" --trim    # 出力を読む
+rex -S mac window close -s "$s" "$(printf '%s' "$c" | jq -r .window_id)"   # 読んだタブは閉じる
+rex -S mac kill "$s"                         # 作業が終わったらすぐ消す（会話の終わりまで待たない）
 ```
 
-- `--keep-open` を付ける。付けないと、コマンドが終わった時点で端末が消えて読めなくなる。
-- 終了コードだけ要るなら、既にあるセッションで `rex -S mac run -s "$s" --wait --focus=false -- <コマンド>`。rex の終了コードがそのコマンドの終了コードになる。
+- `--keep-open` を付ける。付けないと、コマンドが終わった時点で端末が消えて読めなくなる。読み終えたタブは閉じる。
+- 終了コードだけ要るなら、作業のセッションで `rex -S mac run -s "$s" --wait --focus=false -- <コマンド>`。rex の終了コードがそのコマンドの終了コードになる。
 - コマンドはログインシェルの環境で動く（mac なら Homebrew・mise に PATH が通り、キーチェーンの認証も使える）。
 - 出力は端末の画面を読み取ったもの。標準出力と標準エラーは分かれず、長い行は折り返される。大きな出力・正確さが要る出力・バイナリは、相手側でファイルに書いて `rex cp mac:<ファイル> .` で持ってくる。送るときは `rex cp <ファイル> mac:<フォルダ>/`。
-- 自分で作ったセッションだけを消す。Ama が使っているセッション（`rex -S mac ls` に元からあるもの）には触らない。
+- 自分で作ったセッションだけを消す。Ama が使っているセッション（`claude-` で始まらないもの）には触らない。
 - `rex forward ssh-agent`（手元の ssh 鍵を相手に貸す）は使わない。
 - ラベルが見つからないと言われたら `rex hosts` で確かめる。無ければ `rex hosts add <ラベル> https://<相手の Rex のノード名>.<tailnet の名前>` で足す。ノード名は `tailscale status` に出る（mac は `amacbook-rex`、oci は `oci-ama-private-work`）。tailnet の名前は `tailscale status --json | jq -r .MagicDNSSuffix`。短い名前だけでは証明書が合わず失敗する。
 
