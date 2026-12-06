@@ -1,6 +1,6 @@
 ---
 name: machine-config
-description: gw31415 のマシン（Mac・OCI サーバー・部屋の Raspberry Pi wakepi）の設定を変える・ツールやサービスを足す・手で直したものを残すときに使う。変更はすべて dotfiles リポジトリ（github.com/gw31415/dotfiles）に宣言として書き、main にコミット・push して各マシンに当てる。「Mac に〇〇を入れて」「OCI に常駐させて」「Pi の設定を変えて」「サーバーで直したのを残して」「dotfiles に反映して」と頼まれたとき、マシンに sudo・apt・brew・systemctl・launchctl・defaults で手を入れたときに使う。
+description: gw31415 のマシン（Mac・OCI サーバー・部屋の Raspberry Pi raspi-zerow）の設定を変える・ツールやサービスを足す・手で直したものを残すときに使う。変更はすべて dotfiles リポジトリ（github.com/gw31415/dotfiles）に宣言として書き、main にコミット・push して各マシンに当てる。「Mac に〇〇を入れて」「OCI に常駐させて」「Pi の設定を変えて」「サーバーで直したのを残して」「dotfiles に反映して」と頼まれたとき、マシンに sudo・apt・brew・systemctl・launchctl・defaults で手を入れたときに使う。
 ---
 
 # マシンの設定は dotfiles に宣言して当てる
@@ -18,7 +18,7 @@ Mac・OCI・Pi の 3 台は、dotfiles（github.com/gw31415/dotfiles、public）
 |---|---|---|---|
 | mac（`amacbook`） | `~/.config/mise`（clone） | `config.toml` + `config.macos.toml` | `mise bootstrap`（= `dot`）、root の設定は `dot -d`（nix-darwin） |
 | oci（`oci-ama-private-work`） | `~/.config/mise`（clone） | `config.toml` + `config.oci.toml` | `mise bootstrap`。system service は `config.oci.toml` 冒頭の手順で手で |
-| pi（`wakepi`） | 置かない | — | Mac から `mise run pi:apply`（pyinfra。`pi/deploy.py`） |
+| pi（`raspi-zerow`） | 置かない | — | Mac から `mise run pi:apply`（pyinfra。`pi/deploy.py`） |
 
 module はマシンごとの git 管理外のファイル `miserc.local.toml`（`env = ["macos"]` / `env = ["oci"]`）で選ぶ。コミットしない。
 
@@ -60,7 +60,7 @@ module はマシンごとの git 管理外のファイル `miserc.local.toml`（
    - Mac・OCI: `mise bootstrap`。範囲を絞るなら `mise bootstrap dotfiles apply <パス>`・`mise bootstrap tools`・`mise bootstrap packages apply` など（Mac の全体の apply は macSKK のコピーで止まることがある）。
    - Mac の nix-darwin: `dot -d`（`sudo darwin-rebuild switch`）。sudo にパスワードが要るので、Ama に頼む。
    - OCI の system 層: 手順に書いたコマンドを `sudo` で実行する（OCI の sudo はパスワード不要。確認せず進めてよい）。
-   - Pi: Mac で `mise run pi:apply -y`。Mac から当てる仕組みなので、OCI や claude.ai からは `rex -S mac` (claude.ai では `rex_exec` の server `mac`) で Mac に入って実行する。wakepi 本体への SSH は Tailscale SSH の check なので、確認が切れていると止まる (Mac で `ssh wakepi true` が出す URL を Ama に承認してもらう)。
+   - Pi: Mac で `mise run pi:apply -y`。Mac から当てる仕組みなので、OCI や claude.ai からは `rex -S mac` (claude.ai では `rex_exec` の server `mac`) で Mac に入って実行する。raspi-zerow 本体への SSH は Tailscale SSH の check なので、確認が切れていると止まる (Mac で `ssh raspi-zerow true` が出す URL を Ama に承認してもらう)。
 6. **確かめる。** もう一度 `--dry-run`（Pi は `pi:apply --dry`）して差分が無いこと。常駐なら `systemctl --user status dev.mise.<名前>` / `launchctl list | grep <名前>`。OCI の写しは `diff oci/<…> /etc/<…>`。そのうえで変えたものが実際に動くことを見る。
 7. **ほかのマシンも pull しておく。** 変更が自分のマシンに関係なくても、Mac と OCI の clone を最新にしておく。clone が古いと次の作業がずれた状態から始まる。
 

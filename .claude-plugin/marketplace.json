@@ -33,7 +33,7 @@
     {
       "name": "home",
       "source": "./pi/plugins/home",
-      "description": "部屋の Raspberry Pi (wakepi) で家電とプリンタを操作し、スリープ中の Mac を起こす"
+      "description": "部屋の Raspberry Pi (raspi-zerow) で家電とプリンタを操作し、スリープ中の Mac を起こす"
     },
     {
       "name": "audiveris-native",

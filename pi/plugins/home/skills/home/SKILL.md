@@ -1,13 +1,13 @@
 ---
 name: home
-description: ユーザーの部屋の Raspberry Pi (wakepi) で、エアコン (ECHONET Lite)・吊り下げの Hue 電球 (Bluetooth)・ニトリのシーリングライト (Tuya)・プリンタ (Brother、IPP) を確認・操作し、computer use の前にスリープ中の Mac を起こす。「エアコンをつけて」「冷房 26 度に」「今の室温は?」「電気を消して」「シーリングを暗く」「ペンダントをつけて」「明るさ 30% に」「これを印刷して」「トナーの残りは?」、Mac の画面操作を頼まれたが Mac が応答しないときなどに使う。
+description: ユーザーの部屋の Raspberry Pi (raspi-zerow) で、エアコン (ECHONET Lite)・吊り下げの Hue 電球 (Bluetooth)・ニトリのシーリングライト (Tuya)・プリンタ (Brother、IPP) を確認・操作し、computer use の前にスリープ中の Mac を起こす。「エアコンをつけて」「冷房 26 度に」「今の室温は?」「電気を消して」「シーリングを暗く」「ペンダントをつけて」「明るさ 30% に」「これを印刷して」「トナーの残りは?」、Mac の画面操作を頼まれたが Mac が応答しないときなどに使う。
 ---
 
 # home
 
-実行場所: pi (wakepi)。会話に `ssh_exec` (mcp.amas.dev のコネクタ) があれば host `home` でじかに呼ぶ。無ければ oci から ssh で入る (oci にいなければ `reach` スキルの表で oci に入ってから)。
+実行場所: pi (raspi-zerow)。会話に `ssh_exec` (mcp.amas.dev のコネクタ) があれば host `home` でじかに呼ぶ。無ければ oci から ssh で入る (oci にいなければ `reach` スキルの表で oci に入ってから)。
 
-部屋の Raspberry Pi「wakepi」の中に、AI 専用の tailnet のノード `home` がある (鍵なし、Tailscale の身元で通る)。シェルは無く、許可されたコマンドを 1 回に 1 つだけ動かせる (Pi の構成は https://github.com/gw31415/dotfiles の pi/)。
+部屋の Raspberry Pi「raspi-zerow」の中に、AI 専用の tailnet のノード `home` がある (鍵なし、Tailscale の身元で通る)。シェルは無く、許可されたコマンドを 1 回に 1 つだけ動かせる (Pi の構成は https://github.com/gw31415/dotfiles の pi/)。
 
 ## 呼び方
 
@@ -18,18 +18,18 @@ description: ユーザーの部屋の Raspberry Pi (wakepi) で、エアコン (
 - ふつうは Code Mode のコネクタ (`portal_codemode_search`・`portal_codemode_execute`) を使う。search で `ssh_exec` の名前と引数を確かめ、execute のコードの中で呼ぶ。「全部消して」のように複数の機器を操作するときや、ほかのマシンの操作 (Mac のスリープなど) も一緒に頼まれたときは、`Promise.all` で並行に呼んで 1 回の execute にまとめる。遅延読み込みの一覧にしか無くても ToolSearch で読み込んで使う。
 - `ssh_exec` をじかに呼ぶのは、呼び出しが 1 回で済むとき (エアコンをつけるだけ、など) と、Code Mode のコネクタが無いか動かないときだけ。
 
-- `command` に下の表のコマンドをそのまま書く。`ssh -F ~/.ssh/config wakepi aircon on --mode cool --temp 26` は、`ssh_exec` に `{"host": "home", "command": "aircon on --mode cool --temp 26"}`。
+- `command` に下の表のコマンドをそのまま書く。`ssh -F ~/.ssh/config raspi-zerow aircon on --mode cool --temp 26` は、`ssh_exec` に `{"host": "home", "command": "aircon on --mode cool --temp 26"}`。
 - 標準入力 (印刷する文書) は `stdin_base64` に base64 で渡す。
 - 結果の最後の `[exit N]` が終了コード (その下のホスト鍵の行は気にしなくてよい)。
 
 ### コネクタの道具が無いとき
 
 ```sh
-ssh -F ~/.ssh/config wakepi <コマンド> [引数...]
-ssh -F ~/.ssh/config wakepi help          # 使えるコマンドの一覧と説明
+ssh -F ~/.ssh/config raspi-zerow <コマンド> [引数...]
+ssh -F ~/.ssh/config raspi-zerow help          # 使えるコマンドの一覧と説明
 ```
 
-- `~/.ssh/config` に `Host wakepi` (行き先は home ノード) があるホスト (OCI) で実行する。
+- `~/.ssh/config` に `Host raspi-zerow` (行き先は home ノード) があるホスト (OCI) で実行する。
 - 引数はシェルと同じようにクォートで区切られるが、シェルは通らない。`|` `;` `$()` `>` は使えないので、組み合わせは呼ぶ側でする。入力は標準入力で渡せる。
 - どのホストから呼べるか分からなければ、ユーザーに聞く。
 
@@ -52,10 +52,10 @@ ssh -F ~/.ssh/config wakepi help          # 使えるコマンドの一覧と説
 
 ## Mac を起こす
 
-computer use の前に、スリープ中かもしれない Mac を起こす。Mac には wakepi が USB キーボードとして挿してあり、Shift を 1 回送る。
+computer use の前に、スリープ中かもしれない Mac を起こす。Mac には raspi-zerow が USB キーボードとして挿してあり (中で wakepi が動く)、Shift を 1 回送る。
 
 ```sh
-ssh -F ~/.ssh/config wakepi wake-mac      # 成功すると wake-mac: sent
+ssh -F ~/.ssh/config raspi-zerow wake-mac      # 成功すると wake-mac: sent
 ```
 
 - 失敗したら (`ssh: …` や `failed to send key`)、Pi が Mac から外れているか Tailscale に出ていない。ユーザーに伝えて止める。何度も実行しない。
@@ -76,11 +76,11 @@ ssh -F ~/.ssh/config wakepi wake-mac      # 成功すると wake-mac: sent
 
 | やりたいこと | コマンド |
 |---|---|
-| 状態を見る | `ssh -F ~/.ssh/config wakepi aircon status` |
-| つける | `ssh -F ~/.ssh/config wakepi aircon on` (前回のモード・温度のまま) |
-| モードや温度を決めてつける | `ssh -F ~/.ssh/config wakepi aircon on --mode cool --temp 26` |
-| 消す | `ssh -F ~/.ssh/config wakepi aircon off` |
-| 電源はそのまま変える | `ssh -F ~/.ssh/config wakepi aircon set --temp 25` / `--mode heat` / `--fan auto` |
+| 状態を見る | `ssh -F ~/.ssh/config raspi-zerow aircon status` |
+| つける | `ssh -F ~/.ssh/config raspi-zerow aircon on` (前回のモード・温度のまま) |
+| モードや温度を決めてつける | `ssh -F ~/.ssh/config raspi-zerow aircon on --mode cool --temp 26` |
+| 消す | `ssh -F ~/.ssh/config raspi-zerow aircon off` |
+| 電源はそのまま変える | `ssh -F ~/.ssh/config raspi-zerow aircon set --temp 25` / `--mode heat` / `--fan auto` |
 
 - `--mode`: `auto` `cool` `heat` `dry` `fan`
 - `--temp`: 16–30 (℃、整数)
@@ -98,13 +98,13 @@ ssh -F ~/.ssh/config wakepi wake-mac      # 成功すると wake-mac: sent
 
 | やりたいこと | コマンド |
 |---|---|
-| 状態を見る | `ssh -F ~/.ssh/config wakepi lamp status` |
-| つける / 消す | `ssh -F ~/.ssh/config wakepi lamp on` / `ssh -F ~/.ssh/config wakepi lamp off` |
-| 明るさを決めてつける | `ssh -F ~/.ssh/config wakepi lamp on --brightness 30` (1–100 %) |
-| 電源はそのまま変える | `ssh -F ~/.ssh/config wakepi lamp set --brightness 80` / `--ct 370` |
-| 近くの電球を探す | `ssh -F ~/.ssh/config wakepi lamp discover` |
+| 状態を見る | `ssh -F ~/.ssh/config raspi-zerow lamp status` |
+| つける / 消す | `ssh -F ~/.ssh/config raspi-zerow lamp on` / `ssh -F ~/.ssh/config raspi-zerow lamp off` |
+| 明るさを決めてつける | `ssh -F ~/.ssh/config raspi-zerow lamp on --brightness 30` (1–100 %) |
+| 電源はそのまま変える | `ssh -F ~/.ssh/config raspi-zerow lamp set --brightness 80` / `--ct 370` |
+| 近くの電球を探す | `ssh -F ~/.ssh/config raspi-zerow lamp discover` |
 
-- 名前を付けない (`ssh -F ~/.ssh/config wakepi lamp off`) と設定にある電球すべて。1 つだけなら `ssh -F ~/.ssh/config wakepi lamp off desk` のように名前を付ける。名前は `status` の `name` で分かる。
+- 名前を付けない (`ssh -F ~/.ssh/config raspi-zerow lamp off`) と設定にある電球すべて。1 つだけなら `ssh -F ~/.ssh/config raspi-zerow lamp off desk` のように名前を付ける。名前は `status` の `name` で分かる。
 - `--ct` は色温度 (mired、153–500、小さいほど青白い)。白色だけの電球 (`ct` が null) では使えない。
 - 電球ごとに 1 行 JSON を出す: `{"name": "desk", "power": "on", "brightness": 50, "ct": null, ...}`。
 - 1 回 5–20 秒かかる。
@@ -124,9 +124,9 @@ Smart Life アプリ (Tuya) の照明を LAN 内で操作する。1 回 10–20 
 
 | やりたいこと | コマンド |
 |---|---|
-| 状態を見る | `ssh -F ~/.ssh/config wakepi mainlight status` |
-| つける / 消す | `ssh -F ~/.ssh/config wakepi mainlight on` / `ssh -F ~/.ssh/config wakepi mainlight off` |
-| 明るさ・色を変える | `ssh -F ~/.ssh/config wakepi mainlight set --brightness 60 --color-temp 30` (どちらも %、色温度は 0 が電球色) |
+| 状態を見る | `ssh -F ~/.ssh/config raspi-zerow mainlight status` |
+| つける / 消す | `ssh -F ~/.ssh/config raspi-zerow mainlight on` / `ssh -F ~/.ssh/config raspi-zerow mainlight off` |
+| 明るさ・色を変える | `ssh -F ~/.ssh/config raspi-zerow mainlight set --brightness 60 --color-temp 30` (どちらも %、色温度は 0 が電球色) |
 
 `照明の設定がない` と出たら、Pi の設定ファイルに照明の id と local_key がまだない。ユーザーに伝える。
 
@@ -136,9 +136,9 @@ Smart Life アプリ (Tuya) の照明を LAN 内で操作する。1 回 10–20 
 
 | やりたいこと | コマンド |
 |---|---|
-| 状態・トナー・用紙 | `ssh -F ~/.ssh/config wakepi printer status` |
-| 印刷 | `ssh -F ~/.ssh/config wakepi printer print --title 名前 < doc.pdf` |
-| ページ数だけ確かめる | `ssh -F ~/.ssh/config wakepi printer print --dry-run < doc.pdf` |
+| 状態・トナー・用紙 | `ssh -F ~/.ssh/config raspi-zerow printer status` |
+| 印刷 | `ssh -F ~/.ssh/config raspi-zerow printer print --title 名前 < doc.pdf` |
+| ページ数だけ確かめる | `ssh -F ~/.ssh/config raspi-zerow printer print --dry-run < doc.pdf` |
 | 刷り終わるまで待つ | `... printer print --wait < doc.pdf` (失敗なら終了コード 1) |
 | ジョブ | `... printer jobs` (`--all` で終わったものも) / `... printer job 12` / `... printer cancel 12` |
 

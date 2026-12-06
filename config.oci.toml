@@ -64,9 +64,9 @@
 #    - bot を守る: oci/systemd/discord-secretary-bot@.service.d/ → /etc/systemd/system/ の同名へ
 #      (OOMScoreAdjust=-500。本体の unit は botctl install が上書きするので drop-in にしている)。
 #        sudo systemctl daemon-reload && sudo systemctl restart discord-secretary-bot@prod discord-secretary-bot@dev
-# 9. wakepi (部屋の Raspberry Pi。家電の操作と、Mac に USB キーボードとして挿して Mac を起こす):
-#    - oci/ssh/config → ~/.ssh/config (0600)。`ssh -F ~/.ssh/config wakepi <コマンド>` で呼ぶ
-#      (入る先は wakepi の中のノード home。鍵は要らない)
+# 9. raspi-zerow (部屋の Raspberry Pi。家電の操作と、Mac に USB キーボードとして挿して Mac を起こす):
+#    - oci/ssh/config → ~/.ssh/config (0600)。`ssh -F ~/.ssh/config raspi-zerow <コマンド>` で呼ぶ
+#      (入る先は raspi-zerow の中のノード home。鍵は要らない)
 # 10. 在宅判定 (home-presence、user unit。下の [bootstrap.linux.systemd.units.home-presence]):
 #    iPhone の位置 (OwnTracks) と、Pi の `presence watch` (家の Wi-Fi への接続) を合わせ、
 #    home / away と家からの距離を流す (GET /presence/events)。半径は家電ごとに読む側で決める。
@@ -88,7 +88,7 @@
 #      oci/squid/squid.conf → /etc/squid/squid.conf (0644)。sudo squid -k parse && sudo systemctl restart squid
 #    - oci/systemd/rustxng.service.d/proxy.conf → /etc/systemd/system/rustxng.service.d/ (0644)
 #      sudo systemctl daemon-reload && sudo systemctl restart rustxng
-#    - Pi 側の tinyproxy は pi/deploy.py。Tailscale の policy で OCI から wakepi の tcp:8888 に届くこと。
+#    - Pi 側の tinyproxy は pi/deploy.py。Tailscale の policy で OCI から raspi-zerow の tcp:8888 に届くこと。
 #    - どちらから出たか: sudo tail /var/log/squid/access.log (FIRSTUP_PARENT = Pi、HIER_DIRECT = 直接)
 #
 # ─── 置かないもの ─────────────────────────────────────────────────────
@@ -134,7 +134,7 @@ restart = "on-failure"
 
 # 在宅判定 (手順 10)。設定 (~/.config/home-presence/config.json) が無ければ何もせずに終わる。
 [bootstrap.linux.systemd.units.home-presence]
-description = "Home presence from OwnTracks and wakepi Wi-Fi"
+description = "Home presence from OwnTracks and raspi-zerow Wi-Fi"
 exec_start = "/usr/bin/python3 {{ env.HOME }}/.config/mise/oci/presence/home-presence"
 environment = { PATH = "/usr/local/bin:/usr/bin:/bin" }
 working_directory = "{{ env.HOME }}"
@@ -181,7 +181,7 @@ restart = "always"
 
 # tailnet の中へ届く MCP サーバー (config/tailnet-relay、Go + tsnet の 1 バイナリ)。
 # 自分自身が tailnet のノード tailnet-relay になり、外への通信は全部そのノードから出る (今は policy で絞っていない)。
-# 道具は rex (rex -S <host> の CLI をそのまま、relay ノード経由で)・ssh_exec (鍵なし。wakepi の家電は home ノード)・通信系。
+# 道具は rex (rex -S <host> の CLI をそのまま、relay ノード経由で)・ssh_exec (鍵なし。raspi-zerow の家電は home ノード)・通信系。
 # claude.ai からの入口は https://tailnet-relay.amas.dev/mcp: 専用の Cloudflare Tunnel (dashboard 管理) が
 # 127.0.0.1:8810 へ流し、手前の Access アプリ tailnet-relay (managed OAuth) が認証する。トークンは無い。
 # relay も cloudflared も Access の JWT (下の AUD) を確かめる。MCP ポータル mcp.amas.dev に上流として登録してある。

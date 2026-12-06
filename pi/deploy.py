@@ -1,4 +1,4 @@
-"""wakepi (Raspberry Pi Zero W) の構成。Mac から pyinfra で当てる。dotfiles は Pi には置かない。
+"""raspi-zerow (Raspberry Pi Zero W) の構成。Mac から pyinfra で当てる。dotfiles は Pi には置かない。
 
     mise run pi:apply --dry     # 差分だけ見る
     mise run pi:apply           # 当てる
@@ -18,10 +18,10 @@ HomeKit の常駐 (homectl-homekit@agent) は systemd で /dev もシステム�
 作り直したら手で戻す (下の「作り直す手順」)。
 
 ─── 作り直す手順 ──────────────────────────────────────────────────────────
-0. Raspberry Pi Imager で Raspberry Pi OS Lite (32-bit) を焼く。ホスト名 wakepi、ユーザー ama、
+0. Raspberry Pi Imager で Raspberry Pi OS Lite (32-bit) を焼く。ホスト名 raspi-zerow、ユーザー ama、
    SSH は公開鍵のみ (Mac の鍵)、Wi-Fi、国 JP を Imager で設定する。
 1. Pi で: sudo apt install -y tailscale (apt の source はこの deploy が置くので、先に 2 を流してもよい)
-   ★ sudo tailscale up --hostname=wakepi (Tailscale SSH は deploy の最後の operation が有効にする)
+   ★ sudo tailscale up --hostname=raspi-zerow (Tailscale SSH は deploy の最後の operation が有効にする)
 2. Mac で: mise run pi:apply
 3. リモートウェイク用のカーネル部品 (約 6 分。下の KERNEL_MODULES が無いとこの deploy が止まる):
    Pi で gw31415/wakepi の pi/kernel/build.sh <raspberrypi/linux の SHA> → 再起動
@@ -98,9 +98,17 @@ files.download(
 )
 # ─── ホスト名 ───────────────────────────────────────────────────────────
 # Imager の設定が効かず raspberrypi のまま上がったので手で直した (2026-12-03)。cloud-init を止めて
-# 起動のたびに戻されないようにし、/etc/hosts も wakepi にする (sudo の名前解決のため)。
-server.hostname(name="ホスト名 wakepi", hostname="wakepi", _sudo=True)
+# 起動のたびに戻されないようにし、/etc/hosts も raspi-zerow にする (sudo の名前解決のため)。
+server.hostname(name="ホスト名 raspi-zerow", hostname="raspi-zerow", _sudo=True)
 put("etc/hosts")
+# tailnet の名前 (MagicDNS) もホスト名に揃える。tailscale up --hostname で付けた名前は OS のホスト名に
+# ついてこないので、ずれていたら付け直す (管理画面で手で付けた名前があるとそちらが勝つ)。
+if '"Hostname": "raspi-zerow"' not in (host.get_fact(Command, "tailscale debug prefs") or ""):
+    server.shell(
+        name="tailnet の名前を raspi-zerow にする",
+        commands=["tailscale set --hostname=raspi-zerow"],
+        _sudo=True,
+    )
 files.file(name="cloud-init を止める", path="/etc/cloud/cloud-init.disabled", present=True, _sudo=True)
 
 tailscale_list = files.put(
@@ -204,7 +212,7 @@ for cmd in HOMECTL_CMDS if HOMECTL_DIST else []:
     )
 
 # ─── agent (AI が VPS から入る、ただ 1 つのユーザー) ─────────────────────
-#   (OCI から) ssh -F ~/.ssh/config wakepi aircon status  → home ノード (tailnet-gate) 経由
+#   (OCI から) ssh -F ~/.ssh/config raspi-zerow aircon status  → home ノード (tailnet-gate) 経由
 server.user(
     name="ユーザー agent",
     user="agent",
@@ -388,7 +396,7 @@ systemd.service(
 )
 
 # ─── tinyproxy (OCI の RustXNG の検索を家の回線から出す口) ─────────────────
-# OCI の squid (oci/squid/squid.conf) が tailnet の wakepi:8888 に送ってくる。Pi が落ちていれば
+# OCI の squid (oci/squid/squid.conf) が tailnet の raspi-zerow:8888 に送ってくる。Pi が落ちていれば
 # squid が OCI から直接出すので、ここが止まっても検索は止まらない。tailnet からだけ受ける (設定の Allow)。
 tinyproxy_files = [
     put("etc/tinyproxy/tinyproxy.conf"),
@@ -449,9 +457,9 @@ files.link(name="/usr/local/bin/homectl-ssh", path="/usr/local/bin/homectl-ssh",
 
 
 # ─── Tailscale の出口ノード ────────────────────────────────────────────
-# 端末の Tailscale で wakepi を出口ノードに選ぶと、その端末の通信を家の回線から出せるようにする。
+# 端末の Tailscale で raspi-zerow を出口ノードに選ぶと、その端末の通信を家の回線から出せるようにする。
 # ここでは「選べる」状態にするだけで、どの端末にも使わせない。出口ノードとして名乗ったものは
-# 管理画面 (Machines の wakepi → Edit route settings → Use as exit node) で承認が要ることがある
+# 管理画面 (Machines の raspi-zerow → Edit route settings → Use as exit node) で承認が要ることがある
 # (tailnet の policy の autoApprovers に無ければ要る)。転送の sysctl を先に入れる。
 sysctl_conf = put("etc/sysctl.d/99-tailscale.conf")
 server.shell(

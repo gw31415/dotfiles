@@ -24,7 +24,7 @@
 #    "users": {"iphone": "<パスワード>"},     # Basic 認証 (OwnTracks も API も)
 #    "home": {"lat": 35.0, "lon": 139.0},    # 省略可 (省けば自動で覚える)
 #    "leave_radius_m": 200,                  # これより離れた位置で away
-#    "watch": ["ssh", "-F", "~/.ssh/config", "-o", "ServerAliveInterval=30", "wakepi",
+#    "watch": ["ssh", "-F", "~/.ssh/config", "-o", "ServerAliveInterval=30", "raspi-zerow",
 #              "presence", "watch"],   # 省略時はこれ。末尾に --mac <mac> を付ける
 #    "on_event": ["/path/to/script"],         # 省略可
 #    "state_file": "~/.local/state/home-presence.json"}
@@ -42,7 +42,7 @@ import time
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-DEFAULT_WATCH = ["ssh", "-F", "~/.ssh/config", "-o", "ServerAliveInterval=30", "wakepi",
+DEFAULT_WATCH = ["ssh", "-F", "~/.ssh/config", "-o", "ServerAliveInterval=30", "raspi-zerow",
                  "presence", "watch"]
 HOME_MAX_ACCURACY_M = 100  # これより粗い位置では家を覚えない
 

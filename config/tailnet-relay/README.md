@@ -16,10 +16,10 @@ claude.ai のように tailnet に入っていないクライアントから、t
 - 作り直すとき: Tunnel を作り直したら token を置き直す。Access アプリを作り直したら AUD が変わるので `tasks.tailnet-relay` と Tunnel の audTag を直す。
 - Pi などへ移すときは、relay と `tailnet-relay:tunnel` を一緒に移し、`~/.local/share/tailnet-relay/` (ノードの鍵) と tunnel-token を持っていけば URL もノードもそのまま。
 
-## Rex と wakepi
+## Rex と raspi-zerow
 
 - `rex`: 引数をそのまま `rex -S <server> …` に渡す。CLI を API に訳し直さない。rex の接続は `HTTPS_PROXY` (tsnet の SOCKS5 ループバック) で relay ノードから出る。Rex サーバーは Tailscale のログインで相手を確かめ (`allow_tailnet_members: false` なら同じログインのノードだけ)、relay ノードは Ama のログインなので通る。ホストのラベルは rex の hosts (`rex hosts`) のもの。
-- `ssh_exec`: 鍵を使わず (鍵の管理をしない方針)、Tailscale の身元で入れる SSH にだけ繋ぐ。wakepi では本体ではなく、AI 専用のノード `home` (config/tailnet-gate、tsnet の SSH で許可リストのコマンドだけ動かす) に繋ぐ。
+- `ssh_exec`: 鍵を使わず (鍵の管理をしない方針)、Tailscale の身元で入れる SSH にだけ繋ぐ。raspi-zerow では本体ではなく、AI 専用のノード `home` (config/tailnet-gate、tsnet の SSH で許可リストのコマンドだけ動かす) に繋ぐ。
 
 ## 道具
 
@@ -51,7 +51,7 @@ relay ノードはタグを持たず、Ama のログインのノード (Rex サ�
   { "src": ["oci-ama-private-work"], "dst": ["tailnet-relay"], "ip": ["tcp:8810"],
     "app": { "github.com/gw31415/dotfiles/cap/tailnet-relay": [{}] } },
   // relay が届いてよい先
-  { "src": ["tailnet-relay"], "dst": ["wakepi"], "ip": ["tcp:22", "tcp:80", "icmp:*"] },
+  { "src": ["tailnet-relay"], "dst": ["raspi-zerow"], "ip": ["tcp:22", "tcp:80", "icmp:*"] },
 ],
 ```
 

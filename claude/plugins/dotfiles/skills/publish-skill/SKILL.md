@@ -16,7 +16,7 @@ description: gw31415 のスキルを作る・保存する・直す・移す・cl
 | claude.ai だけで済む（文章の規則、手順など） | `claude/plugins/<plugin>/skills/<skill>/` | 用途ごと（`dev`、`writing`、`medical`、`dotfiles`） |
 | OCI サーバーの CLI やファイル | `oci/plugins/oci/skills/<skill>/` | `oci` |
 | Mac のアプリや設定 | `macos/plugins/macos/skills/<skill>/` | `macos`（最初の 1 つを置くときに作る） |
-| 部屋の Pi（wakepi） | `pi/plugins/home/skills/<skill>/` | `home` |
+| 部屋の Pi（raspi-zerow） | `pi/plugins/home/skills/<skill>/` | `home` |
 | 他のリポジトリにある | 写さない。目録から指す | そのリポジトリの名前 |
 
 - 新しく作るときは、できるだけ上の行で済む形にする（claude.ai > OCI > Mac = Pi）。Mac でしか動かないものは、OCI や claude.ai から呼んでも実行できない。

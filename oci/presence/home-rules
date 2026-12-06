@@ -56,7 +56,7 @@ DEFAULTS = {
     "arrive_m": 100,
     "cancel_m": 1000,
     "check_every_s": 300,  # 近づいているあいだに判定する間隔の下限
-    "wakepi": ["ssh", "-F", "~/.ssh/config", "-o", "ConnectTimeout=10", "wakepi"],  # この後ろに aircon などを付ける
+    "pi": ["ssh", "-F", "~/.ssh/config", "-o", "ConnectTimeout=10", "raspi-zerow"],  # この後ろに aircon などを付ける
 }
 STATE = "~/.local/state/home-rules.json"
 PRESENCE_STATE = "~/.local/state/home-presence.json"
@@ -298,7 +298,7 @@ class Rules:
 
 
 def make_run(cfg, dry):
-    base = [os.path.expanduser(a) for a in cfg["wakepi"]]
+    base = [os.path.expanduser(a) for a in cfg["pi"]]
 
     def run(args):
         if dry:

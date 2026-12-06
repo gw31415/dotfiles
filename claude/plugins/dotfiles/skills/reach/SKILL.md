@@ -14,9 +14,9 @@ Mac・OCI・Pi は Tailscale でじかにつながっている。Mac と OCI は
 | 名前 | 実体 | 入っているもの |
 |---|---|---|
 | claude.ai | Web・デスクトップ・モバイルのチャット、クラウドのセッション | ホストのシェルは無い。あるのは会話ごとに消えるサンドボックスとコネクタ。tailnet には入っていない |
-| oci | OCI のサーバー（ubuntu、arm64、ホスト名 `oci-ama-private-work`） | CLI 一式（mise、gh、cf、rex など）、wakepi への ssh |
+| oci | OCI のサーバー（ubuntu、arm64、ホスト名 `oci-ama-private-work`） | CLI 一式（mise、gh、cf、rex など）、raspi-zerow への ssh |
 | mac | Ama の Mac（`amacbook`） | GUI アプリ、Homebrew、rex |
-| pi | 部屋の Raspberry Pi（`wakepi`）。家電とプリンタ、Mac を起こす | 許可されたコマンドだけ。エージェントも Rex も動かない |
+| pi | 部屋の Raspberry Pi（`raspi-zerow`）。家電とプリンタ、Mac を起こす | 許可されたコマンドだけ。エージェントも Rex も動かない |
 
 今どこにいるか分からなければ `hostname` と `uname -s` を見る。シェルが無く、`rex_exec` などのコネクタの道具だけがあるなら claude.ai にいる。
 
@@ -25,7 +25,7 @@ Mac・OCI・Pi は Tailscale でじかにつながっている。Mac と OCI は
 | 今いる場所 ＼ 実行場所 | oci | mac | pi |
 |---|---|---|---|
 | claude.ai（mcp.amas.dev のコネクタあり） | `rex_exec` など（server `oci`） | `rex_exec` など（server `mac`） | `ssh_exec`（host `home`） |
-| oci の Claude Code | そのまま | `rex -S mac …` | `ssh -F ~/.ssh/config wakepi …` |
+| oci の Claude Code | そのまま | `rex -S mac …` | `ssh -F ~/.ssh/config raspi-zerow …` |
 | mac の Claude Code | `rex -S oci …` | そのまま | `rex -S oci …` で oci に入ってから上と同じ |
 
 - claude.ai に `rex_exec`・`ssh_exec` などの道具があれば、それをじかに呼ぶ（下の「MCP ポータルの道具」）。
@@ -43,7 +43,7 @@ mcp.amas.dev のコネクタ（Cloudflare の MCP ポータル）の上流は ta
 | `rex_exec` | Rex のホスト（server `mac`・`oci`） | `sh -c` で実行し、出力と終了コードを返す。45 秒まで。越えたらセッションが残るので `rex` の `capture -s <label>` で読み、`kill` で消す |
 | `rex_file_read`・`rex_file_write` | 同上 | ファイルを読む・書く（rex cp）。画像は画像として返る |
 | `rex` | 同上 | `rex -S <server> <args...>` をそのまま。`capture`・`send`・`list`・`kill`・`api call` など。使い方は `rex` スキルと `["--help"]` |
-| `ssh_exec` | Tailscale の身元で入れる SSH（host `home` = wakepi の家電） | 1 コマンド実行。wakepi で使えるコマンドは `home` スキル |
+| `ssh_exec` | Tailscale の身元で入れる SSH（host `home` = raspi-zerow の家電） | 1 コマンド実行。raspi-zerow で使えるコマンドは `home` スキル |
 | `peers` | tailnet | ノードの一覧と、`rex_label`（rex で入れる）・`tailscale_ssh`（ssh_exec で入れる） |
 | `resolve`・`ping`・`http_request`・`tcp_check` | tailnet | 名前解決・疎通・HTTP・ポート |
 
@@ -81,7 +81,7 @@ rex -S mac kill "$s"                  # 読み終えたら必ず消す
 `rex -S mac …` が時間切れや接続失敗になったら、Mac はスリープしている。Pi から起こしてやり直す。
 
 ```sh
-ssh -F ~/.ssh/config wakepi wake-mac   # oci で実行。成功すると "wake-mac: sent"
+ssh -F ~/.ssh/config raspi-zerow wake-mac   # oci で実行。成功すると "wake-mac: sent"
 sleep 5
 rex -S mac whoami
 ```
@@ -99,12 +99,12 @@ Rex が普通に答えていても、画面だけがスリープしているこ�
 ## Pi で実行する
 
 ```sh
-ssh -F ~/.ssh/config wakepi <コマンド> [引数...]
-ssh -F ~/.ssh/config wakepi help
+ssh -F ~/.ssh/config raspi-zerow <コマンド> [引数...]
+ssh -F ~/.ssh/config raspi-zerow help
 ```
 
-- oci で実行する。行き先は wakepi の中の AI 専用ノード `home`（鍵なし、Tailscale の身元で通る）で、許可されたコマンドを 1 回に 1 つだけ動かせる。シェルは無い。
-- wakepi 本体への ssh（ama、Tailscale SSH の check）は Pi を管理するとき（`mise run pi:apply`）のためのもので、家電の操作や wake-mac には使わない。
+- oci で実行する。行き先は raspi-zerow の中の AI 専用ノード `home`（鍵なし、Tailscale の身元で通る）で、許可されたコマンドを 1 回に 1 つだけ動かせる。シェルは無い。
+- raspi-zerow 本体への ssh（ama、Tailscale SSH の check）は Pi を管理するとき（`mise run pi:apply`）のためのもので、家電の操作や wake-mac には使わない。
 
 ## スキルを書く側の決まり
 
