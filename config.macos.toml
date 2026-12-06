@@ -379,9 +379,13 @@ stderr_path = "~/Library/Logs/mcp-bridge-tunnel.log"
 # goda-skk の辞書サーバー neoskkd (config.toml の tasks.neoskkd)。
 # ユーザー辞書 (goda・amacskk) を OCI の neoskkd と同期する (NEOSKKD_SYNC_PEER、tailnet の中だけ)。
 # launchd はシェルの環境を引き継がないので、mise と go (shims) を PATH で渡す。cgo (C++) のビルドに Xcode の clang を使う。
+# process_type = "Interactive": 入力メソッドの裏方なので、アプリと同じく launchd の資源の制限を外す。
+# 既定 (Standard) のままだと、メモリが逼迫したとき (Xcode・シミュレータでスワップが 19 GB など) に
+# 1 回の lookup が数秒かかり、amacSKK が 1 秒で諦めて候補が出なくなった (2026-12-06。落ちてはいなかった)。
 [bootstrap.macos.launchd.agents.neoskkd]
 program = "/bin/bash"
 args = ["-c", "exec mise run neoskkd"]
+process_type = "Interactive"
 environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:{{ env.HOME }}/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin", NEOSKKD_SYNC_PEER = "http://oci-ama-private-work.tail4f0b92.ts.net:1179" }
 working_directory = "~"
 run_at_load = true
