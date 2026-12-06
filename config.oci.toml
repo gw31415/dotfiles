@@ -93,6 +93,10 @@
 # (配布 URL・apt ソース・鍵・インストール手順)。設定だけは置いてよい。
 # ─────────────────────────────────────────────────────────────────────
 
+[dotfiles]
+# GitHub の認証を gh に任せる (版に依存しない shim を呼ぶ)。gh auth setup-git は実行しない。
+"~/.gitconfig" = { source = "oci/git/gitconfig", mode = "symlink" }
+
 # ログインシェル。fish は mise (aqua) 管理のため、版に依存しない latest の symlink を指す。
 # mise は path の存在を確かめずに chsh するので、先に `mise bootstrap tools` を済ませ、
 # 別の SSH セッションを開いたまま `mise bootstrap user apply` する。
