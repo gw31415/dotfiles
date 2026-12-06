@@ -93,6 +93,11 @@
 # (配布 URL・apt ソース・鍵・インストール手順)。設定だけは置いてよい。
 # ─────────────────────────────────────────────────────────────────────
 
+[env]
+# goodnotes-cards (コードは private の gw31415/knowledge-hub の tools/goodnotes-cards) のデータ置き場。
+# スクリプトの既定は ~/goodnotes-cards/data なので、ホームに置かないよう場所を渡す。
+GNCARDS_DATA = "{{ env.HOME }}/.local/share/goodnotes-cards/data"
+
 [dotfiles]
 # GitHub の認証を gh に任せる (版に依存しない shim を呼ぶ)。gh auth setup-git は実行しない。
 "~/.gitconfig" = { source = "oci/git/gitconfig", mode = "symlink" }
