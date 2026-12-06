@@ -83,11 +83,12 @@
 #    - oci/ssh/sshd_config.d/00-pubkey-algorithms.conf → /etc/ssh/sshd_config.d/ (0644)、
 #      sudo sshd -t && sudo systemctl reload ssh
 #    - oci/ssh/ssh_config.d/passkey.conf → /etc/ssh/ssh_config.d/ (0644)
-# 12. RustXNG (手順 5) の外向きの通信を部屋の Pi から出す (2026-12-06。Pi が使えなければ直接出る):
+# 12. RustXNG (手順 5) の一部のエンジンを部屋の Pi から出す (2026-12-06。Pi が使えなければ直接出る):
 #    - sudo apt install squid
 #      oci/squid/squid.conf → /etc/squid/squid.conf (0644)。sudo squid -k parse && sudo systemctl restart squid
-#    - oci/systemd/rustxng.service.d/proxy.conf → /etc/systemd/system/rustxng.service.d/ (0644)
-#      sudo systemctl daemon-reload && sudo systemctl restart rustxng
+#    - どのエンジンを Pi から出すかは bot repo の deploy/rustxng.toml (エンジンごとの proxy)。
+#      全部を Pi に送る HTTP(S)_PROXY の drop-in はやめた: 本文取得 (include_raw_content) が空になり、
+#      Pi Zero も遅いため。/etc/systemd/system/rustxng.service.d/ は置かない。
 #    - Pi 側の tinyproxy は pi/deploy.py。Tailscale の policy で OCI から raspi-zerow の tcp:8888 に届くこと。
 #    - どちらから出たか: sudo tail /var/log/squid/access.log (FIRSTUP_PARENT = Pi、HIER_DIRECT = 直接)
 #
