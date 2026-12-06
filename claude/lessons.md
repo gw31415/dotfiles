@@ -10,3 +10,4 @@ self-improve スキル（`claude/plugins/dotfiles/skills/self-improve`）が、A
 - 2026-12-06 dotfiles:rex-cleanup ほか1つ — 片付けが会話の終わり頼みで遅かったので、開いたセッションは作業が終わった直後に消すと決め、会話の終わりの確認は取りこぼしの網に下げた（Ama の指摘）
 - 2026-12-06 dotfiles:reach ほか2つ — 1 作業でセッションを作りすぎていたので、1 作業 1 セッションを既定にしてタブ・ペインに分け、名前を claude-<会話の 4 文字>-<作業名> にした。rex_exec が自分で閉じるようになったのに合わせて片付けの手順も直した（Ama の指摘）
 - 2026-12-06 writing:verify-before-explaining — 新規。エラーの原因をツールの説明文からの連想で断定して書いたので、原因や仕組みは一次情報で確かめてから書き、確かめていなければ推測と分かる形にする決まりを作った（Ama の指摘）
+- 2026-12-06 oci:mcp-portal — DCR が無く CIMD だけの upstream (ElevenLabs) を、自前の CIMD 文書の Worker と手動 OAuth で足す手順を書いた（Ama の依頼）
