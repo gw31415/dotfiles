@@ -67,7 +67,6 @@ SSH_SK_PROVIDER = "/usr/lib/ssh-keychain.dylib"
 "brew-cask:anki" = "latest"
 "brew-cask:blackhole-2ch" = "latest"
 "brew-cask:claude" = "latest"
-"brew-cask:claude-code" = "latest"
 "brew-cask:dimble" = "latest"
 "brew-cask:discord" = "latest"
 # 端末は Rex。Ghostty は既定では入れない (設定の symlink は残す)。必要なら下の行を有効にする。
