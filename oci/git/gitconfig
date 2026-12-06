@@ -2,6 +2,10 @@
 # GitHub は GCM ではなく gh の認証を使う (OCI では gh auth login 済み)。
 # `gh auth setup-git` は gh の版を含む絶対パスを書き、gh を更新すると push が通らなくなるため、
 # 版に依存しない mise の shim を呼ぶ。
+# OCI の GCM は資格情報の置き場 (GCM_CREDENTIAL_STORE) が無く動かないので、共通設定の helper を外す。
+# 外さないと push のたびに store で "No credential store has been selected" が出る。
+[credential]
+	helper =
 [credential "https://github.com"]
 	helper =
 	helper = !~/.local/share/mise/shims/gh auth git-credential
