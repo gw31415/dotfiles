@@ -17,7 +17,15 @@
 --   {bin}.srcstate に残し、場所が同じなら次からは比べない。
 --   go.work に無いモジュール (設定モジュールなど rtp に無いもの) は見ない。
 --   go:embed のファイルは見ない (goda.vim 系は使っていない)。
+--   場所だけ変わったときは goda.vim の stamp ({bin}.stamp) のパスも新しい場所に直す。
+--   goda.vim はモジュールの場所 (go.work の use) が違うだけでも作り直し、古い世代の
+--   ディレクトリが消えてもソースが消えたとして作り直すため。
 --   goda.vim 本体がこの判定を持ったら、このモジュールごと消してよい。
+--
+-- build_stale() は、ここまでの判定と goda.vim 自身の判定 (goda#outdated()) を、
+-- Neovim を使っている最中ではなく裏で済ませる (mise run nvim:goda-build)。
+-- 設定モジュール (config/goda-*) の編集や rsplug の新しい世代を goda-watch が拾って呼ぶ。
+-- 使うときの作り直し (rebuild_if_moved と goda.vim の自動ビルド) は安全網として残す。
 local M = {}
 
 --- ディレクトリの go.mod のモジュール名。無ければ nil。
@@ -127,6 +135,32 @@ local function record(bin, work)
     write_state(bin, state)
 end
 
+--- goda.vim の stamp ({bin}.stamp) にあるパスのうち、old の下にあるものを new の下に直す。
+--- 中身が同じまま rsplug の世代だけが変わったときに使う。
+---@param bin string
+---@param old string
+---@param new string
+local function move_stamp(bin, old, new)
+    local stamp = bin .. '.stamp'
+    local ok, lines = pcall(vim.fn.readfile, stamp)
+    if not ok then return end
+    local ok2, deps = pcall(vim.json.decode, table.concat(lines, ''))
+    if not ok2 or type(deps) ~= 'table' then return end
+    local function fix(p)
+        if type(p) ~= 'string' then return p end
+        if p == old then return new end
+        if vim.startswith(p, old .. '/') then return new .. p:sub(#old + 1) end
+        return p
+    end
+    for _, key in ipairs { 'files', 'git' } do
+        for i, p in ipairs(deps[key] or {}) do deps[key][i] = fix(p) end
+    end
+    for _, use in ipairs(deps.uses or {}) do
+        if type(use) == 'table' then use[2] = fix(use[2]) end
+    end
+    pcall(vim.fn.writefile, { vim.json.encode(deps) }, stamp)
+end
+
 --- goda.vim の設定型プラグイン {name} (autoload goda_{name}.vim) のバイナリが、
 --- 今ロードしているプラグインとは別のディレクトリから作られていて、かつソースの内容も
 --- 違えば作り直す。場所だけ変わって中身が同じ (設定の変更で世代が変わっただけ) なら、
@@ -153,6 +187,7 @@ function M.rebuild_if_moved(name)
                 local old_hash = state[m] and state[m].hash or (vim.uv.fs_stat(built) and source_hash(built))
                 if old_hash and old_hash == source_hash(now) then
                     state[m] = { dir = now, hash = old_hash }
+                    move_stamp(bin, built, now)
                     changed = true
                 else
                     vim.notify(
@@ -175,6 +210,98 @@ function M.rebuild_if_moved(name)
         end
     end
     if changed then write_state(bin, state) end
+end
+
+--- 今の世代の rsplug のパッケージ id (pack/_gen/generations/<世代 ID>.json の entries)。
+---@return string[]
+local function current_ids()
+    local gen = package.loaded['_rsplug/generation']
+    local gid = type(gen) == 'table' and gen.id
+    if not gid then return {} end
+    local manifest = vim.fn.globpath(vim.o.packpath, 'pack/*/generations/' .. gid .. '.json', true, true)[1]
+    if not manifest then return {} end
+    local ok, m = pcall(function() return vim.json.decode(table.concat(vim.fn.readfile(manifest), '\n')) end)
+    if not ok or type(m) ~= 'table' then return {} end
+    local ids = {}
+    for _, e in ipairs(m.entries or {}) do
+        local id = e:match '^opt/(%x+)$'
+        if id then ids[#ids + 1] = id end
+    end
+    return ids
+end
+
+--- goda.vim の設定型プラグインのバイナリのうち、無いもの・古いものを作り直す。
+--- 今の世代の rsplug のパッケージから goda.vim 本体 (autoload/goda/configured.vim) と、
+--- autoload/goda_{name}.vim に goda_{name}#build() を持つプラグインを探し、本体を先に、
+--- rsplug と同じ手順 (lua_before → packadd → lua_after) で読み込む。
+--- lua_after の rebuild_if_moved が場所の変化を、ここでは goda#outdated() がソースの変化を見る。
+--- mise run nvim:goda-build から headless で呼ぶ。失敗が無ければ true。
+---@return boolean
+function M.build_stale()
+    local function say(msg) io.stdout:write(msg .. '\n') end
+    local ok_all = true
+    local cores, plugins = {}, {} -- 読み込む id (goda.vim 本体、設定型プラグイン)
+    local names = {}
+    for _, id in ipairs(current_ids()) do
+        local dir = vim.fn.globpath(vim.o.packpath, 'pack/*/opt/' .. id, true, true)[1]
+        if dir then
+            if vim.uv.fs_stat(dir .. '/autoload/goda/configured.vim') then cores[#cores + 1] = id end
+            local found = false
+            for _, f in ipairs(vim.fn.glob(dir .. '/autoload/goda_*.vim', true, true)) do
+                local name = vim.fn.fnamemodify(f, ':t:r'):gsub('^goda_', '')
+                local ok, body = pcall(vim.fn.readfile, f)
+                if ok and table.concat(body, '\n'):find('function! goda_' .. name .. '#build(', 1, true) then
+                    names[#names + 1] = name
+                    found = true
+                end
+            end
+            if found then plugins[#plugins + 1] = id end
+        end
+    end
+    if #cores == 0 then
+        say 'goda: goda.vim が rsplug の今の世代に無い'
+        return #names == 0
+    end
+    for _, id in ipairs(vim.list_extend(cores, plugins)) do
+        local ok, err = pcall(require '_rsplug'.packadd, id)
+        if not ok then
+            say(('goda: %s を読み込めません: %s'):format(id, err))
+            ok_all = false
+        end
+    end
+    for _, name in ipairs(names) do
+        if vim.g['goda_' .. name .. '#binary'] then
+            say(('goda-%s: 自分で作るバイナリ (g:goda_%s#binary) なので飛ばす'):format(name, name))
+        else
+            local bin = vim.fs.joinpath(vim.fn.stdpath 'cache', 'goda-' .. name, 'goda-' .. name)
+            local reason
+            if vim.fn.executable(bin) ~= 1 then
+                reason = 'バイナリが無い'
+            else
+                local ok, outdated = pcall(vim.fn['goda#outdated'], bin)
+                if not ok then
+                    say(('goda-%s: 古いか確かめられない: %s'):format(name, outdated))
+                    ok_all = false
+                elseif outdated == 1 then
+                    reason = 'ソースが新しい'
+                end
+            end
+            if reason then
+                say(('goda-%s: %sので作り直す'):format(name, reason))
+                local ok, err = pcall(vim.fn['goda_' .. name .. '#build'])
+                if ok then
+                    record(bin, vim.fs.joinpath(vim.fs.dirname(bin), 'go.work'))
+                    say(('goda-%s: 作り直した'):format(name))
+                else
+                    say(('goda-%s: 作り直しに失敗: %s'):format(name, err))
+                    ok_all = false
+                end
+            else
+                say(('goda-%s: 新しい'):format(name))
+            end
+        end
+    end
+    return ok_all
 end
 
 return M

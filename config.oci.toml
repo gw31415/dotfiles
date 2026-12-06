@@ -127,6 +127,15 @@ environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/local/bin:/u
 working_directory = "{{ env.HOME }}"
 restart = "on-failure"
 
+# goda.vim 系のバイナリを、使い始めたときではなく設定や rsplug の世代が変わったときに裏で作り直す
+# (config.toml の tasks."nvim:goda-watch")。
+[bootstrap.linux.systemd.units.goda-watch]
+description = "Rebuild goda.vim plugin binaries when their sources change"
+exec_start = "/usr/local/bin/mise run nvim:goda-watch"
+environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
+working_directory = "{{ env.HOME }}"
+restart = "on-failure"
+
 # goda-skk の辞書サーバー neoskkd (config.toml の tasks.neoskkd)。OCI では共有の SKK サーバー (skkserv) は使わない。
 # ユーザー辞書の同期を tailnet の IP:1179 で受ける (NEOSKKD_SYNC_LISTEN。Mac などがつなぎに来る)。
 [bootstrap.linux.systemd.units.neoskkd]

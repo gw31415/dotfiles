@@ -15,3 +15,6 @@ __pycache__/
 # orbctl の補完は Homebrew の vendor_completions.d にもある。
 /config/fish_completions/kubectl.fish
 /config/fish_completions/orbctl.fish
+# config/goda-* で go build したときの成果物 (モジュール名の goda-*-config)。
+# goda.vim は ~/.cache/nvim/goda-*/ に作るので、ここには要らない。
+/config/goda-*/goda-*-config

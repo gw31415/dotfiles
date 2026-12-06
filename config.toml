@@ -319,6 +319,35 @@ fi
 exec "$bin" "$@"
 '''
 
+# goda.vim 系 (goda-skk・goda-anymotion) のバイナリのうち、無いもの・古いものを裏で作り直す。
+# 古いと判定するのは、設定モジュール (config/goda-*) の go.mod・go.sum・*.go の変更と、
+# rsplug の世代が変わってプラグインのソースの中身が変わったとき (nvim/lua/workarounds/goda_rsplug.lua)。
+# 使い始めたときの作り直し (goda.vim の自動ビルド) は安全網として残る。
+[tasks."nvim:goda-build"]
+description = "Rebuild the stale binaries of the goda.vim plugins in headless Neovim"
+run = '''nvim --headless -c 'lua vim.cmd(require("workarounds.goda_rsplug").build_stale() and "qa!" or "cq")''''
+
+# 設定モジュール (config/goda-*) と rsplug の世代の一覧 (pack/_gen/generations) を 30 秒ごとに見て、
+# 変わっていれば nvim:goda-build を流す。Mac は launchd、OCI は systemd で常駐させる。
+# dotfiles を手で書き換えたとき・pull したとき・rsplug --update や rsplug-watch が新しい世代を作ったときに効く。
+[tasks."nvim:goda-watch"]
+description = "Watch the goda.vim configurations and rsplug generations, and run nvim:goda-build on changes"
+run = '''
+set -u
+marker="${XDG_CACHE_HOME:-$HOME/.cache}/nvim/goda-watch.mark"
+mkdir -p "$(dirname "$marker")"
+while :; do
+  if [ ! -e "$marker" ] || [ -n "$(find "$HOME"/.config/mise/config/goda-* "$HOME/.cache/rsplug/pack/_gen/generations" \
+      -newer "$marker" \( -name '*.go' -o -name go.mod -o -name go.sum -o -name registry.json \) 2>/dev/null | head -n1)" ]; then
+    # 作り直している間の変更を次の周で拾うよう、先に印を付ける
+    touch "$marker"
+    echo "== $(date '+%F %T') nvim:goda-build"
+    mise run nvim:goda-build || echo "nvim:goda-build failed (使い始めたときに goda.vim が作り直す)"
+  fi
+  sleep 30
+done
+'''
+
 # Tunnel rex-oci (Cloudflare から tailnet の中へ届くトンネル)。Mac と OCI のどちらのレプリカからでも届く。
 # 今の用途は秘密の控えの取り出し (cloudflare/machine-secrets の Worker)。claude.ai からの入口は tailnet-relay (config.oci.toml)。
 # 名前の mcp-bridge は以前の MCP 入口の名残 (設定ファイルの置き場所と合わせてそのままにしている)。
