@@ -27,6 +27,10 @@
 #      sudo apt install cloudflared tailscale bubblewrap acl uidmap fish earlyoom \
 #        build-essential pkg-config libssl-dev libbsd-dev mmdebstrap fonts-noto-cjk fonts-noto-color-emoji
 #    (2 行目は apt の履歴にある手で入れたもの。ビルド用・wasm-compiler の rootfs・描画用のフォント)
+#    Playwright の Chromium (Pomerado が動かす) が要る共有ライブラリ:
+#      sudo apt install libatk1.0-0t64 libxcomposite1 libxdamage1 libxext6 libxfixes3 libxrandr2 \
+#        libgbm1 libxkbcommon0 libasound2t64 libatspi2.0-0t64
+#      (playwright install-deps は xvfb やフォント一式まで入れるので、足りないものだけにした)
 #    鍵: https://pkg.cloudflare.com/cloudflare-main.gpg → /usr/share/keyrings/cloudflare-main.gpg
 #        tailscale-archive-keyring は https://pkgs.tailscale.com/stable/ubuntu/ の手順どおり。
 #    tsshd は trzsz の PPA (https://launchpad.net/~trzsz/+archive/ubuntu/ppa)。
