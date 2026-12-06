@@ -150,3 +150,4 @@ mise run update                   # package / mise tool / pez の更新
 追加・更新は `pez` コマンドで行い、lock をコミットすること。
 - `~/.config/fish/{functions,completions,conf.d}` は実ディレクトリのまま、
   repo ファイルを1件ずつ symlink する (pez が plugin をコピーする先のため)。
+self-improve の見張りの動作確認用。CI が自動で revert するはず。
