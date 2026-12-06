@@ -1,16 +1,16 @@
-# AI 用の入口だけを持つ tailnet のノード home (config/tailnet-gate、tsnet の 1 バイナリ)。
+# AI 用の入口だけを持つ tailnet のノード iwd-homectl (config/tailnet-gate、tsnet の 1 バイナリ)。
 # raspi-zerow 本体とは別のノードで、そのノード自身が SSH を受ける。相手は Tailscale の身元で確かめる (鍵なし、
 # 同じログインのノードだけ)。コマンドは agent-gate に SSH_ORIGINAL_COMMAND で渡すので、許可リストは SSH の入口と同じ。
 # 転送・サブシステム・pty は無い。状態 (ノードの鍵) は /var/lib/tailnet-gate。
 # ★ 初回は tailnet へのログインが要る: journalctl -u tailnet-gate に出る URL を開く。
 [Unit]
-Description=tailnet-gate (home: allow-listed commands over SSH, by Tailscale identity)
+Description=tailnet-gate (iwd-homectl: allow-listed commands over SSH, by Tailscale identity)
 Wants=network-online.target
 After=network-online.target
 
 [Service]
 User=agent
-ExecStart=/usr/local/bin/tailnet-gate -hostname home -state /var/lib/tailnet-gate
+ExecStart=/usr/local/bin/tailnet-gate -hostname iwd-homectl -state /var/lib/tailnet-gate
 StateDirectory=tailnet-gate
 StateDirectoryMode=0700
 Restart=always

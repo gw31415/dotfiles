@@ -24,7 +24,7 @@ Mac・OCI・Pi は Tailscale でじかにつながっている。Mac と OCI は
 
 | 今いる場所 ＼ 実行場所 | oci | mac | pi |
 |---|---|---|---|
-| claude.ai（mcp.amas.dev のコネクタあり） | `rex_exec` など（server `oci`） | `rex_exec` など（server `mac`） | `ssh_exec`（host `home`） |
+| claude.ai（mcp.amas.dev のコネクタあり） | `rex_exec` など（server `oci`） | `rex_exec` など（server `mac`） | `ssh_exec`（host `iwd-homectl`） |
 | oci の Claude Code | そのまま | `rex -S mac …` | `ssh -F ~/.ssh/config raspi-zerow …` |
 | mac の Claude Code | `rex -S oci …` | そのまま | `rex -S oci …` で oci に入ってから上と同じ |
 
@@ -43,7 +43,7 @@ mcp.amas.dev のコネクタ（Cloudflare の MCP ポータル）の上流のう
 | `rex_exec` | Rex のホスト（server `mac`・`oci`） | `sh -c` で実行し、出力と終了コードを返す。45 秒まで。越えたらセッションが残るので `rex` の `capture -s <label>` で読み、`kill` で消す |
 | `rex_file_read`・`rex_file_write` | 同上 | ファイルを読む・書く（rex cp）。画像は画像として返る |
 | `rex` | 同上 | `rex -S <server> <args...>` をそのまま。`capture`・`send`・`list`・`kill`・`api call` など。使い方は `rex` スキルと `["--help"]` |
-| `ssh_exec` | Tailscale の身元で入れる SSH（host `home` = raspi-zerow の家電） | 1 コマンド実行。raspi-zerow で使えるコマンドは `home` スキル |
+| `ssh_exec` | Tailscale の身元で入れる SSH（host `iwd-homectl` = raspi-zerow の家電） | 1 コマンド実行。raspi-zerow で使えるコマンドは `home` スキル |
 | `peers` | tailnet | ノードの一覧と、`rex_label`（rex で入れる）・`tailscale_ssh`（ssh_exec で入れる） |
 | `resolve`・`ping`・`http_request`・`tcp_check` | tailnet | 名前解決・疎通・HTTP・ポート |
 
@@ -51,11 +51,11 @@ mcp.amas.dev のコネクタ（Cloudflare の MCP ポータル）の上流のう
 - 呼び出しが 2 回以上になるとき（いくつかを並べて呼ぶ、結果を見て次を呼ぶ、同じ道具を繰り返す）は、直接の道具を続けて呼ばず、Code Mode の execute 1 回にまとめる。互いに依存しなければ `Promise.all` で並行に、依存するなら順に（「電気を全部消して Mac もスリープ」なら照明 2 つと Mac を 1 回で）。1 回のつもりが途中で 2 回目が要ると分かったら、そこから先を execute にまとめる。同時に走るのは 4 本まで。
 - Code Mode の道具は `portal_codemode_search` と `portal_codemode_execute`。遅延読み込みの一覧にしか無いことが多いので、ToolSearch で `portal_codemode` を探して読み込む。「Amas MCP Codemode」のコネクタはこの 2 つだけを、「Amas mcp」は表の道具をそのまま出す（ポータルの `code_mode` によって変わる。`mcp-portal` スキル）。
 - 片方の形しか見えないときは、見える方で呼ぶ。直接の道具が無ければ 1 回でも execute で、Code Mode の道具が無ければ直接の道具を順に呼ぶ。
-- execute の中での名前は、ハイフンが `_` になる（`tailnet-relay_rex_exec` → `codemode.tailnet_relay_rex_exec({server: "oci", command: "…"})`、`ssh_exec` → `codemode.tailnet_relay_ssh_exec({host: "home", command: "…"})`）。名前と引数に迷ったら search の `codemode.tools()` で確かめる。
+- execute の中での名前は、ハイフンが `_` になる（`tailnet-relay_rex_exec` → `codemode.tailnet_relay_rex_exec({server: "oci", command: "…"})`、`ssh_exec` → `codemode.tailnet_relay_ssh_exec({host: "iwd-homectl", command: "…"})`）。名前と引数に迷ったら search の `codemode.tools()` で確かめる。
 - execute の中の戻り値は MCP の content の配列（`[{type: "text", text: "…"}]`）。`r[0].text` を取り出し、JSON なら `JSON.parse` してから使う。`rex_exec` は出力の最後に `[exit <コード>]` が付く。
 - 上流がエラーを返すと、その呼び出しは reject される。続けたい処理は `try/catch` か `Promise.allSettled` で受ける。`rex_exec` の 45 秒の上限は execute の中でも同じ。
 - 道具が見当たらなければ `portal_list_servers` を見る。無効なら `portal_toggle_servers` が返す URL を Ama に開いてもらう。道具の一覧は会話の開始時のものなので、選び直したあとは新しい会話が要る。
-- server `mac` が時間切れや接続失敗になったら Mac はスリープしている。`ssh_exec` で home に `wake-mac` を送り、5 秒待ってやり直す。Rex が答えても画面だけ眠っていることがあるので、画面操作の道具が止まったときも同じ（下の「Mac が応答しないとき」）。
+- server `mac` が時間切れや接続失敗になったら Mac はスリープしている。`ssh_exec` で iwd-homectl に `wake-mac` を送り、5 秒待ってやり直す。Rex が答えても画面だけ眠っていることがあるので、画面操作の道具が止まったときも同じ（下の「Mac が応答しないとき」）。
 - relay は OCI だけで動く。OCI が落ちている間はどのマシンにも届かないので、Ama に伝える。
 - 自分で作った Rex のセッションと一時ファイルは消す。Ama のセッションには触らない。残ったセッションの調べ方と消し方は `rex-cleanup` スキル。
 
@@ -108,7 +108,7 @@ ssh -F ~/.ssh/config raspi-zerow <コマンド> [引数...]
 ssh -F ~/.ssh/config raspi-zerow help
 ```
 
-- oci で実行する。行き先は raspi-zerow の中の AI 専用ノード `home`（鍵なし、Tailscale の身元で通る）で、許可されたコマンドを 1 回に 1 つだけ動かせる。シェルは無い。
+- oci で実行する。行き先は raspi-zerow の中の AI 専用ノード `iwd-homectl`（鍵なし、Tailscale の身元で通る）で、許可されたコマンドを 1 回に 1 つだけ動かせる。シェルは無い。
 - raspi-zerow 本体への ssh（ama、Tailscale SSH の check）は Pi を管理するとき（`mise run pi:apply`）のためのもので、家電の操作や wake-mac には使わない。
 
 ## スキルを書く側の決まり

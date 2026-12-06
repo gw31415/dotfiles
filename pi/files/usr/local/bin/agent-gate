@@ -1,7 +1,7 @@
 #!/usr/bin/python3 -I
 # agent ユーザーの入口。authorized_keys の command= から呼ばれる。
 #
-#   ssh home <コマンド> [引数...]
+#   ssh iwd-homectl <コマンド> [引数...]
 #
 # SSH_ORIGINAL_COMMAND をシェルを通さずに単語に分け (POSIX の shlex)、先頭の名前が
 # /usr/local/lib/agent/bin/ にあればそれを exec する。無ければ断る。許可リストはこのフォルダの中身だけ。

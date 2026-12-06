@@ -5,20 +5,20 @@ description: ユーザーの部屋の Raspberry Pi (raspi-zerow) で、エアコ
 
 # home
 
-実行場所: pi (raspi-zerow)。会話に `ssh_exec` (mcp.amas.dev のコネクタ) があれば host `home` でじかに呼ぶ。無ければ oci から ssh で入る (oci にいなければ `reach` スキルの表で oci に入ってから)。
+実行場所: pi (raspi-zerow)。会話に `ssh_exec` (mcp.amas.dev のコネクタ) があれば host `iwd-homectl` でじかに呼ぶ。無ければ oci から ssh で入る (oci にいなければ `reach` スキルの表で oci に入ってから)。
 
-部屋の Raspberry Pi「raspi-zerow」の中に、AI 専用の tailnet のノード `home` がある (鍵なし、Tailscale の身元で通る)。シェルは無く、許可されたコマンドを 1 回に 1 つだけ動かせる (Pi の構成は https://github.com/gw31415/dotfiles の pi/)。
+部屋の Raspberry Pi「raspi-zerow」の中に、AI 専用の tailnet のノード `iwd-homectl` がある (鍵なし、Tailscale の身元で通る)。シェルは無く、許可されたコマンドを 1 回に 1 つだけ動かせる (Pi の構成は https://github.com/gw31415/dotfiles の pi/)。
 
 ## 呼び方
 
 ### コネクタの道具があるとき (claude.ai など)
 
-`ssh_exec` を host `home` で呼ぶ。スレッドを分けたり、ほかの環境に入り直したりしない。
+`ssh_exec` を host `iwd-homectl` で呼ぶ。スレッドを分けたり、ほかの環境に入り直したりしない。
 
 - エアコンをつけるだけのような 1 回の操作は、`ssh_exec` をじかに呼ぶ。Code Mode は使わない。
-- 「全部消して」のように複数の機器を操作するときや、ほかのマシンの操作 (Mac のスリープなど) も一緒に頼まれたときは、Code Mode の execute 1 回にまとめ、`Promise.all` で並行に `codemode.tailnet_relay_ssh_exec({host: "home", command: "…"})` を呼ぶ。戻り値は `[{type: "text", text: "…"}]` の形なので `r[0].text` を読む。道具の読み込み方と、片方の形しか見えないときは `reach` スキル。
+- 「全部消して」のように複数の機器を操作するときや、ほかのマシンの操作 (Mac のスリープなど) も一緒に頼まれたときは、Code Mode の execute 1 回にまとめ、`Promise.all` で並行に `codemode.tailnet_relay_ssh_exec({host: "iwd-homectl", command: "…"})` を呼ぶ。戻り値は `[{type: "text", text: "…"}]` の形なので `r[0].text` を読む。道具の読み込み方と、片方の形しか見えないときは `reach` スキル。
 
-- `command` に下の表のコマンドをそのまま書く。`ssh -F ~/.ssh/config raspi-zerow aircon on --mode cool --temp 26` は、`ssh_exec` に `{"host": "home", "command": "aircon on --mode cool --temp 26"}`。
+- `command` に下の表のコマンドをそのまま書く。`ssh -F ~/.ssh/config raspi-zerow aircon on --mode cool --temp 26` は、`ssh_exec` に `{"host": "iwd-homectl", "command": "aircon on --mode cool --temp 26"}`。
 - 標準入力 (印刷する文書) は `stdin_base64` に base64 で渡す。
 - 結果の最後の `[exit N]` が終了コード (その下のホスト鍵の行は気にしなくてよい)。
 
@@ -29,7 +29,7 @@ ssh -F ~/.ssh/config raspi-zerow <コマンド> [引数...]
 ssh -F ~/.ssh/config raspi-zerow help          # 使えるコマンドの一覧と説明
 ```
 
-- `~/.ssh/config` に `Host raspi-zerow` (行き先は home ノード) があるホスト (OCI) で実行する。
+- `~/.ssh/config` に `Host raspi-zerow` (行き先は iwd-homectl ノード) があるホスト (OCI) で実行する。
 - 引数はシェルと同じようにクォートで区切られるが、シェルは通らない。`|` `;` `$()` `>` は使えないので、組み合わせは呼ぶ側でする。入力は標準入力で渡せる。
 - どのホストから呼べるか分からなければ、ユーザーに聞く。
 

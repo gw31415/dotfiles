@@ -66,7 +66,7 @@
 #        sudo systemctl daemon-reload && sudo systemctl restart discord-secretary-bot@prod discord-secretary-bot@dev
 # 9. raspi-zerow (部屋の Raspberry Pi。家電の操作と、Mac に USB キーボードとして挿して Mac を起こす):
 #    - oci/ssh/config → ~/.ssh/config (0600)。`ssh -F ~/.ssh/config raspi-zerow <コマンド>` で呼ぶ
-#      (入る先は raspi-zerow の中のノード home。鍵は要らない)
+#      (入る先は raspi-zerow の中のノード iwd-homectl。鍵は要らない)
 # 10. 在宅判定 (home-presence、user unit。下の [bootstrap.linux.systemd.units.home-presence]):
 #    iPhone の位置 (OwnTracks) と、Pi の `presence watch` (家の Wi-Fi への接続) を合わせ、
 #    home / away と家からの距離を流す (GET /presence/events)。半径は家電ごとに読む側で決める。
@@ -181,7 +181,7 @@ restart = "always"
 
 # tailnet の中へ届く MCP サーバー (config/tailnet-relay、Go + tsnet の 1 バイナリ)。
 # 自分自身が tailnet のノード tailnet-relay になり、外への通信は全部そのノードから出る (今は policy で絞っていない)。
-# 道具は rex (rex -S <host> の CLI をそのまま、relay ノード経由で)・ssh_exec (鍵なし。raspi-zerow の家電は home ノード)・通信系。
+# 道具は rex (rex -S <host> の CLI をそのまま、relay ノード経由で)・ssh_exec (鍵なし。raspi-zerow の家電は iwd-homectl ノード)・通信系。
 # claude.ai からの入口は https://tailnet-relay.amas.dev/mcp: 専用の Cloudflare Tunnel (dashboard 管理) が
 # 127.0.0.1:8810 へ流し、手前の Access アプリ tailnet-relay (managed OAuth) が認証する。トークンは無い。
 # relay も cloudflared も Access の JWT (下の AUD) を確かめる。MCP ポータル mcp.amas.dev に上流として登録してある。

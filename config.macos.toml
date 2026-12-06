@@ -480,7 +480,7 @@ ssh raspi-zerow 'sudo systemctl restart homectl-homekit@agent'
 # raspi-zerow (Raspberry Pi Zero W) の構成を pi/ から pyinfra で当てる。dotfiles は Pi に置かない。
 # `mise run pi:apply --dry` で差分だけ見る。当てるときは確認が出る (-y で省く)。wakepi・homectl・tailnet-gate を入れ替えるときは --data wakepi_bin=<ビルドしたもの> --data homectl_dist=<ビルドしたフォルダ> --data tailnet_gate_bin=<pi:tailnet-gate でビルドしたもの>。
 [tasks."pi:tailnet-gate"]
-description = "Build tailnet-gate (the home node) for the Pi (linux/armv6)"
+description = "Build tailnet-gate (the iwd-homectl node) for the Pi (linux/armv6)"
 dir = "{{ env.HOME }}/.config/mise/config/tailnet-gate"
 run = 'GOOS=linux GOARCH=arm GOARM=6 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "${XDG_CACHE_HOME:-$HOME/.cache}/tailnet-gate/tailnet-gate-linux-armv6" .'
 

@@ -10,7 +10,7 @@ printer・presence と wake-mac) だけを動かす。印刷は printer
 (文書は SSH の標準入力で渡す。CUPS も mupdf-tools も入れない。printer だけ `mise run pi:homectl` で
 MuPDF を静的リンクしてビルドする)。家電の設定と鍵、HomeKit の
 ペアリングは agent の下にあり、agent は許可したコマンドの中からしか触れない (cat などは動かせない)。
-claude.ai (AI) からは、Pi の中の別ノード home (tailnet-gate) が Tailscale の身元で受け、同じ agent-gate に渡す。
+claude.ai (AI) からは、Pi の中の別ノード iwd-homectl (tailnet-gate) が Tailscale の身元で受け、同じ agent-gate に渡す。
 sudo は wake-mac (root) の 1 行だけ。Mac のキーボード /dev/hidg0 には agent は直接書けない。
 HomeKit の常駐 (homectl-homekit@agent) は systemd で /dev もシステムも見えないようにして動かす。
 ここに書いていないもの (Tuya の鍵 /home/agent/.config/homectl/homectl.json、HomeKit のペアリング
@@ -32,7 +32,7 @@ HomeKit の常駐 (homectl-homekit@agent) は systemd で /dev もシステム�
    家電の設定やペアリングを変えたら Mac で mise run pi:secrets-save。
 5. (欠番)
 6. (欠番)
-7. ★ tailnet-gate (AI 用の入口のノード home): Mac で `mise run pi:tailnet-gate` し、
+7. ★ tailnet-gate (AI 用の入口のノード iwd-homectl): Mac で `mise run pi:tailnet-gate` し、
    mise run pi:apply --data tailnet_gate_bin=~/.cache/tailnet-gate/tailnet-gate-linux-armv6。
    journalctl -u tailnet-gate に出るログイン URL を開いて tailnet に入れ、管理画面で key expiry を切る
    (状態は /var/lib/tailnet-gate。消せばノードを作り直すことになる)
@@ -212,7 +212,7 @@ for cmd in HOMECTL_CMDS if HOMECTL_DIST else []:
     )
 
 # ─── agent (AI が VPS から入る、ただ 1 つのユーザー) ─────────────────────
-#   (OCI から) ssh -F ~/.ssh/config raspi-zerow aircon status  → home ノード (tailnet-gate) 経由
+#   (OCI から) ssh -F ~/.ssh/config raspi-zerow aircon status  → iwd-homectl ノード (tailnet-gate) 経由
 server.user(
     name="ユーザー agent",
     user="agent",
@@ -223,7 +223,7 @@ server.user(
     _sudo=True,
 )
 # ホームは root のもの。agent のものは homectl の設定 (.config) と状態 (.local) だけ。
-# agent に SSH の鍵は無い。AI は home ノード (tailnet-gate) から、Tailscale の身元で入る。
+# agent に SSH の鍵は無い。AI は iwd-homectl ノード (tailnet-gate) から、Tailscale の身元で入る。
 files.directory(name="/home/agent", path="/home/agent", user="root", group="root", mode="755", _sudo=True)
 files.directory(name="/home/agent/.ssh (鍵は使わない)", path="/home/agent/.ssh", present=False, _sudo=True)
 for d in ["/home/agent/.config", "/home/agent/.local", "/home/agent/.local/share"]:
@@ -276,7 +276,7 @@ server.shell(
     _sudo=True,
 )
 
-# ─── tailnet-gate (AI 用の入口だけのノード home) ──────────────────
+# ─── tailnet-gate (AI 用の入口だけのノード iwd-homectl) ──────────────────
 if not TAILNET_GATE_BIN and not host.get_fact(File, "/usr/local/bin/tailnet-gate", _sudo=True):
     raise SystemExit("Pi に /usr/local/bin/tailnet-gate が無い。--data tailnet_gate_bin=<ファイル> を付けてもう一度")
 tailnet_gate_bin = (
@@ -480,7 +480,7 @@ if "0.0.0.0/0" not in (host.get_fact(Command, "tailscale debug prefs") or ""):
 # Mac の Secure Enclave の鍵が無くても、tailnet の Ama のログインの機器から ama で入れるようにする。
 # 有効にすると tailnet から 22 番に来た接続は sshd ではなく Tailscale が受け、誰がどのユーザーで
 # 入れるかは policy の ssh の行だけで決まる (管理画面。今は action check・users ["ama"]。agent を
-# 入れると agent-gate の制限を通らないシェルになるので、足さない)。AI (agent) の入口は別ノード home。
+# 入れると agent-gate の制限を通らないシェルになるので、足さない)。AI (agent) の入口は別ノード iwd-homectl。
 # この deploy 自体が tailnet の SSH の上で動いているので、切り替えは終わってから少し遅らせて行う。
 if '"RunSSH": true' not in (host.get_fact(Command, "tailscale debug prefs") or ""):
     server.shell(

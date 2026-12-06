@@ -1,11 +1,11 @@
-# OCI のエージェントから Pi (raspi-zerow) の家電へ。入る先は raspi-zerow の中の AI 専用ノード home
+# OCI のエージェントから Pi (raspi-zerow) の家電へ。入る先は raspi-zerow の中の AI 専用ノード iwd-homectl
 # (config/tailnet-gate)。鍵は無く、Tailscale の身元 (Ama のログインのノード) で通り、
 # 許可したコマンド (agent-gate) しか動かない。
 #   ssh -F ~/.ssh/config raspi-zerow aircon status
 Host raspi-zerow
-  HostName home
+  HostName iwd-homectl
   User agent
-  UserKnownHostsFile ~/.ssh/known_hosts.home
+  UserKnownHostsFile ~/.ssh/known_hosts.iwd-homectl
   StrictHostKeyChecking accept-new
   BatchMode yes
   ConnectTimeout 10

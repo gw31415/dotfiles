@@ -80,7 +80,7 @@ func (r *relay) tools() []tool {
 		},
 		{
 			name:        "ssh_exec",
-			description: "Run one command over SSH on a tailnet host that authenticates by Tailscale identity (no key is used). For the Raspberry Pi use host home: it only runs the allow-listed commands, so send the command name and its arguments (e.g. `aircon status`, or `help` for the list); user is ignored there.",
+			description: "Run one command over SSH on a tailnet host that authenticates by Tailscale identity (no key is used). For the Raspberry Pi use host iwd-homectl: it only runs the allow-listed commands, so send the command name and its arguments (e.g. `aircon status`, or `help` for the list); user is ignored there.",
 			schema: schema([]string{"host", "command"}, map[string]any{
 				"host":            prop("string", "MagicDNS name or IP, optionally host:port."),
 				"user":            prop("string", "Remote user. Default agent."),
