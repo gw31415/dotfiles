@@ -433,8 +433,6 @@ stderr_path = "~/Library/Logs/wakepi-screenlock.log"
 
 # Rex で作業が走っている間だけ dopa で Mac のスリープを止める (files/rex-dopa-monitor.py)。
 # gw31415/herdr-dopa-monitor の Rex 版。Rex にはプラグインの仕組みが無いので常駐にする。作業中とみなすのは
-# - どれかの端末でコマンドが走っている間 (前面がシェルでもエディタなどの開きっぱなしのものでもない。人が
-#   走らせたものもリモートの Rex から走らせたものも含む。除くものの一覧はスクリプトの INTERACTIVE)
 # - 端末のエージェントが OSC 7501 で working を報告している間 (Claude Code は自前の caffeinate と重複するが、
 #   ほかのエージェントのため)
 # - claude.ai の rex_exec が Rex にコマンドを走らせている間と、その後 5 分
