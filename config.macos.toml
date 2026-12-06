@@ -449,58 +449,6 @@ throttle_interval = 30
 stdout_path = "~/Library/Logs/rex-dopa-monitor.log"
 stderr_path = "~/Library/Logs/rex-dopa-monitor.log"
 
-# Pi の秘密 (Tuya の鍵を含む家電の設定、HomeKit のペアリング) を Cloudflare Secrets Store に控える・戻す。
-# cf のログインがある OCI の cloudflare/machine-secrets を ssh で動かし、Pi との間は Mac が中継する
-# (OCI の agent 鍵では Pi のファイルを読めないため)。パスは cloudflare/machine-secrets/secrets.json と揃える。
-# 家電の設定を変えたり、ホームのペアリングをし直したりしたら pi:secrets-save。作り直したら pi:apply のあとに pi:secrets-restore。
-[tasks."pi:secrets-save"]
-description = "Save the Pi's secrets to the Cloudflare Secrets Store (through OCI)"
-run = '''
-eval "$(/usr/bin/ssh-agent -s)" >/dev/null
-trap '/usr/bin/ssh-agent -k >/dev/null' EXIT
-/usr/bin/ssh-add -q -S /usr/lib/ssh-keychain.dylib ~/.ssh/id_ecdsa_sk
-oci() { /usr/bin/ssh ubuntu@oci-ama-private-work "cd ~/.config/mise/cloudflare/machine-secrets && begin; test -d node_modules; or /usr/local/bin/mise exec -- npm ci --no-audit --no-fund --loglevel=error >&2; end && /usr/local/bin/mise exec -- node secrets.mjs $*"; }
-ssh raspi-zerow 'sudo cat /home/agent/.config/homectl/homectl.json' | oci save pi_homectl_config -
-ssh raspi-zerow 'sudo tar -C /home/agent/.local/share/homectl -czf - homekit' | oci save pi_homekit_state -
-'''
-
-[tasks."pi:secrets-restore"]
-description = "Restore the Pi's secrets from the Cloudflare Secrets Store (through OCI)"
-run = '''
-eval "$(/usr/bin/ssh-agent -s)" >/dev/null
-trap '/usr/bin/ssh-agent -k >/dev/null' EXIT
-/usr/bin/ssh-add -q -S /usr/lib/ssh-keychain.dylib ~/.ssh/id_ecdsa_sk
-oci() { /usr/bin/ssh ubuntu@oci-ama-private-work "cd ~/.config/mise/cloudflare/machine-secrets && begin; test -d node_modules; or /usr/local/bin/mise exec -- npm ci --no-audit --no-fund --loglevel=error >&2; end && /usr/local/bin/mise exec -- node secrets.mjs $*"; }
-ssh raspi-zerow 'sudo test ! -e /home/agent/.config/homectl/homectl.json && sudo test ! -e /home/agent/.local/share/homectl/homekit' || { echo "Pi に既にある (消してからやり直す)" >&2; exit 1; }
-oci restore pi_homectl_config - | ssh raspi-zerow 'sudo install -d -o agent -g agent -m 700 /home/agent/.config/homectl && sudo install -o agent -g agent -m 600 /dev/stdin /home/agent/.config/homectl/homectl.json'
-oci restore pi_homekit_state - | ssh raspi-zerow 'sudo install -d -o agent -g agent -m 700 /home/agent/.local/share/homectl && sudo tar -C /home/agent/.local/share/homectl -xzf - && sudo chown -R agent:agent /home/agent/.local/share/homectl/homekit'
-ssh raspi-zerow 'sudo systemctl restart homectl-homekit@agent'
-'''
-
-# raspi-zerow (Raspberry Pi Zero W) の構成を pi/ から pyinfra で当てる。dotfiles は Pi に置かない。
-# `mise run pi:apply --dry` で差分だけ見る。当てるときは確認が出る (-y で省く)。wakepi・homectl・tailnet-gate を入れ替えるときは --data wakepi_bin=<ビルドしたもの> --data homectl_dist=<ビルドしたフォルダ> --data tailnet_gate_bin=<pi:tailnet-gate でビルドしたもの>。
-[tasks."pi:tailnet-gate"]
-description = "Build tailnet-gate (the iwd-homectl node) for the Pi (linux/armv6)"
-dir = "{{ env.HOME }}/.config/mise/config/tailnet-gate"
-run = 'GOOS=linux GOARCH=arm GOARM=6 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "${XDG_CACHE_HOME:-$HOME/.cache}/tailnet-gate/tailnet-gate-linux-armv6" .'
-
-[tasks."pi:apply"]
-description = "Apply pi/ to the Raspberry Pi (raspi-zerow) with pyinfra"
-dir = "{{ env.HOME }}/.config/mise/pi"
-# pyinfra (paramiko) は Secure Enclave の鍵 (~/.ssh/id_ecdsa_sk) を直接は使えないので、この実行のあいだだけ ssh-agent に載せる。
-# mise は引数を最後の行に足すので、pyinfra を最後の行に置き、ssh-agent は trap で止める。
-run = '''
-eval "$(/usr/bin/ssh-agent -s)" >/dev/null
-trap '/usr/bin/ssh-agent -k >/dev/null' EXIT
-/usr/bin/ssh-add -q -S /usr/lib/ssh-keychain.dylib ~/.ssh/id_ecdsa_sk
-uvx --from pyinfra==3.11.3 pyinfra --diff inventory.py deploy.py'''
-
-# Pi 向けの homectl の CLI (家電ごと) をビルドする。printer は印刷 (MuPDF の静的リンク) 込み。MuPDF は取ってきて zig でビルドし、~/.cache/wakepi に残す。
-# 引数は homectl のリポジトリ (既定 ~/src/homectl)。できたものを pi:apply --data homectl_dist=<repo>/dist/linux-armv6 で渡す。
-[tasks."pi:homectl"]
-description = "Build the homectl CLIs for the Pi (printer with MuPDF statically linked)"
-run = "{{ env.HOME }}/.config/mise/pi/build-homectl.sh"
-
 # amacSKK (macSKK の EGDP 対応のフォーク github.com/gw31415/amacSKK) は [bootstrap.hooks.post-packages] で cask gw31415/tap/amacskk として入れる。
 # リリースはフォークの Actions (release.yml、手動起動) が upstream の最新リリースに追従して作り、
 # amacSKK の入力メニューが追従待ち・新しいビルド・Actions の失敗を知らせる。

@@ -330,6 +330,42 @@ exec "$bin" "$@"
 description = "Run the Cloudflare Tunnel replica (rex-oci)"
 run = 'exec cloudflared tunnel --no-autoupdate --config "$HOME/.config/mcp-bridge/tunnel.yml" run --dns-resolver-addrs 100.100.100.100:53'
 
+# ─── 部屋の Pi (raspi-zerow) ─────────────────────────────────────────────
+# Pi 本体への ama のログインは Tailscale SSH (check) なので、Ama のノードならどこからでも当てられる
+# (Mac・OCI)。初めてのノードや確認が切れたときは `ssh ama@raspi-zerow true` が出す URL を承認する。
+# ssh-agent は pi/with-agent.sh が実行のあいだだけ立てる。
+
+# Pi の秘密 (Tuya の鍵を含む家電の設定、HomeKit のペアリング) を Cloudflare Secrets Store に控える・戻す。
+# cf のログインがある OCI の cloudflare/machine-secrets で読み書きし (pi/oci-secrets.sh)、Pi との間は
+# 実行したマシンが中継する (agent では Pi のファイルを読めないため)。パスは cloudflare/machine-secrets/secrets.json と揃える。
+# 家電の設定を変えたり、ホームのペアリングをし直したりしたら pi:secrets-save。作り直したら pi:apply のあとに pi:secrets-restore。
+[tasks."pi:secrets-save"]
+description = "Save the Pi's secrets to the Cloudflare Secrets Store (through OCI)"
+run = '"$HOME/.config/mise/pi/with-agent.sh" "$HOME/.config/mise/pi/secrets-save.sh"'
+
+[tasks."pi:secrets-restore"]
+description = "Restore the Pi's secrets from the Cloudflare Secrets Store (through OCI)"
+run = '"$HOME/.config/mise/pi/with-agent.sh" "$HOME/.config/mise/pi/secrets-restore.sh"'
+
+# raspi-zerow (Raspberry Pi Zero W) の構成を pi/ から pyinfra で当てる。dotfiles は Pi に置かない。
+# `mise run pi:apply --dry` で差分だけ見る。当てるときは確認が出る (-y で省く)。wakepi・homectl・tailnet-gate を入れ替えるときは --data wakepi_bin=<ビルドしたもの> --data homectl_dist=<ビルドしたフォルダ> --data tailnet_gate_bin=<pi:tailnet-gate でビルドしたもの>。
+[tasks."pi:tailnet-gate"]
+description = "Build tailnet-gate (the iwd-homectl node) for the Pi (linux/armv6)"
+dir = "{{ env.HOME }}/.config/mise/config/tailnet-gate"
+run = 'GOOS=linux GOARCH=arm GOARM=6 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "${XDG_CACHE_HOME:-$HOME/.cache}/tailnet-gate/tailnet-gate-linux-armv6" .'
+
+[tasks."pi:apply"]
+description = "Apply pi/ to the Raspberry Pi (raspi-zerow) with pyinfra"
+dir = "{{ env.HOME }}/.config/mise/pi"
+# mise は引数を最後に足すので、pyinfra の行を最後に置く。
+run = '"$HOME/.config/mise/pi/with-agent.sh" uvx --from pyinfra==3.11.3 pyinfra --diff inventory.py deploy.py'
+
+# Pi 向けの homectl の CLI (家電ごと) をビルドする。printer は印刷 (MuPDF の静的リンク) 込み。MuPDF は取ってきて zig でビルドし、~/.cache/wakepi に残す。
+# 引数は homectl のリポジトリ (既定 ~/src/homectl)。できたものを pi:apply --data homectl_dist=<repo>/dist/linux-armv6 で渡す。
+[tasks."pi:homectl"]
+description = "Build the homectl CLIs for the Pi (printer with MuPDF statically linked)"
+run = "{{ env.HOME }}/.config/mise/pi/build-homectl.sh"
+
 # スキルの目録 (.claude-plugin/marketplace.json) と実態のずれを調べる。
 # 目録の相対パスの先にプラグインとスキルがあるか、目録に無いプラグインが repo に無いか、
 # claude.ai から同期されたプラグイン (~/.claude/plugins/synced) と目録の差、~/.claude/skills への手置きを見る。

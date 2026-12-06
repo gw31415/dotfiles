@@ -19,7 +19,7 @@ Mac・OCI・Pi の 3 台は、dotfiles（github.com/gw31415/dotfiles、public）
 |---|---|---|---|
 | mac（`amacbook`） | `~/.config/mise`（clone） | `config.toml` + `config.macos.toml` | `mise bootstrap`（= `dot`）、root の設定は `dot -d`（nix-darwin） |
 | oci（`oci-ama-private-work`） | `~/.config/mise`（clone） | `config.toml` + `config.oci.toml` | `mise bootstrap`。system service は `config.oci.toml` 冒頭の手順で手で |
-| pi（`raspi-zerow`） | 置かない | — | Mac から `mise run pi:apply`（pyinfra。`pi/deploy.py`） |
+| pi（`raspi-zerow`） | 置かない | — | Mac か OCI から `mise run pi:apply`（pyinfra。`pi/deploy.py`） |
 
 module はマシンごとの git 管理外のファイル `miserc.local.toml`（`env = ["macos"]` / `env = ["oci"]`）で選ぶ。コミットしない。
 
@@ -42,7 +42,7 @@ module はマシンごとの git 管理外のファイル `miserc.local.toml`（
 | OCI の常駐（ユーザー）・タイマー | `config.oci.toml` の `[bootstrap.linux.systemd.units.<名前>]` |
 | OCI の system 層（apt source、`/etc` のファイル、root の unit、sysctl、swap、tailscale serve など） | 秘密でないファイルの写しを `oci/<用途>/` に置き、`config.oci.toml` 冒頭の「サーバーを作り直す手順」に置き場所とコマンドを足す |
 | Pi のパッケージ・ファイル・ユーザー・unit・許可コマンド | `pi/deploy.py`（pyinfra の operation）。置くファイルは `pi/files/` の下に実際のパスと同じ形で、apt source は `pi/apt/` |
-| Pi に置くビルド物（wakepi・homectl・tailnet-gate） | 置かない。Mac でビルドして `pi:apply --data ...` で渡す（`pi/deploy.py` の先頭） |
+| Pi に置くビルド物（wakepi・homectl・tailnet-gate） | 置かない。Mac か OCI でビルドして `pi:apply --data ...` で渡す（`pi/deploy.py` の先頭） |
 | Claude のスキル | `publish-skill` スキルに従う |
 
 - Pi の system 層は pyinfra で宣言できるので、手順に書くのではなく `pi/deploy.py` に operation として書く。OCI の system 層は今は手順と写しで持つ。`mise bootstrap` で宣言できるもの（user unit など）は bootstrap に寄せる。
@@ -54,14 +54,14 @@ module はマシンごとの git 管理外のファイル `miserc.local.toml`（
 2. **dotfiles に書く。** 上の表の場所に書く。説明は設定のそばのコメントに書く（なぜ要るか、手で戻すものは何か）。
 3. **当てる前に差分を見る。**
    - Mac・OCI: `mise bootstrap --dry-run`（別の module の分を見るなら `mise -E macos bootstrap --dry-run` / `mise -E oci bootstrap --dry-run`）。TOML を変えたら `python3 -c "import tomllib; [tomllib.load(open(f,'rb')) for f in ('config.toml','config.macos.toml','config.oci.toml')]"`。
-   - Pi: Mac で `mise run pi:apply --dry`。
+   - Pi: Mac か OCI で `mise run pi:apply --dry`。
    - nix-darwin: `darwin-rebuild build --flake ~/.config/mise`。
 4. **コミットして push する。** `git pull --rebase` してから `git push origin main`。push は当てる前でも後でもよいが、当てたまま push しない状態で作業を終えない。
 5. **各マシンに当てる。** マシンの clone を `git pull --ff-only` してから:
    - Mac・OCI: `mise bootstrap`。範囲を絞るなら `mise bootstrap dotfiles apply <パス>`・`mise bootstrap tools`・`mise bootstrap packages apply` など（Mac の全体の apply は macSKK のコピーで止まることがある）。
    - Mac の nix-darwin: `dot -d`（`sudo darwin-rebuild switch`）。sudo にパスワードが要るので、Ama に頼む。
    - OCI の system 層: 手順に書いたコマンドを `sudo` で実行する（OCI の sudo はパスワード不要。確認せず進めてよい）。
-   - Pi: Mac で `mise run pi:apply -y`。Mac から当てる仕組みなので、OCI や claude.ai からは `rex -S mac` (claude.ai では `rex_exec` の server `mac`) で Mac に入って実行する。raspi-zerow 本体への SSH は Tailscale SSH の check なので、確認が切れていると止まる (Mac で `ssh raspi-zerow true` が出す URL を Ama に承認してもらう)。
+   - Pi: Mac か OCI で `mise run pi:apply -y`（claude.ai からは `rex_exec` の server `oci` か `mac`）。raspi-zerow 本体への SSH は Tailscale SSH の check で、ノードごとに確認が要る。切れていると止まるので、先に `ssh ama@raspi-zerow true` を流し、出た URL を Ama に承認してもらう。
 6. **確かめる。** もう一度 `--dry-run`（Pi は `pi:apply --dry`）して差分が無いこと。常駐なら `systemctl --user status dev.mise.<名前>` / `launchctl list | grep <名前>`。OCI の写しは `diff oci/<…> /etc/<…>`。そのうえで変えたものが実際に動くことを見る。
 7. **ほかのマシンも pull しておく。** 変更が自分のマシンに関係なくても、Mac と OCI の clone を最新にしておく。clone が古いと次の作業がずれた状態から始まる。
 
@@ -82,7 +82,7 @@ module はマシンごとの git 管理外のファイル `miserc.local.toml`（
 
 秘密のうち、一時的なものと発行し直すのが簡単なもの（ログイン、トンネルの資格情報など）は控えず、作り直すときに発行し直す。それ以外（取り直すのが手間な鍵やペアリング、設定と一体の秘密）は Cloudflare Secrets Store に控える（2026-12-05 Ama）:
 - 一覧と仕組みは `cloudflare/machine-secrets/`（`secrets.json` に名前・マシン・パスを足し、`node secrets.mjs deploy` で Worker を当て直す）。cf のログインがある OCI で動かす。
-- 控える: OCI は `mise run secrets:save`、Pi は Mac で `mise run pi:secrets-save`。戻す: `secrets:restore` / `pi:secrets-restore`。
+- 控える: OCI は `mise run secrets:save`、Pi は Mac か OCI で `mise run pi:secrets-save`。戻す: `secrets:restore` / `pi:secrets-restore`。
 - 控えてあるものを変えたら、同じ作業で save し直す。
 - bot の `.env` と DB は bot repo の `deploy/backup` が別に控えている。
 

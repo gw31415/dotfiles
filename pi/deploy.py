@@ -1,4 +1,4 @@
-"""raspi-zerow (Raspberry Pi Zero W) の構成。Mac から pyinfra で当てる。dotfiles は Pi には置かない。
+"""raspi-zerow (Raspberry Pi Zero W) の構成。Tailscale SSH で入れるマシン (Mac・OCI) から pyinfra で当てる。dotfiles は Pi には置かない。
 
     mise run pi:apply --dry     # 差分だけ見る
     mise run pi:apply           # 当てる
@@ -22,7 +22,7 @@ HomeKit の常駐 (homectl-homekit@agent) は systemd で /dev もシステム�
    SSH は公開鍵のみ (Mac の鍵)、Wi-Fi、国 JP を Imager で設定する。
 1. Pi で: sudo apt install -y tailscale (apt の source はこの deploy が置くので、先に 2 を流してもよい)
    ★ sudo tailscale up --hostname=raspi-zerow (Tailscale SSH は deploy の最後の operation が有効にする)
-2. Mac で: mise run pi:apply
+2. Mac で: mise run pi:apply (Tailscale SSH が有効になるまでは Imager に入れた Mac の鍵で入る。以後は OCI からも当てられる)
 3. リモートウェイク用のカーネル部品 (約 6 分。下の KERNEL_MODULES が無いとこの deploy が止まる):
    Pi で gw31415/wakepi の pi/kernel/build.sh <raspberrypi/linux の SHA> → 再起動
 4. ★ 家電の設定 (Tuya の鍵) と HomeKit のペアリング: Mac で mise run pi:secrets-restore
