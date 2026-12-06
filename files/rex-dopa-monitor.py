@@ -4,11 +4,15 @@
 gw31415/herdr-dopa-monitor の Rex 版。Rex にはプラグインの仕組みが無いので、launchd の常駐
 (config.macos.toml の rex-dopa-monitor) として動かす。
 
-作業中とみなすのは次のどちらか。
+作業中とみなすのは次のどれか。
+- Rex の端末のどれかでコマンドが走っている。端末の前面のプロセス (Rex の process_changed) がシェルでも
+  開きっぱなしにする対話的なプログラム (エディタ・ページャ・ssh・エージェントの TUI など、INTERACTIVE)
+  でもなければ、走っているとみなす。誰が走らせたか (人・エージェント・リモートの Rex) は問わない。
 - Rex の端末のどれかが Program Status Protocol (OSC 7501) で "working" を報告している。Claude Code
   など対応したエージェントが報告する (blocked=返事待ち・idle・done は作業中でない)。Claude Code は
   自分でも caffeinate するので重複するが、ほかのエージェントのために見る。
-- claude.ai の rex_exec が作るセッション (ラベル mcp-) がある (= 外からのコマンドが走っている)。
+- claude.ai の rex_exec が作るセッション (ラベル mcp-) がある。rex_exec は sh -c で走るので前面の
+  プロセスがシェルに見え、上の判定では拾えないため。
   呼び出しと呼び出しの間 (クラウド側が考えている間) に寝ないよう、最後のセッションが消えてから
   LINGER_SECONDS 秒は持ち続ける。
 - 作業中は dopa の control socket に接続して session.acquire し、終わったら session.release して切る。
@@ -33,7 +37,20 @@ DOPA_SOCK = os.environ.get("DOPA_SOCK", "/var/run/dopa/control.sock")
 REMOTE_LABEL_PREFIX = "mcp-"
 LINGER_SECONDS = 300
 RECONCILE_SECONDS = 120
-VERSION = "0.3.0"
+VERSION = "0.4.0"
+
+SHELLS = {"sh", "bash", "zsh", "fish", "dash", "ksh", "mksh", "tcsh", "csh", "nu", "elvish", "xonsh", "pwsh", "login"}
+# 開いたままにしておくもの。走っている間ずっと作業中とみなすと、開きっぱなしで寝なくなる。
+# エージェントの TUI はここに入れ、作業中かどうかは OSC 7501 の報告で見る。
+INTERACTIVE = {
+    "nvim", "vim", "vi", "view", "nano", "emacs", "hx", "helix", "kak",
+    "less", "more", "most", "man", "bat", "delta",
+    "top", "htop", "btop", "glances", "watch",
+    "ssh", "mosh", "mosh-client", "et", "tmux", "zellij", "screen", "rex",
+    "lazygit", "tig", "gitui", "yazi", "lf", "ranger", "nnn", "fzf", "sk",
+    "claude", "codex", "gemini", "aider", "opencode", "crush", "amp", "cursor-agent", "goose",
+    "python3", "python", "ipython", "node", "irb", "ghci", "lua", "sqlite3", "psql", "mysql",
+}
 
 
 def log(*args):
@@ -104,11 +121,28 @@ def rex_api(method, args, session=None):
     return json.loads(out.stdout)
 
 
+def command_name(fg):
+    """前面のプロセスが「走っているコマンド」ならその名前、シェルや対話的なプログラムなら None。"""
+    if not fg:
+        return None
+    if fg.get("script"):  # python3 build.py のようにスクリプトを走らせているなら REPL ではない
+        return os.path.basename(fg["script"])
+    names = {fg.get("name") or ""}
+    for k in ("argv0", "script"):
+        if fg.get(k):
+            names.add(os.path.basename(fg[k]).lstrip("-"))
+    names.discard("")
+    if not names or names & (SHELLS | INTERACTIVE):
+        return None
+    return fg.get("name") or sorted(names)[0]
+
+
 class Monitor:
     def __init__(self):
         self.lock = threading.Lock()
         self.remote = set()  # rex_exec のセッション
         self.status = {}  # (session_id, block_id, record_id) -> OSC 7501 の state
+        self.commands = {}  # (session_id, block_id) -> 前面で走っているコマンド名
         self.last_remote = 0.0
         self.dopa = Dopa()
 
@@ -119,7 +153,12 @@ class Monitor:
         now = time.monotonic()
         if self.remote:
             self.last_remote = now
-        want = self.agents_working() or bool(self.remote) or now - self.last_remote < LINGER_SECONDS
+        want = (
+            self.agents_working()
+            or bool(self.commands)
+            or bool(self.remote)
+            or now - self.last_remote < LINGER_SECONDS
+        )
         if want and not self.dopa.held:
             try:
                 self.dopa.acquire()
@@ -133,10 +172,18 @@ class Monitor:
 
     def describe(self):
         busy = sorted({k[1][-6:] for k, s in self.status.items() if s == "working"})
-        return f"(agents={busy} remote={len(self.remote)})"
+        cmds = sorted(set(self.commands.values()))
+        return f"(agents={busy} commands={cmds} remote={len(self.remote)})"
+
+    def set_foreground(self, key, fg):
+        name = command_name(fg)
+        if name:
+            self.commands[key] = name
+        else:
+            self.commands.pop(key, None)
 
     def reconcile(self):
-        status, remote = {}, set()
+        status, remote, commands = {}, set(), {}
         for sess in rex_api("session.list", {})["sessions"]:
             sid = sess["session_id"]
             if (sess.get("label") or "").startswith(REMOTE_LABEL_PREFIX):
@@ -156,12 +203,22 @@ class Monitor:
                     continue  # 端末でない block
                 for r in recs:
                     status[(sid, bid, r.get("id", ""))] = r.get("state", "idle")
+                try:
+                    fg = rex_api(
+                        "block.method", {"block_id": bid, "method": "process", "args": {}}, session=sid
+                    ).get("foreground")
+                except Exception:
+                    continue
+                name = command_name(fg)
+                if name:
+                    commands[(sid, bid)] = name
         with self.lock:
-            self.status, self.remote = status, remote
+            self.status, self.remote, self.commands = status, remote, commands
             self.apply()
 
     def drop(self, pred):
         self.status = {k: v for k, v in self.status.items() if not pred(k)}
+        self.commands = {k: v for k, v in self.commands.items() if not pred(k)}
 
     def on_event(self, ev):
         t, p = ev.get("type"), ev.get("payload", {})
@@ -188,6 +245,8 @@ class Monitor:
                     elif name == "program_status_removed":
                         for rid in bp.get("ids", []):
                             self.status.pop((sid, bid, rid), None)
+                    elif name == "process_changed":
+                        self.set_foreground((sid, bid), bp.get("foreground"))
                     elif name == "child_exited":
                         self.drop(lambda k: k[1] == bid)
                     else:
