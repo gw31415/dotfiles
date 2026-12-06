@@ -154,7 +154,8 @@ func (r *relay) rexExec(ctx context.Context, a args) ([]content, error) {
 	}
 	into := a.str("session")
 	marker := "__relay_exit_" + randHex(4)
-	script := command + "\nprintf '\\n" + marker + ":%s\\n' \"$?\""
+	// The command runs in its own sh, so an exit in it still reaches the marker.
+	script := "sh -c \"$1\"; printf '\\n" + marker + ":%s\\n' \"$?\""
 	argv := []string{"new", label, "--json", "--keep-open"}
 	if into != "" {
 		argv = []string{"window", "new", "-s", into, label, "--json", "--keep-open", "--focus=false"}
@@ -162,7 +163,7 @@ func (r *relay) rexExec(ctx context.Context, a args) ([]content, error) {
 	if cwd := a.str("cwd"); cwd != "" {
 		argv = append(argv, "--cwd", cwd)
 	}
-	argv = append(argv, "--", "sh", "-c", script)
+	argv = append(argv, "--", "sh", "-c", script, "sh", command)
 	created, err := r.rexOK(ctx, server, argv...)
 	if err != nil {
 		return nil, err
@@ -272,7 +273,11 @@ func (r *relay) reapWhenDone(t execTerm, marker, logPath string) {
 		case err == nil && code != 0:
 			return // the terminal is gone: someone already removed it
 		case err == nil:
-			if result, ok := exitResult(out, marker); ok {
+			result, ok := exitResult(out, marker)
+			if !ok {
+				result, ok = r.exitedWithout(ctx, t, out)
+			}
+			if ok {
 				if err := r.saveOnHost(ctx, t.server, logPath, result); err != nil {
 					fmt.Fprintf(os.Stderr, "rex_exec: keeping %s on %s, its output could not be saved: %v\n", t.label, t.server, err)
 					return
@@ -287,6 +292,31 @@ func (r *relay) reapWhenDone(t execTerm, marker, logPath string) {
 		case <-time.After(5 * time.Second):
 		}
 	}
+}
+
+// exitedWithout reports a terminal whose command ended without printing the
+// marker (killed, or the Rex server restarted), from the block's last exit.
+func (r *relay) exitedWithout(ctx context.Context, t execTerm, screen string) (string, bool) {
+	if t.block == "" {
+		return "", false
+	}
+	code, out, err := r.rexRun(ctx, t.server, "", "block", "call", "-s", t.session, "-b", t.block, "process")
+	if err != nil || code != 0 {
+		return "", false
+	}
+	var p struct {
+		LastExit *struct {
+			ExitCode *int `json:"exit_code"`
+		} `json:"last_exit"`
+	}
+	if json.Unmarshal([]byte(out), &p) != nil || p.LastExit == nil {
+		return "", false
+	}
+	status := "?"
+	if p.LastExit.ExitCode != nil {
+		status = fmt.Sprint(*p.LastExit.ExitCode)
+	}
+	return strings.TrimRight(strings.ToValidUTF8(screen, "�"), "\n") + "\n[exit " + status + "]", true
 }
 
 // saveOnHost writes text to an absolute path on a Rex host with rex cp.
