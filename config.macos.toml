@@ -431,6 +431,36 @@ throttle_interval = 30
 stdout_path = "~/Library/Logs/wakepi-screenlock.log"
 stderr_path = "~/Library/Logs/wakepi-screenlock.log"
 
+# tailnet から Rex に操作が来ている間 (claude.ai の rex_exec、ほかのマシンの Rex からの attach など) は
+# Mac をアイドルスリープさせない。Rex サーバーのログで tailnet からの接続を見つけるたびに、10 分の
+# caffeinate -i を張り直す (張り直しは 1 分に 1 回まで)。放置されれば 10 分で外れて普通に寝る。
+# Claude デスクトップの「スリープさせない」(keepAwakeEnabled) はアプリが開いている間ずっと効くのでオフにし、
+# 作業中だけ起こす役をこれと、デスクトップアプリ自身の遠隔ツール中の keep-awake、Claude Code の caffeinate に任せる。
+[bootstrap.macos.launchd.agents.rex-awake]
+program = "/bin/bash"
+args = [
+    "-c",
+    """
+  rex="$HOME/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex"
+  last=0 pid=
+  "$rex" server logs --follow -n 1 | while IFS= read -r line; do
+    case $line in *"control opened"*listener=tailscale*) ;; *) continue ;; esac
+    now=$(date +%s)
+    (( now - last < 60 )) && continue
+    last=$now
+    [[ -n $pid ]] && kill "$pid" 2>/dev/null
+    caffeinate -i -t 600 & pid=$!
+  done
+  """,
+]
+environment = { PATH = "/usr/bin:/bin" }
+working_directory = "~"
+run_at_load = true
+keep_alive = true
+throttle_interval = 30
+stdout_path = "~/Library/Logs/rex-awake.log"
+stderr_path = "~/Library/Logs/rex-awake.log"
+
 # Pi の秘密 (Tuya の鍵を含む家電の設定、HomeKit のペアリング) を Cloudflare Secrets Store に控える・戻す。
 # cf のログインがある OCI の cloudflare/machine-secrets を ssh で動かし、Pi との間は Mac が中継する
 # (OCI の agent 鍵では Pi のファイルを読めないため)。パスは cloudflare/machine-secrets/secrets.json と揃える。
