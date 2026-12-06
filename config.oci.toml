@@ -40,16 +40,19 @@
 #    iOS 端末を足したら sudo systemctl restart sidestore-reflect。
 # 5. discord-secretary-bot (rustxng, wasm-compiler を含む): gw31415/discord-secretary-bot の
 #    README「本番と開発」と deploy/ (botctl install, rustxng-install, unit, AppArmor) に従う。
-#    prod/dev の .env (MASTER_KEY を含む) と data/bot.db は Cloudflare に毎日控えてある
+#    置き場所はホーム直下を避ける: clone は ~/.local/share/discord-secretary-bot/{prod,dev}、
+#    DB・backups・prod-history は ~/.local/state/discord-secretary-bot/、.env は
+#    /etc/discord-secretary-bot/{prod,dev}.env (root 600、DB_PATH は書かない。unit が渡す)。
+#    prod/dev の .env (MASTER_KEY を含む) と bot.db は Cloudflare に毎日控えてある
 #    (Worker discord-secretary-bot-backup が R2 と Secrets Store を束ねる)。先に bot repo で
-#    cf auth login して `deploy/backup restore prod|dev` で取り出し、置いてから botctl install。
+#    cf auth login して `deploy/backup restore prod|dev` で取り出し、上の場所に置いてから botctl install。
 #    そのあと `deploy/backup install` で毎日のバックアップを入れ直す (README「バックアップと復元」)。
 # 6. Rex (クローズドベータ。パッケージの入手方法はここに書かない。β の配布で rex を入れたあと):
 #    - oci/rex/accounts.jsonc → /etc/rex/accounts.jsonc
 #    - oci/rex/rex-login-server.service.d/ → /etc/systemd/system/rex-login-server.service.d/
 #    - sudo tailscale serve --bg --https=443 unix:/run/rex/serve.sock
 #    - sudo systemctl daemon-reload && sudo systemctl enable --now rex-login-server
-# 7. ★ 認証のやり直し: gh auth login (と gh auth setup-git)、Claude Code、Codex、Copilot、npm。
+# 7. ★ 認証のやり直し: gh auth login (setup-git は不要。~/.gitconfig は [dotfiles] で入る)、Claude Code、Codex、Copilot、npm。
 # 8. メモリ枯渇でのハング対策 (2026-12-03 に重いビルドで応答不能になったため):
 #    - スワップ 4GB (イメージ既定はスワップ無しで、溢れると OOM killer より先に固まる):
 #        sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile
