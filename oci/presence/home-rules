@@ -56,7 +56,7 @@ DEFAULTS = {
     "arrive_m": 100,
     "cancel_m": 1000,
     "check_every_s": 300,  # 近づいているあいだに判定する間隔の下限
-    "pi": ["ssh", "-F", "~/.ssh/config", "-o", "ConnectTimeout=10", "raspi-zerow"],  # この後ろに aircon などを付ける
+    "pi": ["ssh", "-F", "~/.ssh/config", "-o", "ConnectTimeout=10", "iwd-homectl"],  # この後ろに aircon などを付ける
 }
 STATE = "~/.local/state/home-rules.json"
 PRESENCE_STATE = "~/.local/state/home-presence.json"

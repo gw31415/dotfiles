@@ -212,7 +212,7 @@ for cmd in HOMECTL_CMDS if HOMECTL_DIST else []:
     )
 
 # ─── agent (AI が VPS から入る、ただ 1 つのユーザー) ─────────────────────
-#   (OCI から) ssh -F ~/.ssh/config raspi-zerow aircon status  → iwd-homectl ノード (tailnet-gate) 経由
+#   (OCI から) ssh -F ~/.ssh/config iwd-homectl aircon status  → iwd-homectl ノード (tailnet-gate) 経由
 server.user(
     name="ユーザー agent",
     user="agent",

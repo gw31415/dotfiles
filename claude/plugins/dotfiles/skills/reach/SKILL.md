@@ -25,7 +25,7 @@ Mac・OCI・Pi は Tailscale でじかにつながっている。Mac と OCI は
 | 今いる場所 ＼ 実行場所 | oci | mac | pi |
 |---|---|---|---|
 | claude.ai（mcp.amas.dev のコネクタあり） | `rex_exec` など（server `oci`） | `rex_exec` など（server `mac`） | `ssh_exec`（host `iwd-homectl`） |
-| oci の Claude Code | そのまま | `rex -S mac …` | `ssh -F ~/.ssh/config raspi-zerow …` |
+| oci の Claude Code | そのまま | `rex -S mac …` | `ssh -F ~/.ssh/config iwd-homectl …` |
 | mac の Claude Code | `rex -S oci …` | そのまま | `rex -S oci …` で oci に入ってから上と同じ |
 
 - claude.ai からは mcp.amas.dev のコネクタの `rex_exec`・`ssh_exec` などを使う。1 回で済むならじかに、2 回以上なら Code Mode の execute にまとめる（下の「MCP ポータルの道具」）。
@@ -86,7 +86,7 @@ rex -S mac kill "$s"                  # 読み終えたら必ず消す
 `rex -S mac …` が時間切れや接続失敗になったら、Mac はスリープしている。Pi から起こしてやり直す。
 
 ```sh
-ssh -F ~/.ssh/config raspi-zerow wake-mac   # oci で実行。成功すると "wake-mac: sent"
+ssh -F ~/.ssh/config iwd-homectl wake-mac   # oci で実行。成功すると "wake-mac: sent"
 sleep 5
 rex -S mac whoami
 ```
@@ -104,8 +104,8 @@ Rex が普通に答えていても、画面だけがスリープしているこ�
 ## Pi で実行する
 
 ```sh
-ssh -F ~/.ssh/config raspi-zerow <コマンド> [引数...]
-ssh -F ~/.ssh/config raspi-zerow help
+ssh -F ~/.ssh/config iwd-homectl <コマンド> [引数...]
+ssh -F ~/.ssh/config iwd-homectl help
 ```
 
 - oci で実行する。行き先は raspi-zerow の中の AI 専用ノード `iwd-homectl`（鍵なし、Tailscale の身元で通る）で、許可されたコマンドを 1 回に 1 つだけ動かせる。シェルは無い。

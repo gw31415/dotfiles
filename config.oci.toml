@@ -65,7 +65,7 @@
 #      (OOMScoreAdjust=-500。本体の unit は botctl install が上書きするので drop-in にしている)。
 #        sudo systemctl daemon-reload && sudo systemctl restart discord-secretary-bot@prod discord-secretary-bot@dev
 # 9. raspi-zerow (部屋の Raspberry Pi。家電の操作と、Mac に USB キーボードとして挿して Mac を起こす):
-#    - oci/ssh/config → ~/.ssh/config (0600)。`ssh -F ~/.ssh/config raspi-zerow <コマンド>` で呼ぶ
+#    - oci/ssh/config → ~/.ssh/config (0600)。`ssh -F ~/.ssh/config iwd-homectl <コマンド>` で呼ぶ
 #      (入る先は raspi-zerow の中のノード iwd-homectl。鍵は要らない)
 # 10. 在宅判定 (home-presence、user unit。下の [bootstrap.linux.systemd.units.home-presence]):
 #    iPhone の位置 (OwnTracks) と、Pi の `presence watch` (家の Wi-Fi への接続) を合わせ、
