@@ -150,9 +150,11 @@ languages = ["json", "jsonc"]
 cmd = ["docker-langserver", "--stdio"]
 languages = ["dockerfile"]
 
+# vim は .vim ファイル (Neovim の languageId)、viml は Lua の vim.cmd [[...]] などの injection
+# (kakehashi は injection の言語 vim を viml として扱う)。
 [languageServers.vimls]
 cmd = ["vim-language-server", "--stdio"]
-languages = ["vim"]
+languages = ["vim", "viml"]
 
 # Lua は emmylua_ls に一本化 (設定・フォーマットは各リポジトリ直下の .emmyrc.lua / .luafmt.toml)。
 # workspaceMarkers は既定 (".git") 維持: 設定ファイルはリポジトリ直下に置く運用のため
