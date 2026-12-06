@@ -34,16 +34,16 @@ url = "https://github.com/gw31415/audiorouter/releases/download/v0.2.0/audiorout
 url_api = "https://api.github.com/repos/gw31415/audiorouter/releases/assets/463497449"
 
 [[tools."github:gw31415/wakepi"]]
-version = "0.6.1"
+version = "0.7.0"
 backend = "github:gw31415/wakepi"
-specifiers = ["0.6.1"]
+specifiers = ["0.7.0"]
 unsupported_platforms = ["linux-arm64"]
 
 [tools."github:gw31415/wakepi"."platforms.macos-arm64"]
-checksum = "sha256:d5d25029b4c2add7e86c79662bf98fa32b0fc8a552c0909de7f49c160ec69660"
+checksum = "sha256:d99f44bf808fc97cea5cd365fd3d595781ec199b4c41320f7e3c93bb351d7843"
 checksum_source = "mise-versions"
-url = "https://github.com/gw31415/wakepi/releases/download/v0.6.1/WakepiScreenlock.app.zip"
-url_api = "https://api.github.com/repos/gw31415/wakepi/releases/assets/841727483"
+url = "https://github.com/gw31415/wakepi/releases/download/v0.7.0/WakepiScreenlock.app.zip"
+url_api = "https://api.github.com/repos/gw31415/wakepi/releases/assets/841769799"
 
 [[tools."github:ttkb-oss/dedup"]]
 version = "0.0.6"
