@@ -39,6 +39,7 @@ module はマシンごとの git 管理外のファイル `miserc.local.toml`（
 | Mac の常駐（ユーザー） | `[bootstrap.macos.launchd.agents.<名前>]` |
 | Mac の root の設定・フォント・Tailscale・Nix のパッケージ | `nix/darwin.nix` |
 | ログインシェル | `[bootstrap.user]`（どちらも fish） |
+| 外のソフトを clone して OCI で動かすもの（他人の MCP サーバーなど） | clone は `~/.local/share/<名前>`（ホーム直下や `~/src` に置かない）。版の決まったランタイムは手で `mise install` せず、その repo の `mise.toml` に書く。起動は `[tasks.<名前>]`、常駐は下の units、clone の作り方は作り直す手順に |
 | OCI の常駐（ユーザー）・タイマー | `config.oci.toml` の `[bootstrap.linux.systemd.units.<名前>]` |
 | OCI の system 層（apt source、`/etc` のファイル、root の unit、sysctl、swap、tailscale serve など） | 秘密でないファイルの写しを `oci/<用途>/` に置き、`config.oci.toml` 冒頭の「サーバーを作り直す手順」に置き場所とコマンドを足す |
 | Pi のパッケージ・ファイル・ユーザー・unit・許可コマンド | `pi/deploy.py`（pyinfra の operation）。置くファイルは `pi/files/` の下に実際のパスと同じ形で、apt source は `pi/apt/` |

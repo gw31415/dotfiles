@@ -12,3 +12,4 @@ self-improve スキル（`claude/plugins/dotfiles/skills/self-improve`）が、A
 - 2026-12-06 writing:verify-before-explaining — 新規。エラーの原因をツールの説明文からの連想で断定して書いたので、原因や仕組みは一次情報で確かめてから書き、確かめていなければ推測と分かる形にする決まりを作った（Ama の指摘）
 - 2026-12-06 oci:mcp-portal — DCR が無く CIMD だけの upstream (ElevenLabs) を、自前の CIMD 文書の Worker と手動 OAuth で足す手順を書いた（Ama の依頼）
 - 2026-12-06 oci:mcp-portal — MCP を入れてと頼まれて OCI の Claude Code に claude mcp add で登録していたので、ポータルの upstream にするのが既定で claude mcp add は使わないと書いた（Ama の指摘）
+- 2026-12-06 dotfiles:machine-config — 外のソフトを OCI で動かすのに ~/src へ clone し Node を手で mise install していたので、置き場と版の宣言の場所を表に足した（Ama の指摘）
