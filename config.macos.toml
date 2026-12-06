@@ -8,7 +8,7 @@
 # wakepi の Mac 側常駐アプリ (WakepiScreenlock.app。下の launchd agent wakepi-screenlock が起動する)。
 # リリースの zip は WakepiScreenlock.app を 1 つだけ含むので、strip_components = 0 で .app の形のまま展開させる。
 # 版を上げるとアプリの署名 (cdhash) が変わり、初回だけキーチェーンが保存済みパスワードの使用許可を求める。
-"github:gw31415/wakepi" = { version = "0.5.0", strip_components = 0 }
+"github:gw31415/wakepi" = { version = "0.6.0", strip_components = 0 }
 # Tunnel rex-oci のレプリカ (下の launchd agent mcp-bridge-tunnel) が使う。OCI は apt の cloudflared。
 cloudflared = "latest"
 
