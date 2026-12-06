@@ -158,17 +158,27 @@ if not WAKEPI_BIN and not host.get_fact(File, "/usr/local/sbin/wakepi"):
         "Pi に /usr/local/sbin/wakepi が無い。gw31415/wakepi で make pi して"
         " --data wakepi_bin=dist/wakepi-linux-armv6 を付けてもう一度"
     )
+# wakepi-status が動かしているので上書きできない (Text file busy)。homectl と同じく .new に置いて名前を付け替える。
 wakepi_bin = (
     files.put(
-        name="/usr/local/sbin/wakepi",
+        name="/usr/local/sbin/wakepi.new",
         src=WAKEPI_BIN,
-        dest="/usr/local/sbin/wakepi",
+        dest="/usr/local/sbin/wakepi.new",
         mode="755",
         _sudo=True,
     )
     if WAKEPI_BIN
     else None
 )
+if WAKEPI_BIN:
+    server.shell(
+        name="/usr/local/sbin/wakepi を入れ替える",
+        commands=[
+            "cmp -s /usr/local/sbin/wakepi.new /usr/local/sbin/wakepi || { cp -p /usr/local/sbin/wakepi.new"
+            " /usr/local/sbin/wakepi.tmp && mv /usr/local/sbin/wakepi.tmp /usr/local/sbin/wakepi; }"
+        ],
+        _sudo=True,
+    )
 # wake-mac の名前で呼ぶと `wakepi wake` (引数は受け付けない)。sudoers で許すのはこの名前だけ。
 # 以前のスクリプト (普通のファイル) が残っていると files.link は止まるので、ln -sf で置き換える。
 if host.get_fact(Command, "readlink /usr/local/sbin/wake-mac || true") != "/usr/local/sbin/wakepi":
