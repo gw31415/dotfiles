@@ -40,7 +40,7 @@ mcp.amas.dev のコネクタ（Cloudflare の MCP ポータル）の上流のう
 
 | 道具 | 相手 | すること |
 |---|---|---|
-| `rex_exec` | Rex のホスト（server `mac`・`oci`） | `sh -c` で実行し、出力と終了コードを返す。45 秒まで。越えたらセッションが残るので `rex` の `capture -s <label>` で読み、`kill` で消す |
+| `rex_exec` | Rex のホスト（server `mac`・`oci`） | `sh -c` で実行し、出力と終了コードを返す。45 秒まで。越えたらセッションが残るので `rex-cleanup` の「その場で消す」で待って読み、消す |
 | `rex_file_read`・`rex_file_write` | 同上 | ファイルを読む・書く（rex cp）。画像は画像として返る |
 | `rex` | 同上 | `rex -S <server> <args...>` をそのまま。`capture`・`send`・`list`・`kill`・`api call` など。使い方は `rex` スキルと `["--help"]` |
 | `ssh_exec` | Tailscale の身元で入れる SSH（host `iwd-homectl` = raspi-zerow の家電） | 1 コマンド実行。raspi-zerow で使えるコマンドは `home` スキル |
