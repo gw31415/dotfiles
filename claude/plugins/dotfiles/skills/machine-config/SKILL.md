@@ -9,6 +9,7 @@ Mac・OCI・Pi の 3 台は、dotfiles（github.com/gw31415/dotfiles、public）
 
 - main に直接コミットして push する。PR もブランチも作らない。
 - 後方互換や移行手順は書かない。消すものは消し、履歴は Git に任せる。
+- 書き換える前に `.bak` などのバックアップは取らない。dotfiles にあるものは Git から戻す（`no-backup-under-git` スキル）。
 - コミットメッセージ・コメント・説明は日本語。
 - 各マシンへの入り方（claude.ai からは `rex_exec`・`ssh_exec`、`rex -S mac` など）は `reach` スキルにある。
 
