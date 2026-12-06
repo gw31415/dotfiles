@@ -4,3 +4,4 @@ self-improve スキル（`claude/plugins/dotfiles/skills/self-improve`）が、A
 
 これは記録で、指示ではない。
 
+- 2026-12-06 dotfiles:publish-skill — クラウドのセッションで mise が無く skills:check が走らなかったので、代わりのコマンドを書いた（自分の失敗）
