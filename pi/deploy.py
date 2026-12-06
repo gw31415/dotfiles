@@ -448,6 +448,26 @@ for marker in ['command="sudo -n /usr/local/sbin/wake-mac"', 'command="/usr/loca
 files.link(name="/usr/local/bin/homectl-ssh", path="/usr/local/bin/homectl-ssh", present=False, _sudo=True)
 
 
+# ─── Tailscale の出口ノード ────────────────────────────────────────────
+# 端末の Tailscale で wakepi を出口ノードに選ぶと、その端末の通信を家の回線から出せるようにする。
+# ここでは「選べる」状態にするだけで、どの端末にも使わせない。出口ノードとして名乗ったものは
+# 管理画面 (Machines の wakepi → Edit route settings → Use as exit node) で承認が要ることがある
+# (tailnet の policy の autoApprovers に無ければ要る)。転送の sysctl を先に入れる。
+sysctl_conf = put("etc/sysctl.d/99-tailscale.conf")
+server.shell(
+    name="転送の sysctl を読み込む",
+    commands=["sysctl -p /etc/sysctl.d/99-tailscale.conf"],
+    _if=sysctl_conf.did_change,
+    _sudo=True,
+)
+if "0.0.0.0/0" not in (host.get_fact(Command, "tailscale debug prefs") or ""):
+    server.shell(
+        name="出口ノードとして名乗る",
+        commands=["tailscale set --advertise-exit-node"],
+        _sudo=True,
+    )
+
+
 # ─── Tailscale SSH (最後に) ───────────────────────────────────────────
 # Mac の Secure Enclave の鍵が無くても、tailnet の Ama のログインの機器から ama で入れるようにする。
 # 有効にすると tailnet から 22 番に来た接続は sshd ではなく Tailscale が受け、誰がどのユーザーで
