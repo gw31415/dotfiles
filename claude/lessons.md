@@ -11,3 +11,4 @@ self-improve スキル（`claude/plugins/dotfiles/skills/self-improve`）が、A
 - 2026-12-06 dotfiles:reach ほか2つ — 1 作業でセッションを作りすぎていたので、1 作業 1 セッションを既定にしてタブ・ペインに分け、名前を claude-<会話の 4 文字>-<作業名> にした。rex_exec が自分で閉じるようになったのに合わせて片付けの手順も直した（Ama の指摘）
 - 2026-12-06 writing:verify-before-explaining — 新規。エラーの原因をツールの説明文からの連想で断定して書いたので、原因や仕組みは一次情報で確かめてから書き、確かめていなければ推測と分かる形にする決まりを作った（Ama の指摘）
 - 2026-12-06 oci:mcp-portal — DCR が無く CIMD だけの upstream (ElevenLabs) を、自前の CIMD 文書の Worker と手動 OAuth で足す手順を書いた（Ama の依頼）
+- 2026-12-06 oci:mcp-portal — MCP を入れてと頼まれて OCI の Claude Code に claude mcp add で登録していたので、ポータルの upstream にするのが既定で claude mcp add は使わないと書いた（Ama の指摘）

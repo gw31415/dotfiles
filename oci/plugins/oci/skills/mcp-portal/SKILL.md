@@ -9,6 +9,10 @@ description: "Cloudflare Zero Trust の MCP サーバーポータル (mcp.amas.d
 
 mcp.amas.dev は Cloudflare Zero Trust の MCP サーバーポータル。claude.ai には「Amas mcp」と「Amas MCP Codemode」の 2 つのコネクタとして入っている。見え方はポータルの `code_mode` で決まる。`opt_in` なら「Amas mcp」は道具をそのまま並べ、「Amas MCP Codemode」(URL に `?codemode=search_and_execute`) は search / execute の 2 つだけを出す。`default_on` だと両方が search / execute だけになり (URL に `?codemode=off` を付けたコネクタを除く)、1 回だけの呼び出しをじかにできなくなる。使い分けは `reach` スキル。中身のサーバー (upstream) はダッシュボード側の設定で、dotfiles には無い。
 
+## MCP を入れるときの既定
+
+MCP サーバーはどのマシンの Claude Code にも `claude mcp add` で登録しない (~/.claude.json に入り、dotfiles に残らず、claude.ai からも見えない)。このポータルの upstream にして、claude.ai の 2 つのコネクタから使う。stdio だけのサーバーは OCI で HTTP にして常駐させ (宣言は `machine-config` スキル)、Tunnel と Access の内側に置いてから下の「サーバーを足す」に進む。
+
 ## 前準備
 
 - Cloudflare のアカウントが 2 つあるので、`cf` は `CLOUDFLARE_ACCOUNT_ID` を指定して呼ぶ (値は `cf auth whoami` やダッシュボードの URL で確かめる)。
