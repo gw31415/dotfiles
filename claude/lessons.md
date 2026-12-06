@@ -16,3 +16,4 @@ self-improve スキル（`claude/plugins/dotfiles/skills/self-improve`）が、A
 - 2026-12-06 oci:mcp-portal — サーバーごとの Access アプリを既定の 24h で作っていて MCP が毎日切れたので、14 日で作ることと、ポータルのリフレッシュ 90 日の設定を保つことを書いた（Ama の依頼）
 - 2026-12-06 writing:one-tap-links — 別のスレッドの結果を中継する中で Web コンソールでの操作を URL 無しで頼んでいたので、中継・ToDo 列挙・サービス名に触れただけの依頼でも発火するよう 本文に「見落としやすい場面」を足し、App Store Connect などの URL を足した（Ama の指摘。description の変更はガードの語句に当たるため保留）
 - 2026-12-06 writing:one-tap-links — description を、Web コンソールでの操作の依頼・別エージェントの報告の中継・ToDo の列挙でも発火するよう広げた（ガードの語句に当たったため Ama に確認して承認を得た）
+- 2026-12-06 writing:one-tap-links — 外部のページでの操作を頼むとき、フォームに入れる文面も項目ごとにまとめて示すことを足した（Ama の指摘）
