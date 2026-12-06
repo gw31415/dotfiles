@@ -79,6 +79,13 @@
 #    - oci/ssh/sshd_config.d/00-pubkey-algorithms.conf → /etc/ssh/sshd_config.d/ (0644)、
 #      sudo sshd -t && sudo systemctl reload ssh
 #    - oci/ssh/ssh_config.d/passkey.conf → /etc/ssh/ssh_config.d/ (0644)
+# 12. RustXNG (手順 5) の外向きの通信を部屋の Pi から出す (2026-12-06。Pi が使えなければ直接出る):
+#    - sudo apt install squid
+#      oci/squid/squid.conf → /etc/squid/squid.conf (0644)。sudo squid -k parse && sudo systemctl restart squid
+#    - oci/systemd/rustxng.service.d/proxy.conf → /etc/systemd/system/rustxng.service.d/ (0644)
+#      sudo systemctl daemon-reload && sudo systemctl restart rustxng
+#    - Pi 側の tinyproxy は pi/deploy.py。Tailscale の policy で OCI から wakepi の tcp:8888 に届くこと。
+#    - どちらから出たか: sudo tail /var/log/squid/access.log (FIRST_PARENT_MISS/wakepi = Pi、HIER_DIRECT = 直接)
 #
 # ─── 置かないもの ─────────────────────────────────────────────────────
 # 秘密の値と、非公開ソフトウェア (Rex 等のクローズドベータ) の入手方法

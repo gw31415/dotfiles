@@ -122,7 +122,8 @@ if host.get_fact(Command, "dpkg-query -W -f '${Status}' mupdf-tools 2>/dev/null 
 apt.packages(
     name="パッケージ",
     # python3 は agent-gate、bluez は Hue。印刷は MuPDF を静的リンクした printer だけで動く。
-    packages=["tailscale", "bluez", "python3"],
+    # tinyproxy は OCI の RustXNG の外向きの通信を家の回線から出す口 (下の「tinyproxy」)。
+    packages=["tailscale", "bluez", "python3", "tinyproxy"],
     _sudo=True,
 )
 held = (host.get_fact(Command, "apt-mark showhold") or "").split()
@@ -383,6 +384,23 @@ systemd.service(
     service="tailnet-gate.service",
     restarted=True,
     _if=lambda: units[4].did_change() or bool(tailnet_gate_bin and tailnet_gate_bin.did_change()),
+    _sudo=True,
+)
+
+# ─── tinyproxy (OCI の RustXNG の検索を家の回線から出す口) ─────────────────
+# OCI の squid (oci/squid/squid.conf) が tailnet の wakepi:8888 に送ってくる。Pi が落ちていれば
+# squid が OCI から直接出すので、ここが止まっても検索は止まらない。tailnet からだけ受ける (設定の Allow)。
+tinyproxy_files = [
+    put("etc/tinyproxy/tinyproxy.conf"),
+    put("etc/systemd/system/tinyproxy.service.d/limits.conf"),
+]
+systemd.daemon_reload(name="daemon-reload (tinyproxy)", _if=tinyproxy_files[1].did_change, _sudo=True)
+systemd.service(name="tinyproxy", service="tinyproxy.service", running=True, enabled=True, _sudo=True)
+systemd.service(
+    name="tinyproxy を新しい設定で起動し直す",
+    service="tinyproxy.service",
+    restarted=True,
+    _if=lambda: any(f.did_change() for f in tinyproxy_files),
     _sudo=True,
 )
 
