@@ -169,10 +169,15 @@ func (r *relay) rexExec(ctx context.Context, a args) ([]content, error) {
 		return nil, err
 	}
 	t := parseCreated(server, label, into, created)
+	// From here on the terminal exists, so every way out of this call either
+	// removes it or leaves it to the reaper. A call the client cancels (it
+	// stopped waiting, or the portal gave up) would otherwise leave it behind.
+	reap := func() { go r.reapWhenDone(t, marker, reapLog(label)) }
 	deadline := time.Now().Add(time.Duration(wait * float64(time.Second)))
 	for {
 		code, out, err := r.rexRun(ctx, server, "", t.capture()...)
 		if err != nil {
+			reap()
 			return nil, err
 		}
 		if result, ok := exitResult(out, marker); code == 0 && ok {
@@ -181,7 +186,7 @@ func (r *relay) rexExec(ctx context.Context, a args) ([]content, error) {
 		}
 		if !time.Now().Before(deadline) {
 			log := reapLog(label)
-			go r.reapWhenDone(t, marker, log)
+			reap()
 			what := "session " + label
 			if t.window != "" {
 				what = "tab " + label + " of session " + into
@@ -190,6 +195,7 @@ func (r *relay) rexExec(ctx context.Context, a args) ([]content, error) {
 		}
 		select {
 		case <-ctx.Done():
+			reap()
 			return nil, ctx.Err()
 		case <-time.After(300 * time.Millisecond):
 		}
