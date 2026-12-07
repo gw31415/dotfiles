@@ -29,6 +29,8 @@ require 'presence'.setup {
 # ログインは :call mstdn#user#login('server', 'token')。トークンは ~/.cache/mstdn.vim/users.json に入る (dotfiles には置かない)。
 [[plugins]]
 repo = "gw31415/mstdn.vim@goda-port"
+# :e mstdn://... (BufReadCmd) を拾うので起動時に読む。plugin/mstdn.vim は autocmd とハイライトだけで軽い。
+start = true
 depends = "goda.vim"
 # rsplug の世代が変わってソースが変わったらバイナリを作り直す (nvim/lua/workarounds/goda_rsplug.lua)。
 lua_after = '''
