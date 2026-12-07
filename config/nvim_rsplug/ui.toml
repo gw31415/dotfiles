@@ -90,7 +90,9 @@ vim.api.nvim_create_autocmd('LspAttach', {
 })
 
 require 'ufo'.setup {
-    provider_selector = function ()
+    provider_selector = function (_, filetype)
+        -- goda-filer のバッファは折りたたまない (z 系は開閉に使う。nvim/after/ftplugin/goda_filer.lua)
+        if filetype == 'goda_filer' then return '' end
         return { 'treesitter', 'indent' }
     end,
     fold_virt_text_handler = function (virtText, lnum, endLnum, width, truncate)

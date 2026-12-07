@@ -59,14 +59,14 @@ function M.toggle()
     end
 end
 
--- カーソル行のファイルを、浮動ウィンドウを閉じて元のウィンドウで開く。
--- ディレクトリと、まだ保存していない行は goda-filer の select (開閉) に任せる。
+-- カーソル行を開く: ディレクトリはそこへ移動し (根にする)、ファイルは開く。開閉は z 系で別にする。
+-- 浮動ウィンドウのファイルは、浮動ウィンドウを閉じてから元のウィンドウで開く。
 function M.select()
     local filer = require 'goda_filer'
     local e = filer.entry()
-    if not (M.is_float() and e and not e.dir) then
-        return filer.run 'select'
-    end
+    if not e then return end
+    if e.dir then return filer.run 'enter' end
+    if not M.is_float() then return filer.run 'select' end
     M.close()
     if e.local_path then
         vim.cmd.edit(vim.fn.fnameescape(e.local_path))
