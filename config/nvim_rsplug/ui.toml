@@ -34,25 +34,13 @@ local function indent()
     return '' .. (vim.bo.expandtab and vim.bo.shiftwidth .. ' 󱁐' or vim.bo.tabstop .. ' ')
 end
 
-vim.api.nvim_create_autocmd('User', {
-    pattern = 'GodaFilerModified',
-    callback = function () require 'lualine'.refresh() end
-})
-
 require 'lualine'.setup {
     options = {
         globalstatus = true
     },
     sections = {
         lualine_b = { macro_state, 'branch', 'diff', 'diagnostics' },
-        lualine_c = { {
-            'filename',
-            -- goda-filer の [+] ('modified') は最後のバッファにしか付かないので、
-            -- 保存していない編集があることは b:goda_filer_modified で出す
-            fmt = function (s)
-                return (vim.b.goda_filer_modified and not vim.bo.modified) and s .. ' [+]' or s
-            end
-        } },
+        lualine_c = { 'filename' },
         lualine_x = { 'encoding', 'fileformat', indent, 'filetype' },
         lualine_y = { 'progress', search_count }
     },
