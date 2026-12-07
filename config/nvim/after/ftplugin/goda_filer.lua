@@ -52,7 +52,7 @@ map('<Esc>', function ()
     if float.is_float() then float.close() end
 end, 'goda-filer: 閉じる')
 
--- git: (変更の一覧) のバッファでは、< でステージ、> でステージを外す (lua/filer_git.lua。2026-12-07 Ama)。
+-- gitstatus: (変更の一覧) のバッファでは、< でステージ、> でステージを外す (lua/filer_git.lua。2026-12-07 Ama)。
 -- オペレータなので <ip・>j・ビジュアルの範囲にも効き、<<・>> は1行 (数を付けるとその行数)。
 -- 書き換えるのは行の頭の状態2文字だけで、:w で git が動く。ここでは行を段で動かす <<・>> は使わない。
 local git_ops = {}

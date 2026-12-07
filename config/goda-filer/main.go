@@ -1,5 +1,5 @@
 // goda-filer.vim の設定 (g:goda_filer#config_dir。nvim_rsplug/filer.toml で指す)。
-// goda-filer.vim の config/ を元に、rclone の archive バックエンドと ssh:・sftp:・git: のドメインを足したもの。
+// goda-filer.vim の config/ を元に、rclone の archive バックエンドと ssh:・sftp:・gitstatus: のドメインを足したもの。
 // アーカイブ (rclone の archive が読めるもの: .zip と .sqfs) は rclone::archive,remote='/path/x.zip': として
 // 読むだけで開く (filer.toml のハイジャック)。tar は rclone の archive に無い (rclone v1.76.0)。
 //
@@ -46,14 +46,14 @@ func main() {
 			"rclone": archiveReadOnly(rclonefs.Opener()), // rclone:drive:photos、rclone.conf のリモートも
 			"ssh":    sshOpener(),                        // ssh:oci:/srv (~/.ssh/config の Host)
 			"sftp":   sftpOpener(),                       // sftp:me@example.com:/srv
-			// git:~/src/proj は変更のあるファイルの一覧。行の文字は状態の2文字 (XY) で、書き換えて
+			// gitstatus:~/src/proj は変更のあるファイルの一覧。行の文字は状態の2文字 (XY) で、書き換えて
 			// 保存するとステージする・外す・変更を捨てる。行を消すと HEAD に戻す (goda-filer.vim の docs/gitstatus.md)。
-			"git": gitstatus.Opener(),
+			"gitstatus": gitstatus.Opener(),
 		},
 		// A delete of a local file goes to the trash (leave it out for
 		// deletes for good).
 		Trashes: []plugins.Trash{trash.New()},
-		// The entries in a Git work tree show their status. gitstatus.Marker() は git: のバッファの
+		// The entries in a Git work tree show their status. gitstatus.Marker() は gitstatus: のバッファの
 		// 印を出し、そこでは git.New() に印を付けさせないので先に置く。
 		Markers: []plugins.Marker{gitstatus.Marker(), git.New()},
 		// 保存できない編集 (同じ場所に2行など) を言語サーバーで出す (lspReporters)。

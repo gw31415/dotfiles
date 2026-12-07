@@ -1,7 +1,7 @@
--- goda-filer の git: (変更の一覧) のバッファで、行の頭の状態2文字 (XY。空きは .) を書き換える
+-- goda-filer の gitstatus: (変更の一覧) のバッファで、行の頭の状態2文字 (XY。空きは .) を書き換える
 -- オペレータ。< でステージ、> でステージを外す (GinStatus の <<・>> と同じ向き)。
 -- 書き換えるのは文字だけで、保存 (:w) したときに goda-filer が git を動かす。行は動かない。
--- 割り当ては after/ftplugin/goda_filer.lua (git: のバッファだけ)。
+-- 割り当ては after/ftplugin/goda_filer.lua (gitstatus: のバッファだけ)。
 local M = {}
 
 local function letter(c)
@@ -71,10 +71,10 @@ local op = require 'operator'
 M.stage = op.create(function (_, first, last) apply(staged, first, last) end, { stay_cursor = true })
 M.unstage = op.create(function (_, first, last) apply(unstaged, first, last) end, { stay_cursor = true })
 
--- buf が git: のファイラか。
+-- buf が gitstatus: のファイラか。
 function M.is_git(buf)
     local st = require 'goda_filer'.bufs[buf]
-    return st ~= nil and st.root ~= nil and st.root.labeled and (st.spec or ''):match('^git:') ~= nil
+    return st ~= nil and st.root ~= nil and st.root.labeled and (st.spec or ''):match('^gitstatus:') ~= nil
 end
 
 return M

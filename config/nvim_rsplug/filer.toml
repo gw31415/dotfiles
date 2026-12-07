@@ -6,16 +6,16 @@
 #   - アーカイブ: ローカルの *.zip・*.sqfs を開いたら、中身を goda-filer で開く (rclone の archive で読む。rclone が読めるのはこの2つで、
 #     tar は無い。rclone v1.76.0)。zipPlugin は lib.toml で止めてある。
 #   - 開くバッファと名前: goda-filer は spec を開くとき User GodaFilerOpen を出すだけで、名前は nvim/lua/filer_route.lua が決める
-#     (ディレクトリは goda-filer://spec、ファイルは作業ディレクトリからの相対パスか goda-filer-file://spec)。
-#   - URL 風の open: :edit goda-filer://spec・goda-filer-file://spec で開く。:restart でセッションを戻すときにも要る。
+#     (Git の変更の一覧は gitstatus://~/src/proj:、ほかのディレクトリは goda-filer://spec、ファイルは作業ディレクトリからの相対パスか goda-filer-file://spec)。
+#   - URL 風の open: :edit goda-filer://spec・goda-filer-file://spec・gitstatus://~/src/proj で開く。:restart でセッションを戻すときにも要る。
 #   - SSH・SFTP: ssh:HOST:/path (~/.ssh/config の Host で、手元の ssh で入る)・sftp:user@host:/path (rclone の中の SSH、
 #     ssh-agent の鍵)・rclone:名前:/path (rclone config で作ったリモート)。ドメインは config/goda-filer/main.go。秘密は書かない。
 #     例: :call goda_filer#open('ssh:myhost:/srv')
 # spec はドメインが要る (local:/home/me・rclone:gdrive:docs)。設定 (Go) は config/goda-filer に置く: goda-filer.vim の
-# 既定の config/main.go (local・rclone のドメイン、ゴミ箱、Git の状態) に rclone の archive と ssh:・sftp:・git: (変更の一覧) のドメインを足したもの。
+# 既定の config/main.go (local・rclone のドメイン、ゴミ箱、Git の状態) に rclone の archive と ssh:・sftp:・gitstatus: (変更の一覧) のドメインを足したもの。
 # アイコンは goda-filer.vim の Lua のプラグインとして nvim/lua/goda_filer/plugins/mini_icons.lua に置く。
 # require 'goda_filer' で読むと rsplug は depends (goda.vim) を読まないので、どちらも goda_filer#open・goda_filer#open_file
-# (on_func) から呼ぶ。ディレクトリか goda-filer:// を開くまで読まない。
+# (on_func) から呼ぶ。ディレクトリか goda-filer://・gitstatus:// を開くまで読まない。
 [[plugins]]
 repo = "gw31415/goda-filer.vim"
 depends = "goda.vim"
@@ -131,23 +131,19 @@ vim.api.nvim_create_autocmd('User', {
 })
 
 -- URL 風の open。goda-filer://spec (2つ目からは "spec (n)") はファイラ、goda-filer-file://spec は
--- ローカルのパスの無いファイル (rclone のリモート) を、そのバッファに読む。spec は local:~/src・rclone:gdrive:docs のように書く。
--- goda-filer が自分で作ったバッファは自分で読み直すので、ここに来るのは :edit で名前を打ったときと
--- :restart・セッションの復元で空のバッファから読むとき。
+-- ローカルのパスの無いファイル (rclone のリモート) を、gitstatus://~/src/proj は Git の変更の一覧を、
+-- そのバッファに読む (nvim/lua/filer_route.lua)。spec は local:~/src・rclone:gdrive:docs のように書く。
+-- goda-filer が自分で作ったバッファは自分で読み直すので、ここに来るのは :edit で名前を打ったときと、
+-- goda-filer が開きたい spec を上の GodaFilerOpen で :edit したとき、セッションの復元で読まずに置いたバッファに入ったとき。
 vim.api.nvim_create_autocmd('BufReadCmd', {
     group = group,
-    pattern = 'goda-filer://*',
-    callback = function (args)
-        local spec = args.match:gsub('^goda%-filer://', ''):gsub(' %(%d+%)$', '')
-        vim.fn['goda_filer#open'](spec, { buf = args.buf })
-    end,
+    pattern = { 'goda-filer://*', 'goda-filer-file://*', 'gitstatus://*' },
+    callback = function (args) require 'filer_route'.read(args.buf) end,
 })
-vim.api.nvim_create_autocmd('BufReadCmd', {
+-- :restart (ZR) とセッションの復元で、ウィンドウに出ていたファイラは空のまま戻る (BufReadCmd が走らない) ので読み直す。
+vim.api.nvim_create_autocmd('SessionLoadPost', {
     group = group,
-    pattern = 'goda-filer-file://*',
-    callback = function (args)
-        vim.fn['goda_filer#open_file'](args.match:gsub('^goda%-filer%-file://', ''), { buf = args.buf })
-    end,
+    callback = function () require 'filer_route'.restore() end,
 })
 '''
 # rsplug は更新のたびにプラグインの置き場所を変えるので、goda.vim の自動ビルドが
