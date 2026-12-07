@@ -14,7 +14,7 @@ vim.bo.expandtab = true
 local function no_fold()
     vim.opt_local.foldenable = false
     vim.opt_local.foldcolumn = '0'
-    -- goda-filer-git-status.vim のサイン (ステージと作業ツリーの2列)。問題のサインが重なれば3列に
+    -- goda-filer の git_status のサイン (ステージと作業ツリーの2列)。問題のサインが重なれば3列に
     vim.opt_local.signcolumn = 'auto:2-3'
 end
 no_fold()

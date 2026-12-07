@@ -48,8 +48,8 @@ func main() {
 		// A delete of a local file goes to the trash (leave it out for
 		// deletes for good).
 		Trashes: []plugins.Trash{trash.New()},
-		// Git の状態は goda-filer-git-status.vim (nvim_rsplug/filer.toml) がサイン列に出すので、
-		// goda-filer の組み込みの印 (plugins/git) は使わない。
+		// Git の状態は Lua の組み込みのプラグイン git_status (nvim_rsplug/filer.toml の
+		// g:goda_filer_git_status) がサイン列に出すので、Go の印 (plugins/git) は使わない。
 		// 保存できない編集 (同じ場所に2行など) を言語サーバーで出す (lspReporters)。
 		Reporters: lspReporters(),
 	}))

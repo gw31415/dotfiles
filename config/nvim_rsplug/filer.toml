@@ -13,7 +13,7 @@
 #     例: :call goda_filer#open('ssh:myhost:/srv')
 # spec はドメインが要る (local:/home/me・rclone:gdrive:docs)。設定 (Go) は config/goda-filer に置く: goda-filer.vim の
 # 既定の config/main.go (local・rclone のドメイン、ゴミ箱、Git の状態) に rclone の archive と ssh:・sftp: のドメインを足し、
-# Git の状態の印を外したもの (下の goda-filer-git-status.vim が出す)。
+# Git の状態の印を外したもの (代わりに組み込みの Lua のプラグイン git_status がサイン列に出す)。
 # アイコンは goda-filer.vim の Lua のプラグインとして nvim/lua/goda_filer/plugins/mini_icons.lua に置く。
 # require 'goda_filer' で読むと rsplug は depends (goda.vim) を読まないので、どちらも goda_filer#open・goda_filer#open_file
 # (on_func) から呼ぶ。ディレクトリか goda-filer:// を開くまで読まない。
@@ -31,6 +31,10 @@ vim.g.goda_filer_diagnostics = 'none'
 vim.env.GODA_FILER_LSP = 'unix:' .. vim.fs.joinpath(vim.env.XDG_RUNTIME_DIR or vim.uv.os_tmpdir(),
     ('goda-filer-%d'):format(vim.uv.getuid()), ('filer-%d.sock'):format(vim.fn.getpid()))
 vim.lsp.enable 'goda_filer'
+
+-- Git の状態をサイン列に出す (goda-filer の組み込みのプラグイン git_status。左がステージ、右が作業ツリー。2026-12-07 Ama)。
+-- Go の印 (plugins/git) の代わりで、config/goda-filer/main.go ではそれを外してある。サイン列の幅は nvim/after/ftplugin/goda_filer.lua。
+vim.g.goda_filer_git_status = true
 
 -- 作業ディレクトリを浮動ウィンドウで開く・閉じる (fyler の <c-n> と同じ)
 vim.keymap.set('n', '<c-n>', function () require 'filer_float'.toggle() end, { desc = 'Toggle goda-filer' })
@@ -146,11 +150,3 @@ vim.api.nvim_create_autocmd('BufReadCmd', {
 lua_after = '''
 require 'workarounds.goda_rsplug'.rebuild_if_moved 'filer'
 '''
-
-# goda-filer のバッファで、各項目の Git の状態をサイン列に出す (左がステージ、右が作業ツリー。oil-git-status 風)。
-# goda-filer の組み込みの印 (plugins/git) の代わりで、config/goda-filer/main.go ではそれを外してある。
-# サイン列の幅は nvim/after/ftplugin/goda_filer.lua。非公開なので rsplug-gh で取る。
-[[plugins]]
-repo = "gw31415/goda-filer-git-status.vim"
-on_ft = "goda_filer"
-
