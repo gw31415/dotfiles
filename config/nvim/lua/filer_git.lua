@@ -88,6 +88,11 @@ function M.toggle()
     local buf = vim.api.nvim_get_current_buf()
     local st = filer.bufs[buf]
     if not (st and st.spec) then return end
+    -- バックエンドが別の見え方を持つもの (コミットのツリー全体 gittree: と変わったファイルだけ gitdiff:) は、
+    -- goda-filer の <Plug>(goda-filer-alternate) で行き来する (2026-12-07 Ama)。
+    if st.root and st.root.alternate then
+        return vim.api.nvim_feedkeys(vim.keycode '<Plug>(goda-filer-alternate)', 'm', false)
+    end
     local e = filer.entry()
     local target, path
     if M.is_git(buf) then
@@ -99,7 +104,7 @@ function M.toggle()
         path = e and e.local_path
         target = 'gitstatus:' .. st.spec:sub(#'local:' + 1)
     else
-        return vim.notify('gs は local: と gitstatus: のファイラで使う', vim.log.levels.WARN)
+        return vim.notify('gs は local:・gitstatus:・gittree:・gitdiff: のファイラで使う', vim.log.levels.WARN)
     end
     local new = vim.fn['goda_filer#open'](target)
     if new == vim.NIL or new == nil or not path then return end

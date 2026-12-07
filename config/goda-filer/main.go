@@ -1,5 +1,6 @@
 // goda-filer.vim の設定 (g:goda_filer#config_dir。nvim_rsplug/filer.toml で指す)。
-// goda-filer.vim の config/ を元に、rclone の archive バックエンドと ssh:・sftp:・gitstatus: のドメインを足したもの。
+// goda-filer.vim の config/ を元に、rclone の archive バックエンドと ssh:・sftp:・gitstatus:・gitlog:・gittree:・gitdiff: の
+// ドメインを足したもの。
 // アーカイブ (rclone の archive が読めるもの: .zip と .sqfs) は rclone::archive,remote='/path/x.zip': として
 // 読むだけで開く (filer.toml のハイジャック)。tar は rclone の archive に無い (rclone v1.76.0)。
 //
@@ -21,6 +22,7 @@ import (
 	"github.com/gw31415/goda-filer.vim/godafiler"
 	"github.com/gw31415/goda-filer.vim/plugins"
 	"github.com/gw31415/goda-filer.vim/plugins/git"
+	"github.com/gw31415/goda-filer.vim/plugins/gitlog"
 	"github.com/gw31415/goda-filer.vim/plugins/gitstatus"
 	"github.com/gw31415/goda-filer.vim/plugins/local"
 	"github.com/gw31415/goda-filer.vim/plugins/lsp"
@@ -39,6 +41,9 @@ import (
 )
 
 func main() {
+	// Git の履歴 (読むだけ)。gitlog:~/src/proj はコミットの一覧で、<CR> でそのコミットのツリー全体
+	// (gittree:~/src/proj:main) へ、gs で変わったファイルだけ (gitdiff:) と行き来する (goda-filer.vim の docs/gitlog.md)。
+	gl := gitlog.Domains{Log: "gitlog", Tree: "gittree", Changes: "gitdiff"}
 	host.Main(godafiler.Plugin(godafiler.Options{
 		// Backends: the specs "domain:path". Every spec names its backend.
 		Backends: map[string]backend.Opener{
@@ -49,13 +54,17 @@ func main() {
 			// gitstatus:~/src/proj は変更のあるファイルの一覧。行の文字は状態の2文字 (XY) で、書き換えて
 			// 保存するとステージする・外す・変更を捨てる。行を消すと HEAD に戻す (goda-filer.vim の docs/gitstatus.md)。
 			"gitstatus": gitstatus.Opener(),
+			gl.Log:      gl.LogOpener(),
+			gl.Tree:     gl.TreeOpener(),
+			gl.Changes:  gl.ChangesOpener(),
 		},
 		// A delete of a local file goes to the trash (leave it out for
 		// deletes for good).
 		Trashes: []plugins.Trash{trash.New()},
 		// The entries in a Git work tree show their status. gitstatus.Marker() は gitstatus: のバッファの
-		// 印を出し、そこでは git.New() に印を付けさせないので先に置く。
-		Markers: []plugins.Marker{gitstatus.Marker(), git.New()},
+		// 印を出し、そこでは git.New() に印を付けさせないので先に置く。gitlog.Marker() はコミットで変わったファイルの
+		// 文字 (A・M・D・R) と、コミットのブランチ・タグを出す。
+		Markers: []plugins.Marker{gitstatus.Marker(), gitlog.Marker(), git.New()},
 		// 保存できない編集 (同じ場所に2行など) を言語サーバーで出す (lspReporters)。
 		Reporters: lspReporters(),
 	}))
