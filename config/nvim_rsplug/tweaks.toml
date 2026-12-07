@@ -326,6 +326,10 @@ local function smart_path(bufnr)
 
 	return path
 end
+vim.api.nvim_create_autocmd('User', {
+	pattern = 'GodaFilerModified',
+	callback = function () require 'incline'.refresh() end
+})
 require 'incline'.setup {
 	hide = {
 		cursorline = true
@@ -337,7 +341,8 @@ require 'incline'.setup {
 	render = function (props)
 		local filename = smart_path(props.buf)
 		local ft_icon, ft_color = devicons.get_icon_color(filename)
-		local modified = vim.bo[props.buf].modified
+		-- goda-filer のバッファは最後の1つ以外 'modified' が付かないので b:goda_filer_modified も見る
+		local modified = vim.bo[props.buf].modified or vim.b[props.buf].goda_filer_modified == true
 		local res = {
 			ft_icon and { ' ', ft_icon, ' ', guibg = ft_color, guifg = helpers.contrast_color(ft_color) } or '', ' ',
 			{ filename, gui = modified and 'bold,italic' or 'bold' }
