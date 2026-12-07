@@ -33,6 +33,10 @@ function M.toggle()
     local height = math.floor((vim.o.lines - vim.o.cmdheight) * 0.8)
     local scratch = vim.api.nvim_create_buf(false, true)
     vim.bo[scratch].bufhidden = 'wipe'
+    -- 空で名前の無いバッファは :edit が使い回す (Vim の仕様) ので、名前を付けておく。付けないと
+    -- goda-filer が開く :edit がこのバッファをファイラにし、下の判定で開けなかったとして閉じる
+    -- (ファイラのバッファが残っていない最初の <c-n> が効かなかった)。
+    vim.api.nvim_buf_set_name(scratch, ('goda-filer-float-%d'):format(scratch))
     float.win = vim.api.nvim_open_win(scratch, true, {
         relative = 'editor',
         width = width,
