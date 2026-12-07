@@ -111,22 +111,15 @@ vim.keymap.set(
 
 # goda-filer.vim (ディレクトリをバッファとして編集する、goda.vim のファイラ)。
 # ディレクトリを開いたら (:edit .・nvim dir) これで開く。netrw の代わりで、netrw は lib.toml で止めてある。
-# この「既定のエクスプローラ」とアイコンは goda-filer.vim には入れず、ここに書く (2026-12-07 Ama。今後別のプラグインにする)。
-# ゴミ箱は goda-filer.vim の組み込みプラグイン (plugins/trash)。
+# この「既定のエクスプローラ」は goda-filer.vim には入れず、ここに書く (2026-12-07 Ama。今後別のプラグインにする)。
+# アイコンは goda-filer.vim の Lua のプラグインとして nvim/lua/goda_filer/plugins/mini_icons.lua に置く。
+# ゴミ箱と Git の状態は goda-filer.vim の組み込みのプラグイン (plugins/trash・plugins/git)。
 # require 'goda_filer' で rsplug が読むので、ディレクトリを開くか :GodaFiler まで読まない。
 [[plugins]]
 repo = "gw31415/goda-filer.vim"
 depends = "goda.vim"
 on_cmd = "GodaFiler"
 lua_start = '''
--- アイコンは mini.icons から (goda-filer.vim の g:goda_filer_icon。core はアイコンを持たない)。
--- goda-filer が項目を描くたびに呼ぶので、mini.icons もそのとき初めて読む。
-vim.g.goda_filer_icon = function (e)
-    if not _G.MiniIcons then require 'mini.icons'.setup() end
-    local icon, hl = MiniIcons.get(e.dir and 'directory' or 'file', e.name)
-    return { icon, hl }
-end
-
 local group = vim.api.nvim_create_augroup('goda_filer_explorer', {})
 
 -- ディレクトリのバッファ buf を、そのウィンドウで goda-filer に開き直して消す。
