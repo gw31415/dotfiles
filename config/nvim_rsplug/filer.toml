@@ -12,8 +12,7 @@
 #     ssh-agent の鍵)・rclone:名前:/path (rclone config で作ったリモート)。ドメインは config/goda-filer/main.go。秘密は書かない。
 #     例: :call goda_filer#open('ssh:myhost:/srv')
 # spec はドメインが要る (local:/home/me・rclone:gdrive:docs)。設定 (Go) は config/goda-filer に置く: goda-filer.vim の
-# 既定の config/main.go (local・rclone のドメイン、ゴミ箱、Git の状態) に rclone の archive と ssh:・sftp: のドメインを足し、
-# Git の状態の印を外したもの (代わりに組み込みの Lua のプラグイン git_status がサイン列に出す)。
+# 既定の config/main.go (local・rclone のドメイン、ゴミ箱、Git の状態) に rclone の archive と ssh:・sftp: のドメインを足したもの。
 # アイコンは goda-filer.vim の Lua のプラグインとして nvim/lua/goda_filer/plugins/mini_icons.lua に置く。
 # require 'goda_filer' で読むと rsplug は depends (goda.vim) を読まないので、どちらも goda_filer#open・goda_filer#open_file
 # (on_func) から呼ぶ。ディレクトリか goda-filer:// を開くまで読まない。
@@ -41,10 +40,6 @@ vim.api.nvim_create_autocmd('FileType', {
 })
 -- 終わるときにソケットを消す (Neovim ごとの名前なので、残すとたまる)。
 vim.api.nvim_create_autocmd('VimLeavePre', { callback = function () os.remove(lsp_sock) end })
-
--- Git の状態をサイン列に出す (goda-filer の組み込みのプラグイン git_status。左がステージ、右が作業ツリー。2026-12-07 Ama)。
--- Go の印 (plugins/git) の代わりで、config/goda-filer/main.go ではそれを外してある。サイン列の幅は nvim/after/ftplugin/goda_filer.lua。
-vim.g.goda_filer_git_status = true
 
 -- 作業ディレクトリを浮動ウィンドウで開く・閉じる (fyler の <c-n> と同じ)
 vim.keymap.set('n', '<c-n>', function () require 'filer_float'.toggle() end, { desc = 'Toggle goda-filer' })

@@ -1,5 +1,5 @@
 // goda-filer.vim の設定 (g:goda_filer#config_dir。nvim_rsplug/filer.toml で指す)。
-// goda-filer.vim の config/ を元に、rclone の archive バックエンドと ssh:・sftp: のドメインを足し、Git の印を外したもの。
+// goda-filer.vim の config/ を元に、rclone の archive バックエンドと ssh:・sftp: のドメインを足したもの。
 // アーカイブ (rclone の archive が読めるもの: .zip と .sqfs) は rclone::archive,remote='/path/x.zip': として
 // 読むだけで開く (filer.toml のハイジャック)。tar は rclone の archive に無い (rclone v1.76.0)。
 //
@@ -20,6 +20,7 @@ import (
 	"github.com/gw31415/goda-filer.vim/backend"
 	"github.com/gw31415/goda-filer.vim/godafiler"
 	"github.com/gw31415/goda-filer.vim/plugins"
+	"github.com/gw31415/goda-filer.vim/plugins/git"
 	"github.com/gw31415/goda-filer.vim/plugins/local"
 	"github.com/gw31415/goda-filer.vim/plugins/lsp"
 	"github.com/gw31415/goda-filer.vim/plugins/rclonefs"
@@ -48,8 +49,8 @@ func main() {
 		// A delete of a local file goes to the trash (leave it out for
 		// deletes for good).
 		Trashes: []plugins.Trash{trash.New()},
-		// Git の状態は Lua の組み込みのプラグイン git_status (nvim_rsplug/filer.toml の
-		// g:goda_filer_git_status) がサイン列に出すので、Go の印 (plugins/git) は使わない。
+		// The entries in a Git work tree show their status.
+		Markers: []plugins.Marker{git.New()},
 		// 保存できない編集 (同じ場所に2行など) を言語サーバーで出す (lspReporters)。
 		Reporters: lspReporters(),
 	}))
