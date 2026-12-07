@@ -135,6 +135,8 @@ exec_start = "/usr/local/bin/mise run nvim:goda-watch"
 environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
 working_directory = "{{ env.HOME }}"
 restart = "on-failure"
+# watchexec を入れる前に起動したときなどに、すぐ諦めないよう間を空けて起動し直す
+restart_sec = "10s"
 
 # goda-skk の辞書サーバー neoskkd (config.toml の tasks.neoskkd)。OCI では共有の SKK サーバー (skkserv) は使わない。
 # ユーザー辞書の同期を tailnet の IP:1179 で受ける (NEOSKKD_SYNC_LISTEN。Mac などがつなぎに来る)。

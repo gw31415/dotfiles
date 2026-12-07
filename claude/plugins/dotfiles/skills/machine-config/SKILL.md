@@ -34,7 +34,7 @@ module はマシンごとの git 管理外のファイル `miserc.local.toml`（
 | mise のタスク（ビルドや起動の手順） | `[tasks.<名前>]` |
 | fish のプラグイン | `config/fish/pez.toml` を `pez` で変え、`pez-lock.toml` もコミット |
 | Neovim のプラグイン | `config/nvim_rsplug/*.toml`（rsplug-watch が拾って再ビルドする） |
-| goda.vim 系の設定（Go のモジュール） | `config/goda-*/`。`go build` の成果物はコミットしない。当てたマシンでは常駐の goda-watch が 30 秒以内にバイナリを作り直す。すぐ使うなら `mise run nvim:goda-build` |
+| goda.vim 系の設定（Go のモジュール） | `config/goda-*/`。`go build` の成果物はコミットしない。当てたマシンでは常駐の goda-watch が変更を拾って 2 秒ほどでバイナリを作り直す。すぐ使うなら `mise run nvim:goda-build` |
 | Mac の Homebrew・cask・App Store | `config.macos.toml` の `[bootstrap.packages]` |
 | Mac の defaults | `[bootstrap.macos.defaults]`（反映に再ログインや `killall Dock Finder` が要るものがある） |
 | Mac の常駐（ユーザー） | `[bootstrap.macos.launchd.agents.<名前>]` |
