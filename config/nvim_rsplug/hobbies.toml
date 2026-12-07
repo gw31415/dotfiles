@@ -1,28 +1,30 @@
 # Discord Rich Presence
-[[plugins]]
-repo = "andweeb/presence.nvim"
-on_event = "VeryLazy"
-lua_after = '''
-require 'presence'.setup {
-    auto_update         = true,
-    neovim_image_text   = 'The One True Text Editor',
-    main_image          = 'neovim',
-    log_level           = nil,
-    debounce_timeout    = 10,
-    enable_line_number  = false,
-    blacklist           = {},
-    buttons             = true,
-    file_assets         = {},
-    show_time           = true,
-    editing_text        = 'Editing %s',
-    file_explorer_text  = 'Browsing %s',
-    git_commit_text     = 'Committing changes',
-    plugin_manager_text = 'Managing plugins',
-    reading_text        = 'Reading %s',
-    workspace_text      = 'Working on %s',
-    line_number_text    = 'Line %s out of %s'
-}
-'''
+# 止めている (2026-12-07 Ama): ほかの nvim のサーバーソケットへつなぐ pipe を閉じず (call_remote_nvim_instance)、
+# nvim が増えるほど開いたままの接続が溜まって Mac 全体の fd が尽きた。
+# [[plugins]]
+# repo = "andweeb/presence.nvim"
+# on_event = "VeryLazy"
+# lua_after = '''
+# require 'presence'.setup {
+#     auto_update         = true,
+#     neovim_image_text   = 'The One True Text Editor',
+#     main_image          = 'neovim',
+#     log_level           = nil,
+#     debounce_timeout    = 10,
+#     enable_line_number  = false,
+#     blacklist           = {},
+#     buttons             = true,
+#     file_assets         = {},
+#     show_time           = true,
+#     editing_text        = 'Editing %s',
+#     file_explorer_text  = 'Browsing %s',
+#     git_commit_text     = 'Committing changes',
+#     plugin_manager_text = 'Managing plugins',
+#     reading_text        = 'Reading %s',
+#     workspace_text      = 'Working on %s',
+#     line_number_text    = 'Line %s out of %s'
+# }
+# '''
 
 # Mastodon クライアント。:e mstdn://user@server/home でタイムラインを開く。
 # ログインは :call mstdn#user#login('mstdn.jp') (トークンは伏せて尋ねられる)。トークンは ~/.cache/mstdn.vim/users.json に入る (dotfiles には置かない)。
