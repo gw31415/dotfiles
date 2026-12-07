@@ -2,6 +2,11 @@
 -- goda-filer の既定 (ftplugin/goda_filer.vim) は <CR>・-・za・zc・zM・gx・<C-l> で、ここではそれに足す。
 -- 浮動ウィンドウ (<c-n>。lua/filer_float.lua) での開き方もここで決める。
 local float = require 'filer_float'
+
+-- goda-filer は1段を空白2つで書く。>>・<< で1段ずつ動かし、indent-blankline (tweaks.toml) の
+-- ガイドを段に合わせる (fyler の indent_guides の代わり)。
+vim.bo.shiftwidth = 2
+vim.bo.expandtab = true
 local function map(lhs, rhs, desc)
     vim.keymap.set('n', lhs, rhs, { buffer = true, nowait = true, desc = desc })
 end
@@ -28,6 +33,7 @@ map('<Esc>', function ()
     if float.is_float() then float.close() end
 end, 'goda-filer: 閉じる')
 
-vim.b.undo_ftplugin = (vim.b.undo_ftplugin or '')
+local undo = 'setlocal shiftwidth< expandtab<'
     .. '| silent! nunmap <buffer> <CR>| silent! nunmap <buffer> gf| silent! nunmap <buffer> cx'
     .. '| silent! nunmap <buffer> g.| silent! nunmap <buffer> =| silent! nunmap <buffer> <Esc>'
+vim.b.undo_ftplugin = (vim.b.undo_ftplugin or '') == '' and undo or vim.b.undo_ftplugin .. '| ' .. undo
