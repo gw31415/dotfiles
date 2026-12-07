@@ -4,7 +4,8 @@ vim.loader.enable()
 -- 起動前に効かせるものは各 TOML の lua_start、起動後でよいものは lua/init_lazy.lua に置く。
 dofile(vim.fn.expand '~/.cache/rsplug/init.lua')
 
--- emmylua_ls に今の世代のプラグインだけを読ませる (lua/workarounds/emmylua_library.lua)。
+-- WORKAROUND: rsplug.nvim#80 までのつなぎ。emmylua_ls に今の世代のプラグインだけを読ませる
+-- (lua/workarounds/emmylua_library.lua)。#80 が入ったら、そのファイルの「消すとき」に従ってこの行も消す
 require 'workarounds.emmylua_library'.setup()
 
 -- rsplug --watch (LaunchAgent / systemd) が新しい世代を公開したら知らせる。

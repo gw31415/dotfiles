@@ -8,6 +8,7 @@ if cache_home == nil or cache_home == '' then
 end
 -- rsplug が ~/.cache/rsplug/pack/_gen/opt/<hash>/lua/ 以下に展開した
 -- プラグイン群を library に追加し、require 'plugin-name' を解決する。
+-- WORKAROUND: rsplug.nvim#80 までのつなぎ (消し方は config/nvim/lua/workarounds/emmylua_library.lua)。
 -- Neovim から起動したときは、その Neovim の世代のディレクトリだけが
 -- EMMYLUA_RSPLUG_LIBRARY に ':' 区切りで入る (config/nvim/lua/workarounds/emmylua_library.lua)。
 -- 無いときは保持中の全世代が並ぶ opt を丸ごと読む (重い)。
