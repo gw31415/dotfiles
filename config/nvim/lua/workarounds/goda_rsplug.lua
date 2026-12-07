@@ -265,7 +265,7 @@ end
 --- autoload/goda_{name}.vim に goda_{name}#build() を持つプラグインを探し、本体を先に、
 --- rsplug と同じ手順 (lua_before → packadd → lua_after) で読み込む。
 --- lua_after の rebuild_if_moved が場所の変化を、ここでは goda#outdated() がソースの変化を見る。
---- watch_rebuild() が立てる裏の headless Neovim から呼ぶ。失敗が無ければ true。
+--- watch_rebuild() が立てる裏の headless Neovim (_rebuild_child) から呼ぶ。失敗が無ければ true。
 ---@return boolean
 function M.build_stale()
     local function say(msg) io.stdout:write(msg .. '\n') end
@@ -389,9 +389,21 @@ end
 
 local running, pending = false, false
 
+--- 裏の headless Neovim の中身: build_stale() を流し、うまくいけば印を残す。
+--- 作り直しの印 (LOCK) を外すのもここ (立てた Neovim が先に閉じても最後まで流れるように)。
+function M._rebuild_child()
+    local ok = M.build_stale()
+    if ok and vim.env.GODA_REBUILD_SIG then
+        pcall(vim.fn.writefile, { vim.env.GODA_REBUILD_SIG }, SIG)
+    end
+    unlock()
+    vim.cmd(ok and 'qa!' or 'cq')
+end
+
 --- 前の作り直しから印が変わっていれば、裏の headless Neovim で build_stale() を流す。
 --- 裏の Neovim は今公開されている世代で起動するので、この Neovim が古い世代でも
---- 新しい世代のソースで作り直す。出力は stdpath('log')/goda-rebuild.log に。
+--- 新しい世代のソースで作り直す。この Neovim を閉じても止まらない (detach)。
+--- 出力は stdpath('log')/goda-rebuild.log に。
 local function rebuild()
     if running then
         pending = true
@@ -403,25 +415,19 @@ local function rebuild()
     if not lock() then return end -- 別の Neovim が作り直している
     running = true
     local log = io.open(LOG, 'a')
-    if log then log:write(('== %s\n'):format(os.date '%F %T')) end
-    vim.system({
-        vim.v.progpath, '--headless',
-        '-c', 'lua vim.cmd(require("workarounds.goda_rsplug").build_stale() and "qa!" or "cq")',
+    if log then
+        log:write(('== %s\n'):format(os.date '%F %T'))
+        log:close()
+    end
+    local ok_spawn, proc = pcall(vim.system, {
+        'sh', '-c', 'exec "$0" --headless -c "lua require(\'workarounds.goda_rsplug\')._rebuild_child()" >>"$1" 2>&1',
+        vim.v.progpath, LOG,
     }, {
-        env = { GODA_REBUILD_CHILD = '1' },
-        text = true,
-        stdout = function (_, data) if data and log then log:write(data) end end,
-        stderr = function (_, data) if data and log then log:write(data) end end,
+        env = { GODA_REBUILD_CHILD = '1', GODA_REBUILD_SIG = sig },
+        detach = true,
     }, vim.schedule_wrap(function (res)
-        if log then
-            log:write(('== exit %d\n'):format(res.code))
-            log:close()
-        end
-        unlock()
         running = false
-        if res.code == 0 then
-            pcall(vim.fn.writefile, { sig }, SIG)
-        else
+        if res.code ~= 0 then
             vim.notify(
                 ('goda: 裏での作り直しに失敗しました (使うときに goda.vim が作り直します)。%s'):format(LOG),
                 vim.log.levels.WARN
@@ -432,6 +438,13 @@ local function rebuild()
             rebuild()
         end
     end))
+    if not ok_spawn then
+        running = false
+        unlock()
+        return
+    end
+    -- 印の持ち主を裏の Neovim にする (この Neovim を閉じても、別の Neovim が横取りしない)
+    pcall(vim.fn.writefile, { tostring(proc.pid) }, LOCK .. '/pid')
 end
 
 --- goda.vim 系のバイナリを裏で作り直す仕組みを立てる。goda.vim の lua_start (lib.toml) から呼ぶ。
