@@ -1,12 +1,18 @@
 # goda-filer.vim (ディレクトリをバッファとして編集する、goda.vim のファイラ)。
 # fyler.nvim の代わり (2026-12-07 Ama)。goda-filer.vim に無いもの (浮動ウィンドウ、fyler から移した割り当て) は
 # ユーザー設定に書く: <c-n> の浮動ウィンドウは nvim/lua/filer_float.lua、割り当ては nvim/after/ftplugin/goda_filer.lua。
-# goda-filer.vim はユーザーコマンドを持たず、次の3つも同梱しない。ここに書く (2026-12-07 Ama。後でルーターとして別にまとめる)。
+# goda-filer.vim はユーザーコマンドを持たず、次のものも同梱しない。ここに書く (2026-12-07 Ama。後でルーターとして別にまとめる)。
 #   - 既定のファイラ: ディレクトリを開いたら (:edit .・nvim dir) goda-filer で開く。netrw の代わりで、netrw は lib.toml で止めてある。
-#   - zip: ローカルの *.zip を開いたら、中身を goda-filer で開く (rclone の archive で読む)。zipPlugin は lib.toml で止めてある。
+#   - アーカイブ: ローカルの *.zip・*.sqfs を開いたら、中身を goda-filer で開く (rclone の archive で読む。rclone が読めるのはこの2つで、
+#     tar は無い。rclone v1.76.0)。zipPlugin は lib.toml で止めてある。
+#   - 開くバッファと名前: goda-filer は spec を開くとき User GodaFilerOpen を出すだけで、名前は nvim/lua/filer_route.lua が決める
+#     (ディレクトリは goda-filer://spec、ファイルは作業ディレクトリからの相対パスか goda-filer-file://spec)。
 #   - URL 風の open: :edit goda-filer://spec・goda-filer-file://spec で開く。:restart でセッションを戻すときにも要る。
+#   - SSH・SFTP: ssh:HOST:/path (~/.ssh/config の Host で、手元の ssh で入る)・sftp:user@host:/path (rclone の中の SSH、
+#     ssh-agent の鍵)・rclone:名前:/path (rclone config で作ったリモート)。ドメインは config/goda-filer/main.go。秘密は書かない。
+#     例: :call goda_filer#open('ssh:myhost:/srv')
 # spec はドメインが要る (local:/home/me・rclone:gdrive:docs)。設定 (Go) は config/goda-filer に置く: goda-filer.vim の
-# 既定の config/main.go (local・rclone のドメイン、ゴミ箱、Git の状態) に rclone の archive を足したもの。
+# 既定の config/main.go (local・rclone のドメイン、ゴミ箱、Git の状態) に rclone の archive と ssh:・sftp: のドメインを足したもの。
 # アイコンは goda-filer.vim の Lua のプラグインとして nvim/lua/goda_filer/plugins/mini_icons.lua に置く。
 # require 'goda_filer' で読むと rsplug は depends (goda.vim) を読まないので、どちらも goda_filer#open・goda_filer#open_file
 # (on_func) から呼ぶ。ディレクトリか goda-filer:// を開くまで読まない。
@@ -22,19 +28,28 @@ vim.keymap.set('n', '<c-n>', function () require 'filer_float'.toggle() end, { d
 
 local group = vim.api.nvim_create_augroup('goda_filer_explorer', {})
 
--- goda-filer で開き直すバッファ名 path の spec。ディレクトリは local:、ローカルの zip は
--- rclone の archive で、zip そのものを根にする (:archive,remote='/path/x.zip':。' は '' と書く)。
+-- rclone の archive が読むアーカイブの拡張子 (rclone の backend/archive の zip と squashfs。v1.76.0)。
+-- rclone が形式を足したらここに足す。
+local archive_exts = { 'zip', 'sqfs' }
+
+local function is_archive(path)
+    local ext = path:lower():match('%.(%w+)$')
+    return ext ~= nil and vim.tbl_contains(archive_exts, ext)
+end
+
+-- goda-filer で開き直すバッファ名 path の spec。ディレクトリは local:、ローカルのアーカイブは
+-- rclone の archive で、アーカイブそのものを根にする (:archive,remote='/path/x.zip':。' は '' と書く)。
 -- 読むだけで、中身は書き換えられない (rclone の archive が読むだけのため)。
 local function hijack_spec(path)
     if path == '' then return nil end
     if vim.fn.isdirectory(path) == 1 then return 'local:' .. path end
-    if path:lower():match('%.zip$') and vim.fn.filereadable(path) == 1 then
+    if is_archive(path) and vim.fn.filereadable(path) == 1 then
         return "rclone::archive,remote='" .. (vim.fn.fnamemodify(path, ':p'):gsub("'", "''")) .. "':"
     end
     return nil
 end
 
--- ディレクトリか zip のバッファ buf を、そのウィンドウで goda-filer に開き直して消す。
+-- ディレクトリかアーカイブのバッファ buf を、そのウィンドウで goda-filer に開き直して消す。
 local function open_directory(buf)
     local spec = vim.bo[buf].buftype == '' and hijack_spec(vim.api.nvim_buf_get_name(buf))
     if not spec then return end
@@ -75,12 +90,26 @@ vim.api.nvim_create_autocmd('VimEnter', {
     end,
 })
 
--- zip は中身 (バイナリ) を読まずに空のまま置き、上の BufEnter・VimEnter で goda-filer に開き直す。
--- goda-filer-file:// の zip (リモートや zip の中の zip) はローカルに無いので、下の BufReadCmd が読む。
+-- アーカイブは中身 (バイナリ) を読まずに空のまま置き、上の BufEnter・VimEnter で goda-filer に開き直す。
+-- goda-filer-file:// のアーカイブ (リモートやアーカイブの中のもの) はローカルに無いので、下の BufReadCmd が読む。
+local archive_patterns = {}
+for _, ext in ipairs(archive_exts) do
+    table.insert(archive_patterns, '*.' .. ext)
+    table.insert(archive_patterns, '*.' .. ext:upper())
+end
 vim.api.nvim_create_autocmd('BufReadCmd', {
     group = group,
-    pattern = '*.zip',
+    pattern = archive_patterns,
     callback = function () end,
+})
+
+-- goda-filer が開きたい spec を、どのバッファにどんな名前で開くか (nvim/lua/filer_route.lua)。
+-- autocmd の中で :edit するので nested (下の BufReadCmd が読む)。
+vim.api.nvim_create_autocmd('User', {
+    group = group,
+    pattern = 'GodaFilerOpen',
+    nested = true,
+    callback = function (args) require 'filer_route'.open(args.data) end,
 })
 
 -- URL 風の open。goda-filer://spec (2つ目からは "spec (n)") はファイラ、goda-filer-file://spec は

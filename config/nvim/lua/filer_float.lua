@@ -68,11 +68,7 @@ function M.select()
     if e.dir then return filer.run 'enter' end
     if not M.is_float() then return filer.run 'select' end
     M.close()
-    if e.local_path then
-        vim.cmd.edit(vim.fn.fnameescape(e.local_path))
-    else
-        filer.open_file(e.spec)
-    end
+    require 'filer_route'.open { spec = e.spec, dir = false, new = false, local_path = e.local_path, name = e.name }
 end
 
 return M

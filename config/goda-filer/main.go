@@ -1,6 +1,7 @@
 // goda-filer.vim の設定 (g:goda_filer#config_dir。nvim_rsplug/filer.toml で指す)。
-// goda-filer.vim の config/ を元に、rclone の archive バックエンドを足したもの。
-// zip は rclone::archive,remote='/path/x.zip': として読むだけで開く (filer.toml の *.zip のハイジャック)。
+// goda-filer.vim の config/ を元に、rclone の archive バックエンドと ssh:・sftp: のドメインを足したもの。
+// アーカイブ (rclone の archive が読めるもの: .zip と .sqfs) は rclone::archive,remote='/path/x.zip': として
+// 読むだけで開く (filer.toml のハイジャック)。tar は rclone の archive に無い (rclone v1.76.0)。
 //
 // goda-filer.vim のコードは、goda.vim のビルドが go.work に書く、入っている goda-filer.vim から来る
 // (rsplug が置き場所を変えても追いかける)。go.mod の版は名目だけで、stub/ がその go.mod を立てる
@@ -9,6 +10,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"github.com/Shougo/goda.vim/host"
@@ -37,7 +39,9 @@ func main() {
 		// Backends: the specs "domain:path". Every spec names its backend.
 		Backends: map[string]backend.Opener{
 			"local":  local.Opener(),                     // local:/home/me, local:~/src
-			"rclone": archiveReadOnly(rclonefs.Opener()), // rclone:drive:photos
+			"rclone": archiveReadOnly(rclonefs.Opener()), // rclone:drive:photos、rclone.conf のリモートも
+			"ssh":    sshOpener(),                        // ssh:oci:/srv (~/.ssh/config の Host)
+			"sftp":   sftpOpener(),                       // sftp:me@example.com:/srv
 		},
 		// A delete of a local file goes to the trash (leave it out for
 		// deletes for good).
@@ -66,3 +70,52 @@ func (b readOnly) Info() backend.Info {
 	i.ReadOnly = true
 	return i
 }
+
+// ssh:HOST:path は、手元の ssh コマンドで HOST に入って SFTP で開く (rclone の sftp の ssh オプション)。
+// HOST は ~/.ssh/config の Host か user@host で、鍵・ポート・ProxyJump・Tailscale SSH など ssh の設定がそのまま効く。
+// パスワードは聞けないので、鍵やエージェントで入れる相手だけ (BatchMode)。秘密はここに書かない。
+// path は / からなら絶対パス、そうでなければホームから (ssh:oci: でホーム)。
+func sshOpener() backend.Opener {
+	return hostOpener(func(host string) string {
+		return fmt.Sprintf(":sftp,host=%s,ssh=%s:", quote(host), quote("ssh -o BatchMode=yes "+host))
+	})
+}
+
+// sftp:[user@]host[#port]:path は、rclone の中の SSH で開く (~/.ssh/config は読まない)。鍵は ssh-agent のもの。
+// ~/.ssh/config の設定が要る相手は ssh: で、rclone のリモートとして作ったもの (rclone config) は rclone:名前: で開く。
+func sftpOpener() backend.Opener {
+	return hostOpener(func(host string) string {
+		opts := ""
+		if h, port, ok := strings.Cut(host, "#"); ok {
+			host, opts = h, ",port="+quote(port)
+		}
+		if user, h, ok := strings.Cut(host, "@"); ok {
+			host, opts = h, opts+",user="+quote(user)
+		}
+		return fmt.Sprintf(":sftp,host=%s,key_use_agent=true%s:", quote(host), opts)
+	})
+}
+
+// hostOpener は HOST:path を remote(HOST) + path の rclone の spec にして開き、spec は HOST:path のまま見せる
+// (親へ移るときなどにそのまま開き直せるように)。
+func hostOpener(remote func(host string) string) backend.Opener {
+	o := rclonefs.Opener()
+	return backend.OpenerFunc(func(ctx context.Context, p string) (backend.Root, error) {
+		host, rest, ok := strings.Cut(p, ":")
+		if !ok || host == "" {
+			return backend.Root{}, fmt.Errorf("%q: write it as host:path", p)
+		}
+		r, err := o.OpenRoot(ctx, remote(host)+rest)
+		if err != nil {
+			return r, err
+		}
+		r.Key = host + ":"
+		if strings.HasPrefix(rest, "/") {
+			r.Key += "/"
+		}
+		return r, nil
+	})
+}
+
+// quote は rclone の接続文字列の値を ' で囲む (中の ' は2つ重ねる)。
+func quote(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
