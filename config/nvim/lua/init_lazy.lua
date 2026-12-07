@@ -68,7 +68,7 @@ vim.api.nvim_create_autocmd({ 'VimEnter', 'DirChanged', 'BufEnter' }, {
     callback = function (args)
         prepend_node_modules_bin(vim.fn.getcwd())
 
-        -- fyler はディレクトリバッファを BufEnter 中に消すので、後続の BufEnter では無効になっている
+        -- ディレクトリや zip のバッファは goda-filer に開き直して消す (filer.toml) ので、無効になっていることがある
         if not vim.api.nvim_buf_is_valid(args.buf) then return end
         local bufname = vim.api.nvim_buf_get_name(args.buf)
         if bufname ~= '' then
