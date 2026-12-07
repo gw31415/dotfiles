@@ -113,8 +113,9 @@ vim.keymap.set(
 # goda-filer.vim はユーザーコマンドを持たず、次の2つも同梱しない。ここに書く (2026-12-07 Ama。後でルーターとして別にまとめる)。
 #   - 既定のファイラ: ディレクトリを開いたら (:edit .・nvim dir) goda-filer で開く。netrw の代わりで、netrw は lib.toml で止めてある。
 #   - URL 風の open: :edit goda-filer://spec・goda-filer-file://spec で開く。:restart でセッションを戻すときにも要る。
+# spec はドメインが要る (local:/home/me・rclone:gdrive:docs)。ドメイン・ゴミ箱 (plugins/trash)・Git の状態 (plugins/git) は
+# goda-filer.vim の既定の config/main.go が登録するものをそのまま使う。
 # アイコンは goda-filer.vim の Lua のプラグインとして nvim/lua/goda_filer/plugins/mini_icons.lua に置く。
-# ゴミ箱と Git の状態は goda-filer.vim の組み込みのプラグイン (plugins/trash・plugins/git)。
 # require 'goda_filer' で読むと rsplug は depends (goda.vim) を読まないので、どちらも goda_filer#open・goda_filer#open_file
 # (on_func) から呼ぶ。ディレクトリか goda-filer:// を開くまで読まない。
 [[plugins]]
@@ -132,7 +133,7 @@ local function open_directory(buf)
         if not vim.api.nvim_buf_is_valid(buf) then return end
         local win = vim.fn.bufwinid(buf)
         if win == -1 then return end
-        vim.api.nvim_win_call(win, function () vim.fn['goda_filer#open'](path) end)
+        vim.api.nvim_win_call(win, function () vim.fn['goda_filer#open']('local:' .. path) end)
         if vim.api.nvim_buf_is_valid(buf) and vim.fn.bufwinid(buf) == -1 then
             pcall(vim.api.nvim_buf_delete, buf, { force = true })
         end
@@ -166,7 +167,7 @@ vim.api.nvim_create_autocmd('VimEnter', {
 })
 
 -- URL 風の open。goda-filer://spec (2つ目からは "spec (n)") はファイラ、goda-filer-file://spec は
--- ローカルのパスの無いファイル (rclone のリモート) を、そのバッファに読む。
+-- ローカルのパスの無いファイル (rclone のリモート) を、そのバッファに読む。spec は local:~/src・rclone:gdrive:docs のように書く。
 -- goda-filer が自分で作ったバッファは自分で読み直すので、ここに来るのは :edit で名前を打ったときと
 -- :restart・セッションの復元で空のバッファから読むとき。
 vim.api.nvim_create_autocmd('BufReadCmd', {
