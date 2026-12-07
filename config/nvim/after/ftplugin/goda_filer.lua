@@ -10,10 +10,12 @@ vim.bo.shiftwidth = 2
 vim.bo.expandtab = true
 
 -- 折りたたみは使わない (z 系は開閉に使う)。nvim-ufo は ui.toml で goda_filer を外してある。
--- 折りたたみの設定はウィンドウのものなので、このバッファを出すウィンドウごとに切る。
+-- 折りたたみ (とサイン列) の設定はウィンドウのものなので、このバッファを出すウィンドウごとに切る。
 local function no_fold()
     vim.opt_local.foldenable = false
     vim.opt_local.foldcolumn = '0'
+    -- goda-filer-git-status.vim のサイン (ステージと作業ツリーの2列)。問題のサインが重なれば3列に
+    vim.opt_local.signcolumn = 'auto:2-3'
 end
 no_fold()
 vim.api.nvim_create_autocmd('BufWinEnter', {
@@ -52,7 +54,7 @@ map('<Esc>', function ()
     if float.is_float() then float.close() end
 end, 'goda-filer: 閉じる')
 
-local undo = 'setlocal shiftwidth< expandtab< foldenable< foldcolumn<'
+local undo = 'setlocal shiftwidth< expandtab< foldenable< foldcolumn< signcolumn<'
     .. '| silent! nunmap <buffer> <CR>| silent! nunmap <buffer> gf| silent! nunmap <buffer> zo'
     .. '| silent! nunmap <buffer> cx| silent! nunmap <buffer> g.| silent! nunmap <buffer> ='
     .. '| silent! nunmap <buffer> <Esc>'
