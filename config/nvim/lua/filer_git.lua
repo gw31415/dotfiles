@@ -24,7 +24,9 @@ end
 -- ステージを外した後の2文字。変わらなければ nil。
 local function unstaged(x, y)
     if not letter(x) or conflict(x, y) then return nil end
-    -- M. → .M、MM → .M、A. → .. (未追跡に戻る)
+    -- 新しく足したファイルは、外すと未追跡に戻る (一覧で ?? と出るのと同じ文字にする)
+    if x == 'A' and y ~= 'D' then return '??' end
+    -- M. → .M、MM → .M
     if y == '.' then
         y = (x == 'M' or x == 'D' or x == 'T') and x or '.'
     end
