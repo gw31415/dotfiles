@@ -291,6 +291,22 @@ function M.run(args, opts)
     return ctx
 end
 
+-- 残っている窓をすべて閉じる。
+function M.close_all()
+    for _, f in ipairs(vim.deepcopy(floats)) do close(f.win) end
+end
+
+-- いちばん新しい窓に入る (スクロールして読む・q で閉じる)。無ければ false。
+function M.focus()
+    for i = #floats, 1, -1 do
+        if vim.api.nvim_win_is_valid(floats[i].win) then
+            vim.api.nvim_set_current_win(floats[i].win)
+            return true
+        end
+    end
+    return false
+end
+
 -- git 付属の bash 補完 (git-completion.bash) の場所。nil なら M.complete が初回に探す。
 M.bash_completion = nil
 

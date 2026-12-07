@@ -10,3 +10,6 @@ gitterm.create_command('Git')
 
 vim.keymap.set('n', '<c-g>c', '<cmd>Git commit<cr>', { silent = true })
 vim.keymap.set('n', '<c-g>C', '<cmd>Git commit --amend<cr>', { silent = true })
+-- 窓にはカーソルが移らないので、外から閉じる・入る。入った窓は q で閉じる。
+vim.keymap.set('n', '<c-g>q', gitterm.close_all, { desc = ':Git の窓をすべて閉じる' })
+vim.keymap.set('n', '<c-g>w', gitterm.focus, { desc = ':Git のいちばん新しい窓に入る' })
