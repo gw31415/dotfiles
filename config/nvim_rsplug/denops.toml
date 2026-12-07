@@ -18,6 +18,5 @@ depends = "denops.vim"
 lua_after = '''
 vim.g.gin_proxy_apply_without_confirm = 1
 vim.g.gin_proxy_editor_opener = 'bo sp'
-vim.keymap.set('n', '<c-g>c', '<cmd>Gin commit<cr>', { silent = true })
-vim.keymap.set('n', '<c-g>C', '<cmd>Gin commit --amend<cr>', { silent = true })
+-- :Gin と <c-g>c / <c-g>C は nvim/after/plugin/gitterm.lua (lua/gitterm.lua) が上書きする。
 '''
