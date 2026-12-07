@@ -24,12 +24,12 @@ on_func = ["goda_filer#open", "goda_filer#open_file"]
 lua_start = '''
 vim.g['goda_filer#config_dir'] = vim.fn.expand '~/.config/mise/config/goda-filer'
 
--- 保存できない編集 (同じ場所に2行など) は、vim.diagnostic ではなく言語サーバー (goda-lsp) で出す
+-- 保存できない編集 (同じ場所に2行など) は、vim.diagnostic ではなく言語サーバー (goda-filer の組み込みプラグイン plugins/lsp) で出す
 -- (2026-12-07 Ama)。サーバーは goda-filer の Go のプロセスの中で立ち、ここで決めた Neovim ごとの
 -- Unix ソケットで待つ (config/goda-filer/main.go の lspReporters)。クライアントは nvim/after/lsp/goda_filer.lua。
 vim.g.goda_filer_diagnostics = 'none'
 vim.env.GODA_FILER_LSP = 'unix:' .. vim.fs.joinpath(vim.env.XDG_RUNTIME_DIR or vim.uv.os_tmpdir(),
-    ('goda-lsp-%d'):format(vim.uv.getuid()), ('filer-%d.sock'):format(vim.fn.getpid()))
+    ('goda-filer-%d'):format(vim.uv.getuid()), ('filer-%d.sock'):format(vim.fn.getpid()))
 vim.lsp.enable 'goda_filer'
 
 -- 作業ディレクトリを浮動ウィンドウで開く・閉じる (fyler の <c-n> と同じ)
@@ -154,7 +154,3 @@ require 'workarounds.goda_rsplug'.rebuild_if_moved 'filer'
 repo = "gw31415/goda-filer-git-status.vim"
 on_ft = "goda_filer"
 
-# goda-lsp (診断だけを出す言語サーバー、Go のライブラリ)。エディタ側のファイルは無く、goda-filer の設定モジュール
-# (config/goda-filer) が import する。goda.vim のビルドの go.work に入るように rsplug で入れておく。
-[[plugins]]
-repo = "gw31415/goda-lsp"

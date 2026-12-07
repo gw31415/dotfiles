@@ -16,12 +16,12 @@ import (
 	"strings"
 
 	"github.com/Shougo/goda.vim/host"
-	godalsp "github.com/gw31415/goda-lsp"
 
 	"github.com/gw31415/goda-filer.vim/backend"
 	"github.com/gw31415/goda-filer.vim/godafiler"
 	"github.com/gw31415/goda-filer.vim/plugins"
 	"github.com/gw31415/goda-filer.vim/plugins/local"
+	"github.com/gw31415/goda-filer.vim/plugins/lsp"
 	"github.com/gw31415/goda-filer.vim/plugins/rclonefs"
 	"github.com/gw31415/goda-filer.vim/plugins/trash"
 
@@ -55,7 +55,7 @@ func main() {
 	}))
 }
 
-// lspReporters は、保存できない編集の一覧を goda-lsp の言語サーバーで出す。サーバーはこのプロセスの中で、
+// lspReporters は、保存できない編集の一覧を組み込みの plugins/lsp の言語サーバーで出す。サーバーはこのプロセスの中で、
 // $GODA_FILER_LSP (unix:PATH か tcp:HOST:PORT) で待つ。Neovim は filer.toml の lua_start がこの変数を
 // 決め (Neovim ごとの Unix ソケット)、nvim/after/lsp/goda_filer.lua のクライアントがつなぐ。
 // 標準入出力しか使えないクライアントは nc -U PATH でつなぐ。変数が無ければ出さない。
@@ -64,44 +64,12 @@ func lspReporters() []plugins.Reporter {
 	if addr == "" {
 		return nil
 	}
-	l, err := godalsp.Listen(addr)
+	r, err := lsp.Reporter(addr)
 	if err != nil {
 		log.Printf("goda-filer の言語サーバー: %v", err)
 		return nil
 	}
-	s := godalsp.New("goda-filer")
-	go s.Serve(l)
-	return []plugins.Reporter{lspReporter{s}}
-}
-
-type lspReporter struct{ s *godalsp.Server }
-
-// Report は各バッファの一覧を LSP の診断に直して送る (バッファ名から、クライアントと同じ URI を作る)。
-func (r lspReporter) Report(bufs []plugins.BufferProblems) {
-	for _, b := range bufs {
-		ds := make([]godalsp.Diagnostic, 0, len(b.Problems))
-		for _, p := range b.Problems {
-			d := godalsp.Diagnostic{
-				Range:    lspRange(p.Line, p.Col, p.EndCol),
-				Severity: p.Severity,
-				Code:     p.Code,
-				Source:   "goda-filer",
-				Message:  p.Message,
-			}
-			for _, rel := range p.Related {
-				d.RelatedInformation = append(d.RelatedInformation, godalsp.RelatedInformation{
-					Location: godalsp.Location{URI: godalsp.URIFromName(rel.Name), Range: lspRange(rel.Line, rel.Col, rel.EndCol)},
-					Message:  rel.Message,
-				})
-			}
-			ds = append(ds, d)
-		}
-		r.s.Publish(godalsp.URIFromName(b.Name), ds)
-	}
-}
-
-func lspRange(line, col, end int) godalsp.Range {
-	return godalsp.Range{Start: godalsp.Position{Line: line, Character: col}, End: godalsp.Position{Line: line, Character: end}}
+	return []plugins.Reporter{r}
 }
 
 // archiveReadOnly: rclone の archive (zip など) は書き込めないが、rclone はそれを知らせないので、
