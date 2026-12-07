@@ -293,7 +293,8 @@ local bash_script = [=[
 source "$1" 2>/dev/null || exit 1
 files=
 # git の補完はパスを出すときに compopt -o filenames を呼ぶ。ディレクトリに / を付けるために覚えておく。
-compopt() { case " $* " in *' -o filenames '*) files=1 ;; esac; return 0; }
+# (呼び出し元が IFS を改行にしているので "$*" ではなく 1 つずつ見る)
+compopt() { local a; for a; do [ "$a" = filenames ] && files=1; done; return 0; }
 COMP_LINE=$2
 COMP_POINT=${#COMP_LINE}
 read -ra COMP_WORDS <<<"$COMP_LINE"
