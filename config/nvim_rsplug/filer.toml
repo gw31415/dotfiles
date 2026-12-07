@@ -12,7 +12,7 @@
 #     ssh-agent の鍵)・rclone:名前:/path (rclone config で作ったリモート)。ドメインは config/goda-filer/main.go。秘密は書かない。
 #     例: :call goda_filer#open('ssh:myhost:/srv')
 # spec はドメインが要る (local:/home/me・rclone:gdrive:docs)。設定 (Go) は config/goda-filer に置く: goda-filer.vim の
-# 既定の config/main.go (local・rclone のドメイン、ゴミ箱、Git の状態) に rclone の archive と ssh:・sftp: のドメインを足したもの。
+# 既定の config/main.go (local・rclone のドメイン、ゴミ箱、Git の状態) に rclone の archive と ssh:・sftp:・git: (変更の一覧) のドメインを足したもの。
 # アイコンは goda-filer.vim の Lua のプラグインとして nvim/lua/goda_filer/plugins/mini_icons.lua に置く。
 # require 'goda_filer' で読むと rsplug は depends (goda.vim) を読まないので、どちらも goda_filer#open・goda_filer#open_file
 # (on_func) から呼ぶ。ディレクトリか goda-filer:// を開くまで読まない。

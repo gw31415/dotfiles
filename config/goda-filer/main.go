@@ -1,5 +1,5 @@
 // goda-filer.vim の設定 (g:goda_filer#config_dir。nvim_rsplug/filer.toml で指す)。
-// goda-filer.vim の config/ を元に、rclone の archive バックエンドと ssh:・sftp: のドメインを足したもの。
+// goda-filer.vim の config/ を元に、rclone の archive バックエンドと ssh:・sftp:・git: のドメインを足したもの。
 // アーカイブ (rclone の archive が読めるもの: .zip と .sqfs) は rclone::archive,remote='/path/x.zip': として
 // 読むだけで開く (filer.toml のハイジャック)。tar は rclone の archive に無い (rclone v1.76.0)。
 //
@@ -21,6 +21,7 @@ import (
 	"github.com/gw31415/goda-filer.vim/godafiler"
 	"github.com/gw31415/goda-filer.vim/plugins"
 	"github.com/gw31415/goda-filer.vim/plugins/git"
+	"github.com/gw31415/goda-filer.vim/plugins/gitstatus"
 	"github.com/gw31415/goda-filer.vim/plugins/local"
 	"github.com/gw31415/goda-filer.vim/plugins/lsp"
 	"github.com/gw31415/goda-filer.vim/plugins/rclonefs"
@@ -45,12 +46,15 @@ func main() {
 			"rclone": archiveReadOnly(rclonefs.Opener()), // rclone:drive:photos、rclone.conf のリモートも
 			"ssh":    sshOpener(),                        // ssh:oci:/srv (~/.ssh/config の Host)
 			"sftp":   sftpOpener(),                       // sftp:me@example.com:/srv
+			// git:~/src/proj は変更の一覧 (staged/・unstaged/・untracked/)。行の移動でステージする・外す、
+			// 削除でステージを外す・変更を捨てる (goda-filer.vim の docs/gitstatus.md)。
+			"git": gitstatus.Opener(),
 		},
 		// A delete of a local file goes to the trash (leave it out for
 		// deletes for good).
 		Trashes: []plugins.Trash{trash.New()},
 		// The entries in a Git work tree show their status.
-		Markers: []plugins.Marker{git.New()},
+		Markers: []plugins.Marker{git.New(), gitstatus.Marker()},
 		// 保存できない編集 (同じ場所に2行など) を言語サーバーで出す (lspReporters)。
 		Reporters: lspReporters(),
 	}))
