@@ -130,7 +130,8 @@ local function open_directory(buf)
         if not vim.api.nvim_buf_is_valid(buf) then return end
         local win = vim.fn.bufwinid(buf)
         if win == -1 then return end
-        vim.api.nvim_win_call(win, function () require 'goda_filer'.open(path) end)
+        -- require 'goda_filer' で読むと rsplug は depends (goda.vim) を読まないので、:GodaFiler (on_cmd) で開く。
+        vim.api.nvim_win_call(win, function () vim.cmd.GodaFiler(path) end)
         if vim.api.nvim_buf_is_valid(buf) and vim.fn.bufwinid(buf) == -1 then
             pcall(vim.api.nvim_buf_delete, buf, { force = true })
         end
