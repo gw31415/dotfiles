@@ -1,5 +1,5 @@
 -- git を非対話で走らせ、出力を右上の浮動ウィンドウの term バッファに出す (:Gin の中身)。
--- 終わったらウィンドウを閉じる。引数は git にそのまま渡し、補完は fish の git 補完を使う。
+-- 終わったらウィンドウを閉じる。引数は git にそのまま渡し、補完は git 付属の bash 補完を使う。
 -- 既定の動きは opts で上書きできる (M.defaults < M.subcommands[サブコマンド] < run の opts)。
 --
 --   require 'gitterm'.run({ 'commit', '--amend' }, { editor = true })
@@ -261,23 +261,85 @@ function M.run(args, opts)
     return ctx
 end
 
--- fish の補完 (complete -C) で git の引数を補う。cmdline は :Gin から始まる今のコマンドライン。
+-- git 付属の bash 補完 (git-completion.bash) の場所。nil なら M.complete が初回に探す。
+M.bash_completion = nil
+
+local function find_bash_completion()
+    local cands = {}
+    local git = vim.fn.exepath('git')
+    if git ~= '' then
+        -- 走らせる git と同じ版の補完を優先する (Homebrew の Cellar や Nix のストアの中)。
+        local prefix = vim.fs.dirname(vim.fs.dirname(vim.uv.fs_realpath(git) or git))
+        vim.list_extend(cands, {
+            prefix .. '/etc/bash_completion.d/git-completion.bash',
+            prefix .. '/share/bash-completion/completions/git',
+            prefix .. '/share/git-core/contrib/completion/git-completion.bash',
+            prefix .. '/share/git-core/git-completion.bash',
+        })
+    end
+    vim.list_extend(cands, {
+        '/opt/homebrew/etc/bash_completion.d/git-completion.bash',
+        '/usr/local/etc/bash_completion.d/git-completion.bash',
+        '/usr/share/bash-completion/completions/git',
+        '/Library/Developer/CommandLineTools/usr/share/git-core/git-completion.bash',
+    })
+    for _, f in ipairs(cands) do
+        if vim.uv.fs_stat(f) then return f end
+    end
+end
+
+-- $1 の git-completion.bash を読み、$2 (git から始まるコマンドライン) の補完候補を 1 行ずつ出す。
+local bash_script = [=[
+source "$1" 2>/dev/null || exit 1
+files=
+# git の補完はパスを出すときに compopt -o filenames を呼ぶ。ディレクトリに / を付けるために覚えておく。
+compopt() { case " $* " in *' -o filenames '*) files=1 ;; esac; return 0; }
+COMP_LINE=$2
+COMP_POINT=${#COMP_LINE}
+read -ra COMP_WORDS <<<"$COMP_LINE"
+case $COMP_LINE in '' | *[[:space:]]) COMP_WORDS+=('') ;; esac
+COMP_CWORD=$((${#COMP_WORDS[@]} - 1))
+cur=${COMP_WORDS[COMP_CWORD]}
+COMPREPLY=()
+__git_wrap__git_main 2>/dev/null
+if [ ${#COMPREPLY[@]} -eq 0 ]; then
+    # git の補完は -o bashdefault -o default 付きで登録されるので、候補が無ければファイル名を出す。
+    files=1
+    mapfile -t COMPREPLY < <(compgen -f -- "$cur")
+fi
+for w in "${COMPREPLY[@]}"; do
+    w=${w% }
+    [ -n "$files" ] && [ -d "$w" ] && w=$w/
+    printf '%s\n' "$w"
+done
+]=]
+
+-- git 付属の bash 補完で git の引数を補う。cmdline は :Gin から始まる今のコマンドライン。
 function M.complete(name, cmdline, pos)
     local line = cmdline:sub(1, pos)
     local _, e = line:find('%f[%w]' .. name .. '!?%s')
     if not e then return {} end
+    M.bash_completion = M.bash_completion or find_bash_completion()
+    if not M.bash_completion then return {} end
     local query = 'git ' .. line:sub(e + 1)
     local ok, res = pcall(function()
-        return vim.system({ 'fish', '-c', 'complete --do-complete=$argv[1]', query }, { text = true }):wait(3000)
+        return vim.system(
+            { 'bash', '--norc', '--noprofile', '-c', bash_script, 'gitterm', M.bash_completion, query },
+            { text = true, cwd = M.defaults.cwd or default_cwd() }
+        ):wait(3000)
     end)
     if not ok or res.code ~= 0 or not res.stdout then return {} end
+    -- bash は = と : で語を区切るので、--strategy=re や HEAD:pa の候補は区切りより後ろだけになる。
+    -- :Gin の補完は空白で区切った語ごと置き換えるので、前を付け直す。
+    local word = query:match('%S*$')
+    local head = word:match('^(.*[=:])') or ''
     local items, seen = {}, {}
-    for l in vim.gsplit(res.stdout, '\n', { plain = true, trimempty = true }) do
-        local word = l:match('^[^\t]*')
-        if word ~= '' and not seen[word] then
-            seen[word] = true
+    for w in vim.gsplit(res.stdout, '\n', { plain = true, trimempty = true }) do
+        if head ~= '' and not vim.startswith(w, head) then w = head .. w end
+        if not seen[w] then
+            seen[w] = true
             -- :Gin は <f-args> と同じく空白で分けるので、空白と \ を逃がす。
-            table.insert(items, (word:gsub('[\\ ]', '\\%0')))
+            table.insert(items, (w:gsub('[\\ ]', '\\%0')))
         end
     end
     return items
