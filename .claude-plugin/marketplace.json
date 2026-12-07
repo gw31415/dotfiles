@@ -26,6 +26,11 @@
       "description": "医学の勉強用（教材から短答の復習カードを作る）"
     },
     {
+      "name": "design",
+      "source": "./claude/plugins/design",
+      "description": "画面デザインの進め方（Apple のガイドラインに沿った批判的レビューと作り直し）"
+    },
+    {
       "name": "oci",
       "source": "./oci/plugins/oci",
       "description": "OCI サーバーにある CLI を使うスキル（Cloudflare の cf、Rex の rex など）"
