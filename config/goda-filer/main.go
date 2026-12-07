@@ -42,8 +42,9 @@ import (
 
 func main() {
 	// Git の履歴 (読むだけ)。gitlog:~/src/proj はコミットの一覧で、<CR> でそのコミットのツリー全体
-	// (gittree:~/src/proj:main) へ、gs で変わったファイルだけ (gitdiff:) と行き来する (goda-filer.vim の docs/gitlog.md)。
-	gl := gitlog.Domains{Log: "gitlog", Tree: "gittree", Changes: "gitdiff"}
+	// (gittree:~/src/proj:main) へ。変わったファイルだけ (gitdiff:) との行き来はプラグインではなく
+	// nvim/lua/filer_git.lua の gs が spec のドメインを書き換えてする (2026-12-07 Ama。goda-filer.vim の docs/gitlog.md)。
+	gl := gitlog.Domains{Log: "gitlog", Tree: "gittree"}
 	host.Main(godafiler.Plugin(godafiler.Options{
 		// Backends: the specs "domain:path". Every spec names its backend.
 		Backends: map[string]backend.Opener{
@@ -56,7 +57,7 @@ func main() {
 			"gitstatus": gitstatus.Opener(),
 			gl.Log:      gl.LogOpener(),
 			gl.Tree:     gl.TreeOpener(),
-			gl.Changes:  gl.ChangesOpener(),
+			"gitdiff":   gl.ChangesOpener(),
 		},
 		// A delete of a local file goes to the trash (leave it out for
 		// deletes for good).

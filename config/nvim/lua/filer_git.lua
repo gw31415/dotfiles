@@ -4,6 +4,9 @@
 -- 割り当ては after/ftplugin/goda_filer.lua (gitstatus: のバッファだけ)。
 local M = {}
 
+-- 行き来するコミットの見え方 (goda-filer.vim の plugins/gitlog。spec は /repo:rev:dir でドメインだけが違う)。
+local other_view = { gittree = 'gitdiff', gitdiff = 'gittree' }
+
 local function letter(c)
     return c ~= '.' and c ~= '?'
 end
@@ -88,11 +91,10 @@ function M.toggle()
     local buf = vim.api.nvim_get_current_buf()
     local st = filer.bufs[buf]
     if not (st and st.spec) then return end
-    -- バックエンドが別の見え方を持つもの (コミットのツリー全体 gittree: と変わったファイルだけ gitdiff:) は、
-    -- goda-filer の <Plug>(goda-filer-alternate) で行き来する (2026-12-07 Ama)。
-    if st.root and st.root.alternate then
-        return vim.api.nvim_feedkeys(vim.keycode '<Plug>(goda-filer-alternate)', 'm', false)
-    end
+    -- コミットのツリー全体 (gittree:) と変わったファイルだけ (gitdiff:) は、同じ場所の spec のドメインを
+    -- 書き換えて行き来する (別の見え方はプラグインではなくここで決める。2026-12-07 Ama)。
+    local domain = st.spec:match '^(%w+):'
+    if other_view[domain] then return M.toggle_commit(st.spec, domain) end
     local e = filer.entry()
     local target, path
     if M.is_git(buf) then
@@ -113,6 +115,37 @@ function M.toggle()
         local o = filer.entry(new, lnum)
         local p = o and (o.local_path or (M.is_git(new) and git_path(o)))
         if p and (p == path or (vim.uv.fs_realpath(p) or p) == real) then
+            vim.api.nvim_win_set_cursor(0, { lnum, 0 })
+            return
+        end
+    end
+end
+
+-- dir (コミット rev の中のディレクトリ) が rev で変わったか。最初のコミットは全部変わったものとする。
+local function changed_in(repo, rev, dir)
+    local out = vim.system({ 'git', '-C', repo, 'diff', '--name-only', rev .. '^', rev, '--', dir }, { text = true }):wait()
+    return out.code ~= 0 or vim.trim(out.stdout) ~= ''
+end
+
+-- gittree: と gitdiff: を行き来する。ルートのディレクトリは同じ場所 (変わったファイルだけの方に無ければ
+-- コミットの根)、カーソルは同じ項目の行に置く (無ければ先頭)。
+function M.toggle_commit(spec, domain)
+    local filer = require 'goda_filer'
+    local to = other_view[domain]
+    local rest = spec:sub(#domain + 2)
+    local repo, rev, dir = rest:match '^([^:]*):([^:]*):?(.*)$'
+    if not repo then return end
+    local target = to .. ':' .. rest
+    if to == 'gitdiff' and dir ~= '' and not changed_in(repo, rev, dir) then
+        target = to .. ':' .. repo .. ':' .. rev .. ':'
+    end
+    local e = filer.entry()
+    local want = e and (to .. ':' .. e.spec:sub(#domain + 2))
+    local new = vim.fn['goda_filer#open'](target)
+    if new == vim.NIL or new == nil or not want then return end
+    for lnum = 1, vim.api.nvim_buf_line_count(new) do
+        local o = filer.entry(new, lnum)
+        if o and o.spec == want then
             vim.api.nvim_win_set_cursor(0, { lnum, 0 })
             return
         end

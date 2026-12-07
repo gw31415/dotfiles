@@ -35,7 +35,7 @@ map('cx', '<Plug>(goda-filer-enter)', 'goda-filer: ディレクトリへ移動')
 -- 隠しファイルの表示の切り替え
 map('g.', '<Plug>(goda-filer-toggle-hidden)', 'goda-filer: 隠しファイル')
 -- ローカルのファイラと、同じ場所の Git の変更の一覧 (gitstatus:) を行き来する (lua/filer_git.lua。2026-12-07 Ama)。
--- コミットのツリー全体 (gittree:) と変わったファイルだけ (gitdiff:) も gs で行き来する (<Plug>(goda-filer-alternate))。
+-- コミットのツリー全体 (gittree:) と変わったファイルだけ (gitdiff:) も gs で行き来する (spec のドメインを書き換える)。
 -- 見せ方の切り替えは g. と同じく g に並べる
 map('gs', function () require 'filer_git'.toggle() end, 'goda-filer: Git の変更の一覧と行き来する')
 -- 作業ディレクトリへ移動
