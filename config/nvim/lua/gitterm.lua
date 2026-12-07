@@ -1,5 +1,5 @@
 -- git を非対話で走らせ、出力を右上の浮動ウィンドウの term バッファに出す (:Git の中身)。
--- 終わったらウィンドウを閉じる。引数は git にそのまま渡し、補完は git 付属の bash 補完を使う。
+-- 終わったら、git がページャを使わず成功したときだけウィンドウを閉じる。引数は git にそのまま渡し、補完は git 付属の bash 補完を使う。
 -- 既定の動きは opts で上書きできる (M.defaults < M.subcommands[サブコマンド] < run の opts)。
 --
 --   require 'gitterm'.run({ 'commit', '--amend' }, { editor = true })
@@ -14,14 +14,17 @@ M.defaults = {
     -- 作業ディレクトリ。nil なら今のバッファのファイルがある worktree の根 (無ければ :pwd)。
     cwd = nil,
     -- 足す環境変数。非対話にするため、エディタ・ページャ・パスワードの入力をさせない。
+    -- GIT_PAGER は run が「ページャを呼んだら印を付けて cat する」スクリプトにする (close = 'pager')。
     env = {
         GIT_EDITOR = 'false',
         GIT_SEQUENCE_EDITOR = 'false',
         GIT_MERGE_AUTOEDIT = 'no',
-        GIT_PAGER = 'cat',
         PAGER = 'cat',
         GIT_TERMINAL_PROMPT = '0',
     },
+    -- git の pager.<サブコマンド> に足す設定 (-c pager.<k>=<v>)。既定でページャを使わないが、
+    -- 読むための出力を出すコマンドをここで true にすると、close = 'pager' で閉じなくなる。
+    pager = { status = true },
     -- true なら、git がエディタを開くときに今の Neovim で開く (M.editor)。
     -- 開いたバッファを保存して閉じると続き、保存せず閉じると git にエディタの失敗を返す。
     editor = false,
@@ -29,9 +32,11 @@ M.defaults = {
     editor_opener = 'botright split',
     -- 引数の先頭が % か # ならファイル名に展開する (:Git add % など)。
     expand = true,
-    -- 終わったときに閉じるか: true (いつも) / false (q で閉じる) / 'success' (成功したときだけ) /
-    -- function(code) -> boolean。
-    close = true,
+    -- 終わったときに閉じるか: 'pager' (成功し、git がページャを使わなかったときだけ。log・diff・
+    -- show・blame・branch の一覧など、読むための出力は git 自身がページャに流すので残る) /
+    -- true (いつも) / false (q で閉じる) / 'success' (成功したときだけ) /
+    -- function(code, ctx) -> boolean (ctx.paged はページャが使われたか)。
+    close = 'pager',
     -- 閉じるまで待つミリ秒。
     linger = 0,
     -- 失敗したら出力の末尾を vim.notify で残す (閉じても読めるように)。
@@ -46,7 +51,7 @@ M.defaults = {
         style = 'minimal',
         zindex = 60,
     },
-    -- 終わったときに呼ぶ function(code, ctx)。ctx = { args, buf, win, opts }。
+    -- 終わったときに呼ぶ function(code, ctx)。ctx = { args, buf, win, opts, code, paged }。
     on_exit = nil,
 }
 
@@ -133,14 +138,22 @@ stty echo 2>/dev/null
 [ "$r" = ok ]
 ]=]
 
--- エディタのスクリプトを state に書き出し、GIT_EDITOR に入れるコマンドを返す。
-local function editor_cmd()
-    local path = vim.fs.joinpath(vim.fn.stdpath 'state', 'gitterm-editor.sh')
+-- git のページャ。印のファイル ($GITTERM_PAGED) を作り、出力はそのまま端末へ流す。
+local pager_script = [=[#!/bin/sh
+# lua/gitterm.lua が書き出す git のページャ。呼ばれた印を残して cat する。
+[ -n "$GITTERM_PAGED" ] && : >"$GITTERM_PAGED"
+exec cat
+]=]
+
+-- script を state の name に書き出し (中身が違うときだけ)、sh で走らせるコマンドを返す。
+local function script_cmd(name, script)
+    local path = vim.fs.joinpath(vim.fn.stdpath 'state', name)
     local f = io.open(path, 'r')
     local cur = f and f:read('*a')
     if f then f:close() end
-    if cur ~= editor_script then
-        vim.fn.writefile(vim.split(editor_script, '\n', { plain = true }), path, 'b')
+    if cur ~= script then
+        vim.fn.mkdir(vim.fs.dirname(path), 'p')
+        vim.fn.writefile(vim.split(script, '\n', { plain = true }), path, 'b')
     end
     return 'sh ' .. vim.fn.shellescape(path)
 end
@@ -189,13 +202,25 @@ function M.run(args, opts)
             if a:match('^[%%#]') then args[i] = vim.fn.expand(a) end
         end
     end
-    local cmd = vim.list_extend(vim.deepcopy(opts.cmd), args)
+    -- 見せる名前 (タイトル・通知)。-c pager.* は省く。
+    local shown = table.concat(vim.list_extend(vim.deepcopy(opts.cmd), args), ' ')
+    local cmd = vim.deepcopy(opts.cmd)
+    for k, v in vim.spairs(opts.pager or {}) do
+        vim.list_extend(cmd, { '-c', ('pager.%s=%s'):format(k, tostring(v)) })
+    end
+    vim.list_extend(cmd, args)
     local env = vim.deepcopy(opts.env or {})
     next_id = next_id + 1
     local id = next_id
     env.GITTERM_ID = tostring(id)
+    local marker
+    if env.GIT_PAGER == nil then
+        marker = vim.fn.tempname()
+        env.GITTERM_PAGED = marker
+        env.GIT_PAGER = script_cmd('gitterm-pager.sh', pager_script)
+    end
     if opts.editor then
-        local ed = editor_cmd()
+        local ed = script_cmd('gitterm-editor.sh', editor_script)
         env.GIT_EDITOR = ed
         env.GIT_SEQUENCE_EDITOR = ed
         env.GIT_MERGE_AUTOEDIT = nil
@@ -213,7 +238,7 @@ function M.run(args, opts)
         height = height,
         row = 0,
         col = vim.o.columns - width - 2,
-        title = w.title or (' ' .. table.concat(cmd, ' ') .. ' '):sub(1, width),
+        title = w.title or (' ' .. shown .. ' '):sub(1, width),
         title_pos = w.title_pos or 'left',
         focusable = true,
     })
@@ -231,13 +256,18 @@ function M.run(args, opts)
             on_exit = function(_, code)
                 runs[id] = nil
                 ctx.code = code
+                ctx.paged = marker ~= nil and vim.uv.fs_stat(marker) ~= nil
+                if marker then os.remove(marker) end
                 vim.schedule(function()
                     if code ~= 0 and opts.notify_on_error then
-                        vim.notify(('%s (exit %d)\n%s'):format(table.concat(cmd, ' '), code, tail(buf, 10)), vim.log.levels.ERROR)
+                        vim.notify(('%s (exit %d)\n%s'):format(shown, code, tail(buf, 10)), vim.log.levels.ERROR)
                     end
                     if opts.on_exit then opts.on_exit(code, ctx) end
                     local c = opts.close
-                    local should = c == true or (c == 'success' and code == 0) or (type(c) == 'function' and c(code))
+                    local should = c == true
+                        or (c == 'success' and code == 0)
+                        or (c == 'pager' and code == 0 and not ctx.paged)
+                        or (type(c) == 'function' and c(code, ctx))
                     if should then
                         vim.defer_fn(function() close(win) end, opts.linger or 0)
                     end
@@ -247,7 +277,7 @@ function M.run(args, opts)
     end)
     if job <= 0 then
         close(win)
-        vim.notify('gitterm: ' .. table.concat(cmd, ' ') .. ' を起動できません', vim.log.levels.ERROR)
+        vim.notify('gitterm: ' .. shown .. ' を起動できません', vim.log.levels.ERROR)
         return
     end
     -- jobstart の後に置く (term バッファになってから)。
