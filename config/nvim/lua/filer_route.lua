@@ -41,7 +41,7 @@ function M.handles(name)
     return scheme_of(name) ~= nil
 end
 
--- data: {spec, dir, new, local_path, name}。今のウィンドウに開く。
+-- data: {spec, dir, new, reuse, local_path, name}。今のウィンドウに開く。
 function M.open(data)
     local name
     if data.dir then
@@ -63,6 +63,9 @@ function M.open(data)
             n = n + 1
             name = ('%s (%d)'):format(base, n)
         end
+        if data.reuse and vim.fn.bufexists(name) == 0 then
+            return M.reuse(data.reuse, data.spec, name)
+        end
     elseif data.local_path then
         name = vim.fn.fnamemodify(data.local_path, ':~:.')
         -- 作業ディレクトリやパスにシンボリックリンクが挟まると (Mac の /tmp は /private/tmp) :. が効かないので、
@@ -78,6 +81,21 @@ function M.open(data)
         name = 'goda-filer-file://' .. data.spec
     end
     vim.cmd.edit(vim.fn.fnameescape(name))
+end
+
+-- 編集の無いファイラのバッファ buf (今のウィンドウのもの) に spec を読み直し、名前を name に変える
+-- (data.reuse。移動のたびにバッファを増やさない)。読めなければ元のまま。
+-- keepalt で # はそのまま。:file は古い名前の読まれていないバッファを残すので消す。
+function M.reuse(buf, spec, name)
+    local old = vim.api.nvim_buf_get_name(buf)
+    if require 'goda_filer'.open(spec, { buf = buf }) ~= buf then return end
+    vim.cmd('keepalt file ' .. vim.fn.fnameescape(name))
+    vim.b[buf].filer_route_read = true
+    for _, b in ipairs(vim.api.nvim_list_bufs()) do
+        if b ~= buf and vim.api.nvim_buf_get_name(b) == old and not vim.api.nvim_buf_is_loaded(b) then
+            vim.api.nvim_buf_delete(b, { force = true })
+        end
+    end
 end
 
 -- 上の名前のバッファ buf に、名前の指すものを読む (BufReadCmd)。ほかの名前なら false。
