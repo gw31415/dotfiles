@@ -2,7 +2,7 @@
 -- goda-filer は名前を決めず、spec を開きたいときにこのイベントを出すだけ (2026-12-07 Ama。
 -- 開いているファイルの名前と goda-filer の URL 風の名前の対応はまだ設計していないので、全部ここに置く)。
 --   - ディレクトリ: goda-filer://spec (new のときは "spec (2)" から)。filer.toml の BufReadCmd が読む。
---   - ローカルのパスのあるファイル: そのパスを作業ディレクトリからの相対パス (無理なら ~ から) で :edit。
+--   - ローカルのパスのあるファイル: そのパスを作業ディレクトリからの相対パス (シンボリックリンクは実体で比べる。無理なら ~ から) で :edit。
 --   - ローカルのパスの無いファイル (rclone のリモート、アーカイブの中): goda-filer-file://spec。
 local M = {}
 
@@ -18,6 +18,15 @@ function M.open(data)
         end
     elseif data.local_path then
         name = vim.fn.fnamemodify(data.local_path, ':~:.')
+        -- 作業ディレクトリやパスにシンボリックリンクが挟まると (Mac の /tmp は /private/tmp) :. が効かないので、
+        -- 実体のパスどうしで相対にする。
+        if name:find('^[/~]') and vim.fs.relpath then
+            local real, cwd = vim.uv.fs_realpath(data.local_path), vim.uv.fs_realpath(vim.fn.getcwd())
+            local rel = real and cwd and vim.fs.relpath(cwd, real)
+            if rel then
+                name = rel
+            end
+        end
     else
         name = 'goda-filer-file://' .. data.spec
     end
