@@ -25,10 +25,9 @@ require 'presence'.setup {
 '''
 
 # Mastodon クライアント。:e mstdn://user@server/home でタイムラインを開く。
-# goda.vim 版は今は goda-port ブランチ (gw31415/mstdn.vim#1)。マージしたら @goda-port を外す。
-# ログインは :call mstdn#user#login('server', 'token')。トークンは ~/.cache/mstdn.vim/users.json に入る (dotfiles には置かない)。
+# ログインは :call mstdn#user#login('mstdn.jp') (トークンは伏せて尋ねられる)。トークンは ~/.cache/mstdn.vim/users.json に入る (dotfiles には置かない)。
 [[plugins]]
-repo = "gw31415/mstdn.vim@goda-port"
+repo = "gw31415/mstdn.vim"
 # 入口の関数 (タイムラインを開く・ログイン) を最初に呼んだときに読む。
 on_func = ["mstdn#timeline#_load", "mstdn#user#login", "mstdn#user#login_users", "mstdn#user#logout"]
 depends = "goda.vim"
