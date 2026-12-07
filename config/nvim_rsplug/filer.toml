@@ -110,11 +110,12 @@ vim.keymap.set(
 '''
 
 # goda-filer.vim (ディレクトリをバッファとして編集する、goda.vim のファイラ)。
-# goda-filer.vim はユーザーコマンドを持たず、次の2つも同梱しない。ここに書く (2026-12-07 Ama。後でルーターとして別にまとめる)。
+# goda-filer.vim はユーザーコマンドを持たず、次の3つも同梱しない。ここに書く (2026-12-07 Ama。後でルーターとして別にまとめる)。
 #   - 既定のファイラ: ディレクトリを開いたら (:edit .・nvim dir) goda-filer で開く。netrw の代わりで、netrw は lib.toml で止めてある。
+#   - zip: ローカルの *.zip を開いたら、中身を goda-filer で開く (rclone の archive で読む)。zipPlugin は lib.toml で止めてある。
 #   - URL 風の open: :edit goda-filer://spec・goda-filer-file://spec で開く。:restart でセッションを戻すときにも要る。
-# spec はドメインが要る (local:/home/me・rclone:gdrive:docs)。ドメイン・ゴミ箱 (plugins/trash)・Git の状態 (plugins/git) は
-# goda-filer.vim の既定の config/main.go が登録するものをそのまま使う。
+# spec はドメインが要る (local:/home/me・rclone:gdrive:docs)。設定 (Go) は config/goda-filer に置く: goda-filer.vim の
+# 既定の config/main.go (local・rclone のドメイン、ゴミ箱、Git の状態) に rclone の archive を足したもの。
 # アイコンは goda-filer.vim の Lua のプラグインとして nvim/lua/goda_filer/plugins/mini_icons.lua に置く。
 # require 'goda_filer' で読むと rsplug は depends (goda.vim) を読まないので、どちらも goda_filer#open・goda_filer#open_file
 # (on_func) から呼ぶ。ディレクトリか goda-filer:// を開くまで読まない。
@@ -123,17 +124,31 @@ repo = "gw31415/goda-filer.vim"
 depends = "goda.vim"
 on_func = ["goda_filer#open", "goda_filer#open_file"]
 lua_start = '''
+vim.g['goda_filer#config_dir'] = vim.fn.expand '~/.config/mise/config/goda-filer'
+
 local group = vim.api.nvim_create_augroup('goda_filer_explorer', {})
 
--- ディレクトリのバッファ buf を、そのウィンドウで goda-filer に開き直して消す。
+-- goda-filer で開き直すバッファ名 path の spec。ディレクトリは local:、ローカルの zip は
+-- rclone の archive で、zip そのものを根にする (:archive,remote='/path/x.zip':。' は '' と書く)。
+-- 読むだけで、中身は書き換えられない (rclone の archive が読むだけのため)。
+local function hijack_spec(path)
+    if path == '' then return nil end
+    if vim.fn.isdirectory(path) == 1 then return 'local:' .. path end
+    if path:lower():match('%.zip$') and vim.fn.filereadable(path) == 1 then
+        return "rclone::archive,remote='" .. (vim.fn.fnamemodify(path, ':p'):gsub("'", "''")) .. "':"
+    end
+    return nil
+end
+
+-- ディレクトリか zip のバッファ buf を、そのウィンドウで goda-filer に開き直して消す。
 local function open_directory(buf)
-    local path = vim.api.nvim_buf_get_name(buf)
-    if path == '' or vim.bo[buf].buftype ~= '' or vim.fn.isdirectory(path) == 0 then return end
+    local spec = vim.bo[buf].buftype == '' and hijack_spec(vim.api.nvim_buf_get_name(buf))
+    if not spec then return end
     vim.schedule(function ()
         if not vim.api.nvim_buf_is_valid(buf) then return end
         local win = vim.fn.bufwinid(buf)
         if win == -1 then return end
-        vim.api.nvim_win_call(win, function () vim.fn['goda_filer#open']('local:' .. path) end)
+        vim.api.nvim_win_call(win, function () vim.fn['goda_filer#open'](spec) end)
         if vim.api.nvim_buf_is_valid(buf) and vim.fn.bufwinid(buf) == -1 then
             pcall(vim.api.nvim_buf_delete, buf, { force = true })
         end
@@ -157,13 +172,21 @@ vim.api.nvim_create_autocmd('VimEnter', {
     once = true,
     callback = function ()
         local buf = vim.api.nvim_get_current_buf()
-        if vim.fn.isdirectory(vim.api.nvim_buf_get_name(buf)) == 0 then return end
+        if not hijack_spec(vim.api.nvim_buf_get_name(buf)) then return end
         if vim.v.startreason == 'restart' then
             vim.api.nvim_buf_delete(buf, { force = true })
         else
             open_directory(buf)
         end
     end,
+})
+
+-- zip は中身 (バイナリ) を読まずに空のまま置き、上の BufEnter・VimEnter で goda-filer に開き直す。
+-- goda-filer-file:// の zip (リモートや zip の中の zip) はローカルに無いので、下の BufReadCmd が読む。
+vim.api.nvim_create_autocmd('BufReadCmd', {
+    group = group,
+    pattern = '*.zip',
+    callback = function () end,
 })
 
 -- URL 風の open。goda-filer://spec (2つ目からは "spec (n)") はファイラ、goda-filer-file://spec は

@@ -10,6 +10,8 @@ vim.g.loaded_python3_provider = 0
 ----------------------------
 
 vim.g.loaded_netrwPlugin = true
+-- zip は goda-filer で開く (filer.toml)
+vim.g.loaded_zipPlugin = true
 vim.g.loaded_remote_plugins = true
 vim.g.skip_loading_mswin = true
 vim.g.loaded_tutor_mode_plugin = true
