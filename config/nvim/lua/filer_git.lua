@@ -1,5 +1,5 @@
 -- goda-filer の gitstatus: (変更の一覧) のバッファで、行の頭の状態2文字 (XY。空きは .) を書き換える
--- オペレータ。< でステージ、> でステージを外す (GinStatus の <<・>> と同じ向き)。
+-- オペレータ。< でステージ、> でステージを外す (gin.vim の GinStatus の <<・>> と同じ向き)。
 -- 書き換えるのは文字だけで、保存 (:w) したときに goda-filer が git を動かす。行は動かない。
 -- 割り当ては after/ftplugin/goda_filer.lua (gitstatus: のバッファだけ)。
 local M = {}

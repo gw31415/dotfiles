@@ -33,7 +33,6 @@ node = "latest"
 go = "latest"
 python = "latest"
 ruby = "latest"
-deno = "2"
 uv = "latest"
 "aqua:pnpm" = "12"
 # core:rust が rustup 経由で管理。cargo は mise の wrapper 経由で mr-boxington (mbx) を通り、

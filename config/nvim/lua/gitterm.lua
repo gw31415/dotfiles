@@ -1,10 +1,10 @@
--- git を非対話で走らせ、出力を右上の浮動ウィンドウの term バッファに出す (:Gin の中身)。
+-- git を非対話で走らせ、出力を右上の浮動ウィンドウの term バッファに出す (:Git の中身)。
 -- 終わったらウィンドウを閉じる。引数は git にそのまま渡し、補完は git 付属の bash 補完を使う。
 -- 既定の動きは opts で上書きできる (M.defaults < M.subcommands[サブコマンド] < run の opts)。
 --
 --   require 'gitterm'.run({ 'commit', '--amend' }, { editor = true })
 --   require 'gitterm'.subcommands.push = { close = 'success' }
---   require 'gitterm'.create_command('Gin')
+--   require 'gitterm'.create_command('Git')
 local M = {}
 
 -- 既定の動き。各項目は run の opts / M.subcommands[...] で上書きできる。
@@ -27,7 +27,7 @@ M.defaults = {
     editor = false,
     -- エディタで開くときのウィンドウ (:{opener} {file})。
     editor_opener = 'botright split',
-    -- 引数の先頭が % か # ならファイル名に展開する (:Gin add % など)。
+    -- 引数の先頭が % か # ならファイル名に展開する (:Git add % など)。
     expand = true,
     -- 終わったときに閉じるか: true (いつも) / false (q で閉じる) / 'success' (成功したときだけ) /
     -- function(code) -> boolean。
@@ -315,7 +315,7 @@ for w in "${COMPREPLY[@]}"; do
 done
 ]=]
 
--- git 付属の bash 補完で git の引数を補う。cmdline は :Gin から始まる今のコマンドライン。
+-- git 付属の bash 補完で git の引数を補う。cmdline は :Git から始まる今のコマンドライン。
 function M.complete(name, cmdline, pos)
     local line = cmdline:sub(1, pos)
     local _, e = line:find('%f[%w]' .. name .. '!?%s')
@@ -331,7 +331,7 @@ function M.complete(name, cmdline, pos)
     end)
     if not ok or res.code ~= 0 or not res.stdout then return {} end
     -- bash は = と : で語を区切るので、--strategy=re や HEAD:pa の候補は区切りより後ろだけになる。
-    -- :Gin の補完は空白で区切った語ごと置き換えるので、前を付け直す。
+    -- :Git の補完は空白で区切った語ごと置き換えるので、前を付け直す。
     local word = query:match('%S*$')
     local head = word:match('^(.*[=:])') or ''
     local items, seen = {}, {}
@@ -339,7 +339,7 @@ function M.complete(name, cmdline, pos)
         if head ~= '' and not vim.startswith(w, head) then w = head .. w end
         if not seen[w] then
             seen[w] = true
-            -- :Gin は <f-args> と同じく空白で分けるので、空白と \ を逃がす。
+            -- :Git は <f-args> と同じく空白で分けるので、空白と \ を逃がす。
             table.insert(items, (w:gsub('[\\ ]', '\\%0')))
         end
     end

@@ -67,10 +67,6 @@ vim.keymap.set('n', '[<C-g>', function () require 'gitsigns'.nav_hunk 'prev' end
 '''
 
 [[plugins]]
-repo = "ogaken-1/nvim-gin-preview"
-on_ft = "gin-status"
-
-[[plugins]]
 repo = "onsails/diaglist.nvim"
 on_event = "LspAttach"
 lua_after = '''

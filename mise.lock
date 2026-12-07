@@ -2204,19 +2204,6 @@ conda_deps = [
     "ncurses-6.6-he64c551_1",
 ]
 
-[[tools.deno]]
-version = "2.9.8"
-backend = "core:deno"
-specifiers = ["2"]
-
-[tools.deno."platforms.linux-arm64"]
-checksum = "sha256:2664fcd6a58a37676449e5750ef2140cd46c18f2bbc08be0e03cbcb26ca4de22"
-url = "https://dl.deno.land/release/v2.9.8/deno-aarch64-unknown-linux-gnu.zip"
-
-[tools.deno."platforms.macos-arm64"]
-checksum = "sha256:5882caa6c9b7ab7adb06f23ec1894ac5bec0b1a5df1195157f75829a0d3cb651"
-url = "https://dl.deno.land/release/v2.9.8/deno-aarch64-apple-darwin.zip"
-
 [[tools.dotnet]]
 version = "10.0.404"
 backend = "core:dotnet"
