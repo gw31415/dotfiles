@@ -23,3 +23,14 @@ require 'presence'.setup {
     line_number_text    = 'Line %s out of %s'
 }
 '''
+
+# Mastodon クライアント。:e mstdn://user@server/home でタイムラインを開く。
+# goda.vim 版は今は goda-port ブランチ (gw31415/mstdn.vim#1)。マージしたら @goda-port を外す。
+# ログインは :call mstdn#user#login('server', 'token')。トークンは ~/.cache/mstdn.vim/users.json に入る (dotfiles には置かない)。
+[[plugins]]
+repo = "gw31415/mstdn.vim@goda-port"
+depends = "goda.vim"
+# rsplug の世代が変わってソースが変わったらバイナリを作り直す (nvim/lua/workarounds/goda_rsplug.lua)。
+lua_after = '''
+require 'workarounds.goda_rsplug'.rebuild_if_moved 'mstdn'
+'''

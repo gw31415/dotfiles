@@ -321,7 +321,7 @@ fi
 exec "$bin" "$@"
 '''
 
-# goda.vim 系 (goda-skk・goda-anymotion) のバイナリのうち、無いもの・古いものを裏で作り直す。
+# goda.vim 系 (goda-skk・goda-anymotion・mstdn.vim) のバイナリのうち、無いもの・古いものを裏で作り直す。
 # 古いと判定するのは、設定モジュール (config/goda-*) の go.mod・go.sum・*.go の変更と、
 # rsplug の世代が変わってプラグインのソースの中身が変わったとき (nvim/lua/workarounds/goda_rsplug.lua)。
 # 使い始めたときの作り直し (goda.vim の自動ビルド) は安全網として残る。
