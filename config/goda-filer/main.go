@@ -8,6 +8,9 @@
 package main
 
 import (
+	"context"
+	"strings"
+
 	"github.com/Shougo/goda.vim/host"
 
 	"github.com/gw31415/goda-filer.vim/backend"
@@ -33,8 +36,8 @@ func main() {
 	host.Main(godafiler.Plugin(godafiler.Options{
 		// Backends: the specs "domain:path". Every spec names its backend.
 		Backends: map[string]backend.Opener{
-			"local":  local.Opener(),    // local:/home/me, local:~/src
-			"rclone": rclonefs.Opener(), // rclone:drive:photos
+			"local":  local.Opener(),                     // local:/home/me, local:~/src
+			"rclone": archiveReadOnly(rclonefs.Opener()), // rclone:drive:photos
 		},
 		// A delete of a local file goes to the trash (leave it out for
 		// deletes for good).
@@ -42,4 +45,24 @@ func main() {
 		// The entries in a Git work tree show their status.
 		Markers: []plugins.Marker{git.New()},
 	}))
+}
+
+// archiveReadOnly: rclone の archive (zip など) は書き込めないが、rclone はそれを知らせないので、
+// 読み取り専用のバックエンドとして渡す。ファイラのバッファは編集できず、中のファイルは読み取り専用のバッファで開く。
+func archiveReadOnly(o backend.Opener) backend.Opener {
+	return backend.OpenerFunc(func(ctx context.Context, p string) (backend.Root, error) {
+		r, err := o.OpenRoot(ctx, p)
+		if err == nil && strings.HasPrefix(p, ":archive") {
+			r.B = readOnly{r.B}
+		}
+		return r, err
+	})
+}
+
+type readOnly struct{ backend.Backend }
+
+func (b readOnly) Info() backend.Info {
+	i := b.Backend.Info()
+	i.ReadOnly = true
+	return i
 }
