@@ -52,8 +52,26 @@ map('<Esc>', function ()
     if float.is_float() then float.close() end
 end, 'goda-filer: 閉じる')
 
+-- git: (変更の一覧) のバッファでは、< でステージ、> でステージを外す (lua/filer_git.lua。2026-12-07 Ama)。
+-- オペレータなので <ip・>j・ビジュアルの範囲にも効き、<<・>> は1行 (数を付けるとその行数)。
+-- 書き換えるのは行の頭の状態2文字だけで、:w で git が動く。ここでは行を段で動かす <<・>> は使わない。
+local git_ops = {}
+if require 'filer_git'.is_git(vim.api.nvim_get_current_buf()) then
+    local git = require 'filer_git'
+    local function op(lhs, fn, desc)
+        vim.keymap.set({ 'n', 'x' }, lhs, fn, { buffer = true, expr = true, desc = desc })
+        vim.keymap.set('n', lhs .. lhs, function () return fn() .. '_' end, { buffer = true, expr = true, desc = desc })
+        vim.list_extend(git_ops, { lhs, lhs .. lhs })
+    end
+    op('<', git.stage, 'goda-filer: ステージする')
+    op('>', git.unstage, 'goda-filer: ステージを外す')
+end
+
 local undo = 'setlocal shiftwidth< expandtab< foldenable< foldcolumn<'
     .. '| silent! nunmap <buffer> <CR>| silent! nunmap <buffer> gf| silent! nunmap <buffer> zo'
     .. '| silent! nunmap <buffer> cx| silent! nunmap <buffer> g.| silent! nunmap <buffer> ='
     .. '| silent! nunmap <buffer> <Esc>'
+for _, lhs in ipairs(git_ops) do
+    undo = undo .. '| silent! nunmap <buffer> ' .. lhs .. (#lhs == 1 and '| silent! xunmap <buffer> ' .. lhs or '')
+end
 vim.b.undo_ftplugin = (vim.b.undo_ftplugin or '') == '' and undo or vim.b.undo_ftplugin .. '| ' .. undo
