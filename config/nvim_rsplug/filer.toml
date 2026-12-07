@@ -3,50 +3,10 @@ repo = "A7Lavinraj/fyler.nvim@stable"
 depends = "mini.icons"
 on_cmd = "Fyler"
 on_map = { n = '<c-n>' }
-lua_start = '''
--- ディレクトリを開いたら fyler で開く (netrw の代わり。netrw は lib.toml で止めてある)。
--- fyler の use_as_default_explorer と同じことをここで書く。use_as_default_explorer は
--- setup で autocmd を作るので fyler を起動時に読む必要があるが、こうすれば
--- ディレクトリを開いたとき (require 'fyler' で rsplug が読む) まで読まずに済む。
-local group = vim.api.nvim_create_augroup('fyler_default_explorer', {})
-
-local function open_directory(buf)
-    local path = vim.api.nvim_buf_get_name(buf)
-    if path == '' or vim.fn.isdirectory(path) == 0 then return end
-    vim.api.nvim_buf_delete(buf, { force = true })
-    vim.schedule(function () require 'fyler'.open { root_path = path } end)
-end
-
-vim.api.nvim_create_autocmd('BufEnter', {
-    group = group,
-    callback = function (args)
-        -- 起動中のものは下の VimEnter で扱う
-        if vim.v.vim_did_enter == 1 then open_directory(args.buf) end
-    end,
-})
-
--- 起動引数のディレクトリは VimEnter で開く。ただし :restart は元の引数 (ディレクトリ) の
--- まま新しい Nvim を起こし、UI が付いた後でセッションを復元する。ここで開くと fyler の
--- open (schedule 済み) が復元の後に走り、今のバッファがディレクトリに置き換わる。
--- 再起動時はディレクトリバッファを消すだけにする。
-vim.api.nvim_create_autocmd('VimEnter', {
-    group = group,
-    once = true,
-    callback = function ()
-        local buf = vim.api.nvim_get_current_buf()
-        if vim.fn.isdirectory(vim.api.nvim_buf_get_name(buf)) == 0 then return end
-        if vim.v.startreason == 'restart' then
-            vim.api.nvim_buf_delete(buf, { force = true })
-        else
-            open_directory(buf)
-        end
-    end,
-})
-'''
 lua_after = '''
 require 'fyler'.setup {
     extensions = { trash = { enabled = true }, git = { enabled = true } },
-    -- ディレクトリの差し込みは lua_start で自前で行う
+    -- ディレクトリは goda-filer.vim で開く (下の goda-filer.vim の lua_start)
     use_as_default_explorer = false,
     integrations = { icon = 'mini_icons' },
     ui = { indent_guides = true },
@@ -147,4 +107,62 @@ require 'fyler'.setup {
 vim.keymap.set(
     'n', '<c-n>', function () require 'fyler'.toggle { kind = 'floating' } end, { desc = 'Toggle Fyler View' }
 )
+'''
+
+# goda-filer.vim (ディレクトリをバッファとして編集する、goda.vim のファイラ)。
+# ディレクトリを開いたら (:edit .・nvim dir) これで開く。netrw の代わりで、netrw は lib.toml で止めてある。
+# この「既定のエクスプローラ」は goda-filer.vim には入れず、ここに書く (2026-12-07 Ama。今後別のプラグインにする)。
+# require 'goda_filer' で rsplug が読むので、ディレクトリを開くか :GodaFiler まで読まない。
+[[plugins]]
+repo = "gw31415/goda-filer.vim"
+depends = "goda.vim"
+on_cmd = "GodaFiler"
+lua_start = '''
+local group = vim.api.nvim_create_augroup('goda_filer_explorer', {})
+
+-- ディレクトリのバッファ buf を、そのウィンドウで goda-filer に開き直して消す。
+local function open_directory(buf)
+    local path = vim.api.nvim_buf_get_name(buf)
+    if path == '' or vim.bo[buf].buftype ~= '' or vim.fn.isdirectory(path) == 0 then return end
+    vim.schedule(function ()
+        if not vim.api.nvim_buf_is_valid(buf) then return end
+        local win = vim.fn.bufwinid(buf)
+        if win == -1 then return end
+        vim.api.nvim_win_call(win, function () require 'goda_filer'.open(path) end)
+        if vim.api.nvim_buf_is_valid(buf) and vim.fn.bufwinid(buf) == -1 then
+            pcall(vim.api.nvim_buf_delete, buf, { force = true })
+        end
+    end)
+end
+
+vim.api.nvim_create_autocmd('BufEnter', {
+    group = group,
+    callback = function (args)
+        -- 起動中のものは下の VimEnter で扱う
+        if vim.v.vim_did_enter == 1 then open_directory(args.buf) end
+    end,
+})
+
+-- 起動引数のディレクトリは VimEnter で開く。ただし :restart は元の引数 (ディレクトリ) の
+-- まま新しい Nvim を起こし、UI が付いた後でセッションを復元する。ここで開くと
+-- (schedule 済みの) open が復元の後に走り、今のバッファがディレクトリに置き換わる。
+-- 再起動時はディレクトリバッファを消すだけにする。
+vim.api.nvim_create_autocmd('VimEnter', {
+    group = group,
+    once = true,
+    callback = function ()
+        local buf = vim.api.nvim_get_current_buf()
+        if vim.fn.isdirectory(vim.api.nvim_buf_get_name(buf)) == 0 then return end
+        if vim.v.startreason == 'restart' then
+            vim.api.nvim_buf_delete(buf, { force = true })
+        else
+            open_directory(buf)
+        end
+    end,
+})
+'''
+# rsplug は更新のたびにプラグインの置き場所を変えるので、goda.vim の自動ビルドが
+# 更新に気付かないことがある。置き場所が変わっていたら作り直す (詳細は nvim/lua/workarounds/goda_rsplug.lua)。
+lua_after = '''
+require 'workarounds.goda_rsplug'.rebuild_if_moved 'filer'
 '''
