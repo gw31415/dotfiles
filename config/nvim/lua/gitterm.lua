@@ -34,6 +34,11 @@ M.defaults = {
     close = true,
     -- 閉じるまで待つミリ秒。
     linger = 0,
+    -- 浮動ウィンドウはこのミリ秒だけ隠して走らせ、まだ終わっていなければ出す。
+    -- 先に終わって成功し、何も出力しなかったときは一度も出さない (一瞬出て消えるのを防ぐ)。
+    delay = 200,
+    -- 一度出したら、少なくともこのミリ秒は出しておく (速く終わったときに一瞬で消えないように)。
+    min_visible = 1000,
     -- 失敗したら出力の末尾を vim.notify で残す (閉じても読めるように)。
     notify_on_error = true,
     -- 浮動ウィンドウに入るか。
@@ -94,7 +99,7 @@ end
 local function layout()
     local row = vim.o.showtabline == 2 and 1 or 0
     for _, f in ipairs(floats) do
-        if vim.api.nvim_win_is_valid(f.win) then
+        if vim.api.nvim_win_is_valid(f.win) and not vim.api.nvim_win_get_config(f.win).hide then
             local c = vim.api.nvim_win_get_config(f.win)
             vim.api.nvim_win_set_config(f.win, { relative = 'editor', row = row, col = vim.o.columns - c.width - 2 })
             row = row + c.height + 2
@@ -216,12 +221,25 @@ function M.run(args, opts)
         title = w.title or (' ' .. table.concat(cmd, ' ') .. ' '):sub(1, width),
         title_pos = w.title_pos or 'left',
         focusable = true,
+        hide = (opts.delay or 0) > 0,
     })
     local win = vim.api.nvim_open_win(buf, opts.enter, config)
     table.insert(floats, { win = win })
     layout()
 
     local ctx = { args = args, buf = buf, win = win, opts = opts }
+    local shown_at
+    local function show()
+        if shown_at or not vim.api.nvim_win_is_valid(win) then return end
+        shown_at = vim.uv.now()
+        vim.api.nvim_win_set_config(win, { hide = false })
+        layout()
+    end
+    if config.hide then
+        vim.defer_fn(function() if ctx.code == nil then show() end end, opts.delay)
+    else
+        show()
+    end
     local job
     vim.api.nvim_win_call(win, function()
         job = vim.fn.jobstart(cmd, {
@@ -238,8 +256,13 @@ function M.run(args, opts)
                     if opts.on_exit then opts.on_exit(code, ctx) end
                     local c = opts.close
                     local should = c == true or (c == 'success' and code == 0) or (type(c) == 'function' and c(code))
+                    if not shown_at then
+                        if should and code == 0 and tail(buf, 1) == '' then return close(win) end
+                        show()
+                    end
                     if should then
-                        vim.defer_fn(function() close(win) end, opts.linger or 0)
+                        local left = (opts.min_visible or 0) - (vim.uv.now() - shown_at)
+                        vim.defer_fn(function() close(win) end, math.max(opts.linger or 0, left))
                     end
                 end)
             end,
@@ -261,23 +284,55 @@ function M.run(args, opts)
     return ctx
 end
 
+-- fish に尋ねた結果。同じ文脈 (今の語より前と、語のディレクトリ部分、- で始まるか) では
+-- 尋ね直さず、ここから今の語で絞る。キーを打つたびに fish を起こさないため。
+local cache = { key = nil, words = {} }
+-- 次にコマンドラインを開いたときは尋ね直す (ブランチやファイルが変わっている)。
+vim.api.nvim_create_autocmd('CmdlineLeave', {
+    group = vim.api.nvim_create_augroup('gitterm.complete', {}),
+    callback = function() cache = { key = nil, words = {} } end,
+})
+
+-- コマンドラインの末尾の語 (\ で逃がした空白は語の内側) と、その前。
+local function split_last(s)
+    local i = #s
+    while i > 0 do
+        local c = s:sub(i, i)
+        if c:match('%s') and s:sub(i - 1, i - 1) ~= '\\' then break end
+        i = i - 1
+    end
+    return s:sub(1, i), s:sub(i + 1)
+end
+
+local function unescape(s) return (s:gsub('\\(.)', '%1')) end
+
 -- fish の補完 (complete -C) で git の引数を補う。cmdline は :Gin から始まる今のコマンドライン。
 function M.complete(name, cmdline, pos)
     local line = cmdline:sub(1, pos)
     local _, e = line:find('%f[%w]' .. name .. '!?%s')
     if not e then return {} end
-    local query = 'git ' .. line:sub(e + 1)
-    local ok, res = pcall(function()
-        return vim.system({ 'fish', '-c', 'complete --do-complete=$argv[1]', query }, { text = true }):wait(3000)
-    end)
-    if not ok or res.code ~= 0 or not res.stdout then return {} end
-    local items, seen = {}, {}
-    for l in vim.gsplit(res.stdout, '\n', { plain = true, trimempty = true }) do
-        local word = l:match('^[^\t]*')
-        if word ~= '' and not seen[word] then
-            seen[word] = true
+    local head, word = split_last(line:sub(e + 1))
+    local key = head .. (word:match('^(.*/)') or '') .. (word:sub(1, 1) == '-' and '-' or '')
+    if cache.key ~= key then
+        local out = vim.fn.systemlist({ 'fish', '-c', 'complete --do-complete=$argv[1]', 'git ' .. key })
+        local words, seen = {}, {}
+        if vim.v.shell_error == 0 then
+            for _, l in ipairs(out) do
+                local w = l:match('^[^\t]*')
+                if w ~= '' and not seen[w] then
+                    seen[w] = true
+                    table.insert(words, w)
+                end
+            end
+        end
+        cache = { key = key, words = words }
+    end
+    local prefix = unescape(word)
+    local items = {}
+    for _, w in ipairs(cache.words) do
+        if vim.startswith(w, prefix) then
             -- :Gin は <f-args> と同じく空白で分けるので、空白と \ を逃がす。
-            table.insert(items, (word:gsub('[\\ ]', '\\%0')))
+            table.insert(items, (w:gsub('[\\ ]', '\\%0')))
         end
     end
     return items
