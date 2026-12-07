@@ -116,6 +116,14 @@ end
 ---@param query string
 ---@return string?
 local function matcher(cmds, query)
+    -- 0. 打ったとおりの名前のコマンドがあれば展開しない。同じ名前に書き換えると、消して打ち直す
+    --    途中 (`:Gi` `:G` `:`) が補完メニューの描き直しと一緒に見えてちらつく (`:Gin ` など)。
+    for _, cmd in ipairs(cmds) do
+        if cmd == query then
+            return nil
+        end
+    end
+
     -- 1. システム定義コマンドの可能性がある場合、大小文字区別で前方一致するものがある場合は nil
     if starts_with_lowercase(query) then
         for _, cmd in ipairs(cmds) do
