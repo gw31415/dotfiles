@@ -230,6 +230,34 @@ local function current_ids()
     return ids
 end
 
+--- goda.vim の g:goda#workspace に入れる、プラグインの Go モジュールのディレクトリ。
+--- 'runtimepath' のもの (読み込み済みのもの) を先に、続けて今の世代の rsplug の
+--- パッケージのうち go.mod を持つもの (遅延でまだ読み込んでいないものも)。
+---
+--- なぜ要るか: g:goda#workspace が無いと、goda.vim は 'runtimepath' に無いプラグインを
+--- packpath の pack/*/opt/* (とその隣) から探す。rsplug の pack/_gen/opt には前の世代
+--- (最大64) のパッケージも並ぶので、遅延でまだ読んでいないプラグインは古い世代のもの
+--- (名前順で最初のもの) でビルドされてしまう。これを今の世代だけに絞る。
+--- goda.vim の lua_before で設定する (lib.toml)。世代が分からなければ nil
+--- (設定しない: goda.vim の既定の探し方)。
+---@return string[]?
+function M.workspace()
+    local gen = package.loaded['_rsplug/generation']
+    local ids = current_ids()
+    if type(gen) ~= 'table' or not gen.root or #ids == 0 then return nil end
+    local dirs, seen = {}, {}
+    local function add(dir)
+        dir = vim.fs.normalize(vim.fn.fnamemodify(vim.fn.expand(dir), ':p'))
+        if not seen[dir] and vim.uv.fs_stat(dir .. '/go.mod') then
+            seen[dir] = true
+            dirs[#dirs + 1] = dir
+        end
+    end
+    for _, dir in ipairs(vim.opt.runtimepath:get()) do add(dir) end
+    for _, id in ipairs(ids) do add(gen.root .. '/pack/_gen/opt/' .. id) end
+    return dirs
+end
+
 --- goda.vim の設定型プラグインのバイナリのうち、無いもの・古いものを作り直す。
 --- 今の世代の rsplug のパッケージから goda.vim 本体 (autoload/goda/configured.vim) と、
 --- autoload/goda_{name}.vim に goda_{name}#build() を持つプラグインを探し、本体を先に、

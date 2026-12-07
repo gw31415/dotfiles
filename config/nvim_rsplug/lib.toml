@@ -117,5 +117,11 @@ repo = "nvim-lua/plenary.nvim"
 [[plugins]]
 repo = "gregorias/coop.nvim"
 
+# goda.vim 系のプラグイン (Go のコードを持つもの) は遅延読み込みにしてよい。ただし
+# g:goda#workspace が無いと、遅延でまだ読んでいないプラグインを goda#build() が rsplug の
+# 古い世代から拾う。今の世代のものを入れておく (nvim/lua/workarounds/goda_rsplug.lua の workspace)。
 [[plugins]]
 repo = "Shougo/goda.vim"
+lua_before = '''
+vim.g['goda#workspace'] = require 'workarounds.goda_rsplug'.workspace()
+'''

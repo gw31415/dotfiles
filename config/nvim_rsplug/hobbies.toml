@@ -29,9 +29,21 @@ require 'presence'.setup {
 # ログインは :call mstdn#user#login('server', 'token')。トークンは ~/.cache/mstdn.vim/users.json に入る (dotfiles には置かない)。
 [[plugins]]
 repo = "gw31415/mstdn.vim@goda-port"
-# :e mstdn://... (BufReadCmd) を拾うので起動時に読む。plugin/mstdn.vim は autocmd とハイライトだけで軽い。
-start = true
+# 入口の関数 (タイムラインを開く・ログイン) を最初に呼んだときに読む。
+on_func = ["mstdn#timeline#_load", "mstdn#user#login", "mstdn#user#login_users", "mstdn#user#logout"]
 depends = "goda.vim"
+# :e mstdn://... (BufReadCmd) は読み込む前から拾う。最初の1回はここから
+# mstdn#timeline#_load を呼び (on_func で読み込まれる)、以降は plugin/mstdn.vim の autocmd に任せる。
+lua_start = '''
+vim.api.nvim_create_autocmd('BufReadCmd', {
+    group = vim.api.nvim_create_augroup('mstdn_lazy', {}),
+    pattern = 'mstdn://*',
+    callback = function (args)
+        vim.api.nvim_del_augroup_by_name 'mstdn_lazy'
+        vim.fn['mstdn#timeline#_load'](args.buf)
+    end,
+})
+'''
 # rsplug の世代が変わってソースが変わったらバイナリを作り直す (nvim/lua/workarounds/goda_rsplug.lua)。
 lua_after = '''
 require 'workarounds.goda_rsplug'.rebuild_if_moved 'mstdn'
