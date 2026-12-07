@@ -396,19 +396,6 @@ throttle_interval = 30
 stdout_path = "~/Library/Logs/neoskkd.log"
 stderr_path = "~/Library/Logs/neoskkd.log"
 
-# goda.vim 系のバイナリを、使い始めたときではなく設定や rsplug の世代が変わったときに裏で作り直す
-# (config.toml の tasks."nvim:goda-watch")。PATH は neoskkd と同じ (nvim・go・mise は shims、cgo は Xcode の clang)。
-[bootstrap.macos.launchd.agents.goda-watch]
-program = "/bin/bash"
-args = ["-c", "exec mise run nvim:goda-watch"]
-environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:{{ env.HOME }}/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin" }
-working_directory = "~"
-run_at_load = true
-keep_alive = true
-throttle_interval = 30
-stdout_path = "~/Library/Logs/goda-watch.log"
-stderr_path = "~/Library/Logs/goda-watch.log"
-
 # macSKK が myhugejisyo を引く SKK サーバー (config.toml の tasks.skkserv、127.0.0.1:1178)。
 # launchd はシェルの環境を引き継がないので、mise と go (shims) を PATH で渡す。
 [bootstrap.macos.launchd.agents.skkserv]

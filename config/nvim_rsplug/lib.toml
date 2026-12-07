@@ -120,8 +120,13 @@ repo = "gregorias/coop.nvim"
 # goda.vim 系のプラグイン (Go のコードを持つもの) は遅延読み込みにしてよい。ただし
 # g:goda#workspace が無いと、遅延でまだ読んでいないプラグインを goda#build() が rsplug の
 # 古い世代から拾う。今の世代のものを入れておく (nvim/lua/workarounds/goda_rsplug.lua の workspace)。
+# バイナリは使い始めたときではなく裏で作り直す: rsplug の新しい世代と設定モジュール
+# (config/goda-*) の変更を、開いている Neovim と起動したときに拾う (同じく watch_rebuild)。
 [[plugins]]
 repo = "Shougo/goda.vim"
+lua_start = '''
+require 'workarounds.goda_rsplug'.watch_rebuild()
+'''
 lua_before = '''
 vim.g['goda#workspace'] = require 'workarounds.goda_rsplug'.workspace()
 '''

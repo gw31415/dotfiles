@@ -100,8 +100,6 @@ hunkdiff = "latest"
 "github:gw31415/rsplug.nvim" = { version = "latest", bin = "rsplug" }
 usage = "latest"
 "go:github.com/rhysd/vim-startuptime" = "latest"
-# ファイルの変更を拾ってコマンドを流す (nvim:goda-watch)
-watchexec = "latest"
 # Cloudflare の CLI (DNS・D1・R2・KV・Workers)。`cf r2 objects put` が 1.0 系にしかないためベータに固定する。
 "npm:cf" = "1.0.0-beta.26"
 
@@ -319,29 +317,6 @@ if [ -n "${NEOSKKD_SYNC_LISTEN:-}" ]; then
 fi
 [ -z "${NEOSKKD_SYNC_PEER:-}" ] || set -- "$@" --sync-peer "$NEOSKKD_SYNC_PEER"
 exec "$bin" "$@"
-'''
-
-# goda.vim 系 (goda-skk・goda-anymotion・mstdn.vim) のバイナリのうち、無いもの・古いものを裏で作り直す。
-# 古いと判定するのは、設定モジュール (config/goda-*) の go.mod・go.sum・*.go の変更と、
-# rsplug の世代が変わってプラグインのソースの中身が変わったとき (nvim/lua/workarounds/goda_rsplug.lua)。
-# 使い始めたときの作り直し (goda.vim の自動ビルド) は安全網として残る。
-[tasks."nvim:goda-build"]
-description = "Rebuild the stale binaries of the goda.vim plugins in headless Neovim"
-run = '''nvim --headless -c 'lua vim.cmd(require("workarounds.goda_rsplug").build_stale() and "qa!" or "cq")''''
-
-# 設定モジュール (config/goda-*) と rsplug の世代の一覧 (pack/_gen/generations) を 30 秒ごとに見て、
-# 変わっていれば nvim:goda-build を流す。Mac は launchd、OCI は systemd で常駐させる。
-# dotfiles を手で書き換えたとき・pull したとき・rsplug --update や rsplug-watch が新しい世代を作ったときに効く。
-[tasks."nvim:goda-watch"]
-description = "Watch the goda.vim configurations and rsplug generations, and run nvim:goda-build on changes"
-# watchexec が config/goda-* と rsplug の世代の一覧 (registry.json) の変更をその場で拾う。
-# 続けて保存したときは 2 秒待ってまとめて 1 回、作り直している間の変更は終わってからもう 1 回。起動したときにも 1 回流す。
-run = '''
-c="$HOME/.config/mise/config" g="$HOME/.cache/rsplug/pack/_gen/generations"
-mkdir -p "$g"
-exec watchexec --debounce 2s --on-busy-update queue \
-  -w "$c" -w "$g" -f '**/goda-*/**' -f '**/generations/registry.json' \
-  --shell bash -- 'echo "== $(date "+%F %T") nvim:goda-build"; mise run nvim:goda-build || echo "nvim:goda-build failed (使い始めたときに goda.vim が作り直す)"'
 '''
 
 # Tunnel rex-oci (Cloudflare から tailnet の中へ届くトンネル)。Mac と OCI のどちらのレプリカからでも届く。
