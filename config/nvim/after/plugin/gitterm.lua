@@ -17,6 +17,28 @@ gitterm.subcommands.status = {
     end,
 }
 
+-- 引数の無い log は goda-filer の gitlog: (コミットの一覧) で開く。<CR> でそのコミットのツリー全体へ、
+-- gs で変わったファイルだけと行き来する (2026-12-07 Ama。goda-filer.vim の docs/gitlog.md)。
+-- -p・--oneline・パスなど引数が付くときは、git の出力を見たいので浮動ウィンドウで走らせる。
+gitterm.subcommands.log = {
+    handler = function (args, opts)
+        if #args ~= 1 then return false end
+        vim.fn['goda_filer#open']('gitlog:' .. (opts.cwd or gitterm.default_cwd()))
+        return true
+    end,
+}
+
+-- show は、引数が無いか、リビジョン1つだけ (オプションでない) なら、そのコミットを goda-filer の
+-- gittree: (その版のツリー全体。gs で変わったファイルだけ) で開く。ほかは浮動ウィンドウで走らせる。
+gitterm.subcommands.show = {
+    handler = function (args, opts)
+        local rev = args[2] or 'HEAD'
+        if args[1] ~= 'show' or #args > 2 or rev:sub(1, 1) == '-' or rev:find ':' then return false end
+        vim.fn['goda_filer#open']('gittree:' .. (opts.cwd or gitterm.default_cwd()) .. ':' .. rev)
+        return true
+    end,
+}
+
 gitterm.create_command('Git')
 
 vim.keymap.set('n', '<c-g>c', '<cmd>Git commit<cr>', { silent = true })
