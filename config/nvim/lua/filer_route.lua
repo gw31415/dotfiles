@@ -83,19 +83,20 @@ function M.open(data)
     vim.cmd.edit(vim.fn.fnameescape(name))
 end
 
--- 編集の無いファイラのバッファ buf (今のウィンドウのもの) に spec を読み直し、名前を name に変える
--- (data.reuse。移動のたびにバッファを増やさない)。読めなければ元のまま。
--- keepalt で # はそのまま。:file は古い名前の読まれていないバッファを残すので消す。
+-- 隠れた編集の無いファイラのバッファ buf (今のウィンドウの #。data.reuse) に spec を読み直し、名前を name に変えて
+-- 今のウィンドウに出す。移動のたびにバッファを増やさず、<C-^> で直前のディレクトリへ戻れる。読めなければ元のまま。
+-- keepalt で名前を変えても # は動かさない。:file は古い名前の読まれていないバッファを残すので消す。
 function M.reuse(buf, spec, name)
     local old = vim.api.nvim_buf_get_name(buf)
     if require 'goda_filer'.open(spec, { buf = buf }) ~= buf then return end
-    vim.cmd('keepalt file ' .. vim.fn.fnameescape(name))
+    vim.api.nvim_buf_call(buf, function () vim.cmd('keepalt file ' .. vim.fn.fnameescape(name)) end)
     vim.b[buf].filer_route_read = true
     for _, b in ipairs(vim.api.nvim_list_bufs()) do
         if b ~= buf and vim.api.nvim_buf_get_name(b) == old and not vim.api.nvim_buf_is_loaded(b) then
             vim.api.nvim_buf_delete(b, { force = true })
         end
     end
+    vim.cmd.buffer(buf)
 end
 
 -- 上の名前のバッファ buf に、名前の指すものを読む (BufReadCmd)。ほかの名前なら false。
