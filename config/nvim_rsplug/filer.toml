@@ -110,15 +110,17 @@ vim.keymap.set(
 '''
 
 # goda-filer.vim (ディレクトリをバッファとして編集する、goda.vim のファイラ)。
-# ディレクトリを開いたら (:edit .・nvim dir) これで開く。netrw の代わりで、netrw は lib.toml で止めてある。
-# この「既定のエクスプローラ」は goda-filer.vim には入れず、ここに書く (2026-12-07 Ama。今後別のプラグインにする)。
+# goda-filer.vim はユーザーコマンドを持たず、次の2つも同梱しない。ここに書く (2026-12-07 Ama。後でルーターとして別にまとめる)。
+#   - 既定のファイラ: ディレクトリを開いたら (:edit .・nvim dir) goda-filer で開く。netrw の代わりで、netrw は lib.toml で止めてある。
+#   - URL 風の open: :edit goda-filer://spec・goda-filer-file://spec で開く。:restart でセッションを戻すときにも要る。
 # アイコンは goda-filer.vim の Lua のプラグインとして nvim/lua/goda_filer/plugins/mini_icons.lua に置く。
 # ゴミ箱と Git の状態は goda-filer.vim の組み込みのプラグイン (plugins/trash・plugins/git)。
-# require 'goda_filer' で rsplug が読むので、ディレクトリを開くか :GodaFiler まで読まない。
+# require 'goda_filer' で読むと rsplug は depends (goda.vim) を読まないので、どちらも goda_filer#open・goda_filer#open_file
+# (on_func) から呼ぶ。ディレクトリか goda-filer:// を開くまで読まない。
 [[plugins]]
 repo = "gw31415/goda-filer.vim"
 depends = "goda.vim"
-on_cmd = "GodaFiler"
+on_func = ["goda_filer#open", "goda_filer#open_file"]
 lua_start = '''
 local group = vim.api.nvim_create_augroup('goda_filer_explorer', {})
 
@@ -130,8 +132,7 @@ local function open_directory(buf)
         if not vim.api.nvim_buf_is_valid(buf) then return end
         local win = vim.fn.bufwinid(buf)
         if win == -1 then return end
-        -- require 'goda_filer' で読むと rsplug は depends (goda.vim) を読まないので、:GodaFiler (on_cmd) で開く。
-        vim.api.nvim_win_call(win, function () vim.cmd.GodaFiler(path) end)
+        vim.api.nvim_win_call(win, function () vim.fn['goda_filer#open'](path) end)
         if vim.api.nvim_buf_is_valid(buf) and vim.fn.bufwinid(buf) == -1 then
             pcall(vim.api.nvim_buf_delete, buf, { force = true })
         end
@@ -161,6 +162,26 @@ vim.api.nvim_create_autocmd('VimEnter', {
         else
             open_directory(buf)
         end
+    end,
+})
+
+-- URL 風の open。goda-filer://spec (2つ目からは "spec (n)") はファイラ、goda-filer-file://spec は
+-- ローカルのパスの無いファイル (rclone のリモート) を、そのバッファに読む。
+-- goda-filer が自分で作ったバッファは自分で読み直すので、ここに来るのは :edit で名前を打ったときと
+-- :restart・セッションの復元で空のバッファから読むとき。
+vim.api.nvim_create_autocmd('BufReadCmd', {
+    group = group,
+    pattern = 'goda-filer://*',
+    callback = function (args)
+        local spec = args.match:gsub('^goda%-filer://', ''):gsub(' %(%d+%)$', '')
+        vim.fn['goda_filer#open'](spec, { buf = args.buf })
+    end,
+})
+vim.api.nvim_create_autocmd('BufReadCmd', {
+    group = group,
+    pattern = 'goda-filer-file://*',
+    callback = function (args)
+        vim.fn['goda_filer#open_file'](args.match:gsub('^goda%-filer%-file://', ''), { buf = args.buf })
     end,
 })
 '''
