@@ -1,0 +1,9 @@
+#!/bin/sh
+# rsplug を、gh のトークンを RSPLUG_GITHUB_TOKEN に入れて動かす (非公開のリポジトリを取るため。
+# 例: gw31415/goda-filer.vim)。トークンは rsplug だけに渡し、シェルや他のプロセスには export しない
+# (config/fish/conf.d/10-mise.fish の方針)。gh が無い・ログインしていないときは渡さずに動かす
+# (空の値を渡すと rsplug が空のトークンで GitHub に行ってしまう)。
+# 常駐 (config.oci.toml の rsplug-watch、config.macos.toml の rsplug-watch) と fish の rsplug 関数が使う。
+t=$(gh auth token 2>/dev/null) && [ -n "$t" ] && export RSPLUG_GITHUB_TOKEN="$t"
+unset t
+exec rsplug "$@"

@@ -119,10 +119,11 @@ login_shell = "{{ env.HOME }}/.local/share/mise/installs/aqua-fish-shell-fish-sh
 # rsplug の設定 (config/nvim_rsplug/*.toml) を監視し、変わるたびに再ビルドする。
 # 新しい世代が公開されると、起動中の Neovim は require('rsplug').watch() で気づく。
 # unit には mise の activate が効かないので、ビルドで使う nvim・git を shims から渡す。
+# 非公開のリポジトリ (goda-filer.vim) を取るため、files/rsplug-gh で gh のトークンを rsplug だけに渡す。
 # ログアウト後も動かすには一度だけ `sudo loginctl enable-linger $USER` が要る。
 [bootstrap.linux.systemd.units.rsplug-watch]
 description = "rsplug config watcher"
-exec_start = "{{ env.HOME }}/.local/share/mise/shims/rsplug --watch -i {{ env.HOME }}/.config/mise/config/nvim_rsplug/*.toml"
+exec_start = "/bin/sh {{ env.HOME }}/.config/mise/files/rsplug-gh --watch -i {{ env.HOME }}/.config/mise/config/nvim_rsplug/*.toml"
 environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
 working_directory = "{{ env.HOME }}"
 restart = "on-failure"
