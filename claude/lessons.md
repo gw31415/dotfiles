@@ -19,3 +19,4 @@ self-improve スキル（`claude/plugins/dotfiles/skills/self-improve`）が、A
 - 2026-12-06 writing:one-tap-links — 外部のページでの操作を頼むとき、フォームに入れる文面も項目ごとにまとめて示すことを足した（Ama の指摘）
 - 2026-12-07 dotfiles:rex-cleanup — 取り消された rex_exec の呼び出しでセッションが残っていたので relay を直し、残る理由と label を必ず渡すことを書いた（Ama の指摘「クリーンアップが働いていない」）
 - 2026-12-07 dev:git-workflow-by-stage — クラウドから push した作業用ブランチが消せず残ったので、作業用ブランチを GitHub に push しないこと、OCI の gh に移る順番、安全チェックに止められたときは別の道で試さず直接のリンクで任せることを書いた（Ama の指摘）
+- 2026-12-07 dev:git-workflow-by-stage — マージ済みのブランチは基本消してよいこと（試作は自分で消す、共同開発はチームの決まり、無ければ自分のものは消す）を書いた（Ama の指摘）

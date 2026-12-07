@@ -23,10 +23,12 @@ description: リポジトリで Git・GitHub の操作（コミット・push・�
 - PR は作らない。main に直接コミットして push する。
 - 区切りごとに、頼まれなくてもコミットして push してよい。
 - amend、rebase、force-push（`--force-with-lease`）もしてよい。
+- main に取り込み済みのブランチは、頼まれなくても消してよい（中身が main に入っていることを `gh api repos/<owner>/<repo>/compare/main...<branch>` の `behind` や `identical` で確かめてから）。消し方は下の「クラウドの GitHub 接続に断られたとき」の順番に従う。
 - クラウドのセッションから GitHub に作業用ブランチ（`wip/...` など）を push しない。クラウドの接続はブランチを消せないので、消し残りが出る。途中の変更を OCI で試すときは、`git format-patch --stdout` の出力を `tailnet-relay_rex_file_write` で OCI に置き、OCI の clone で `git am` する。試し終えたら main に push する。
 
 **共同開発・本番運用の兆候がある、または迷う場合**
 - 慎重な通常運用にする。作業ブランチを切り、PR を作り、履歴を書き換えない。force-push しない。
+- マージ済みのブランチを消すかはチームの決まり（リポジトリの「Automatically delete head branches」の設定、CONTRIBUTING など）に従う。決まりが見当たらなければ、自分が作ってマージされたブランチは消してよい。
 
 ## クラウドの GitHub 接続に断られたとき
 
