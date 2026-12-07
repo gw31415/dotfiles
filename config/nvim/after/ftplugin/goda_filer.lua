@@ -45,6 +45,9 @@ end, 'goda-filer: ディレクトリを開く')
 map('cx', '<Plug>(goda-filer-enter)', 'goda-filer: ディレクトリへ移動')
 -- 隠しファイルの表示の切り替え
 map('g.', '<Plug>(goda-filer-toggle-hidden)', 'goda-filer: 隠しファイル')
+-- ローカルのファイラと、同じ場所の Git の変更の一覧 (gitstatus:) を行き来する (lua/filer_git.lua。2026-12-07 Ama)。
+-- 見せ方の切り替えは g. と同じく g に並べる
+map('gs', function () require 'filer_git'.toggle() end, 'goda-filer: Git の変更の一覧と行き来する')
 -- 作業ディレクトリへ移動
 map('=', function () require 'goda_filer'.open('local:' .. vim.fn.getcwd()) end, 'goda-filer: 作業ディレクトリ')
 -- 浮動ウィンドウを閉じる
@@ -70,7 +73,7 @@ end
 local undo = 'setlocal shiftwidth< expandtab< foldenable< foldcolumn<'
     .. '| silent! nunmap <buffer> <CR>| silent! nunmap <buffer> gf| silent! nunmap <buffer> zo'
     .. '| silent! nunmap <buffer> cx| silent! nunmap <buffer> g.| silent! nunmap <buffer> ='
-    .. '| silent! nunmap <buffer> <Esc>'
+    .. '| silent! nunmap <buffer> <Esc>| silent! nunmap <buffer> gs'
 for _, lhs in ipairs(git_ops) do
     undo = undo .. '| silent! nunmap <buffer> ' .. lhs .. (#lhs == 1 and '| silent! xunmap <buffer> ' .. lhs or '')
 end

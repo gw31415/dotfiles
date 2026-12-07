@@ -71,6 +71,50 @@ local op = require 'operator'
 M.stage = op.create(function (_, first, last) apply(staged, first, last) end, { stay_cursor = true })
 M.unstage = op.create(function (_, first, last) apply(unstaged, first, last) end, { stay_cursor = true })
 
+-- gitstatus: のバッファの項目のローカルのパス。作業ツリーで消えたファイルは local_path が無いので、
+-- spec (gitstatus:/top:sub/file) から作る。
+local function git_path(e)
+    if e.local_path then return e.local_path end
+    local top, rel = e.spec:match('^gitstatus:([^:]*):(.*)$')
+    return top and (rel == '' and top or top .. '/' .. rel) or nil
+end
+
+-- ローカルのファイラ (local:) と、同じ場所の Git の変更の一覧 (gitstatus:) を行き来する (gs。2026-12-07 Ama)。
+-- local: からはカーソルの項目のあるディレクトリを含む作業ツリーの一覧を、gitstatus: からはカーソルのファイルの
+-- あるディレクトリを開く。どちらもカーソルを同じファイルの行に置く (一覧に無ければ先頭)。
+function M.toggle()
+    local filer = require 'goda_filer'
+    local buf = vim.api.nvim_get_current_buf()
+    local st = filer.bufs[buf]
+    if not (st and st.spec) then return end
+    local e = filer.entry()
+    local root = st.root and st.root.local_path
+    local target, path
+    if M.is_git(buf) then
+        path = e and git_path(e)
+        local dir = path and vim.fs.dirname(path) or root
+        if not dir then return end
+        target = 'local:' .. dir
+    elseif vim.startswith(st.spec, 'local:') then
+        path = e and e.local_path
+        local dir = path and vim.fs.dirname(path) or root or st.spec:sub(#'local:' + 1)
+        target = 'gitstatus:' .. dir
+    else
+        return vim.notify('gs は local: と gitstatus: のファイラで使う', vim.log.levels.WARN)
+    end
+    local new = vim.fn['goda_filer#open'](target)
+    if new == vim.NIL or new == nil or not path then return end
+    local real = vim.uv.fs_realpath(path) or path
+    for lnum = 1, vim.api.nvim_buf_line_count(new) do
+        local o = filer.entry(new, lnum)
+        local p = o and (o.local_path or (M.is_git(new) and git_path(o)))
+        if p and (p == path or (vim.uv.fs_realpath(p) or p) == real) then
+            vim.api.nvim_win_set_cursor(0, { lnum, 0 })
+            return
+        end
+    end
+end
+
 -- buf が gitstatus: のファイラか。
 function M.is_git(buf)
     local st = require 'goda_filer'.bufs[buf]
