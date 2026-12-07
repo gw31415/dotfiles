@@ -116,8 +116,8 @@ end
 ---@param query string
 ---@return string?
 local function matcher(cmds, query)
-    -- 0. 打ったとおりの名前のコマンドがあれば展開しない。同じ名前に書き換えると、消して打ち直す
-    --    途中 (`:Gi` `:G` `:`) が補完メニューの描き直しと一緒に見えてちらつく (`:Gin ` など)。
+    -- 0. 打ったとおりの名前のコマンドがあれば展開しない (default_matcher と同じ)。
+    --    これが無いと 2. で別のコマンドへ展開されうる。同名への書き換えはプラグイン側で止めている。
     for _, cmd in ipairs(cmds) do
         if cmd == query then
             return nil
