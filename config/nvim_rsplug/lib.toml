@@ -50,21 +50,6 @@ end
 vim.opt.shiftwidth = 4
 vim.opt.tabstop = 4
 vim.go.cmdheight = 0
--- `:` を打っている間だけコマンドライン用の行を設ける。cmdheight=0 だと最下行を statusline と
--- 共有し、laser が補完メニューを描き直すたび (nvim__redraw { flush = true }) に statusline と
--- コマンドラインが別々のコマが交互に描かれてちらつく (cursor = true や :redraw でも変わらない)。
--- 入るときと出るときに画面が1行ずれるのは割り切る。Neovim 0.12 の ui2 でも同じ見た目になる。
-local cmdline_row = vim.api.nvim_create_augroup('my-cmdline-row', {})
-vim.api.nvim_create_autocmd('CmdlineEnter', {
-    group = cmdline_row,
-    pattern = ':',
-    callback = function () vim.go.cmdheight = 1 end,
-})
-vim.api.nvim_create_autocmd('CmdlineLeave', {
-    group = cmdline_row,
-    pattern = ':',
-    callback = function () vim.go.cmdheight = 0 end,
-})
 -- ShaDa の読み込み時間は履歴件数にほぼ比例する (既定 10000 件)
 vim.go.history = 1000
 vim.opt.fillchars = { eob = ' ', foldopen = '󱨉', foldclose = '', foldsep = ' ', foldinner = '' }
