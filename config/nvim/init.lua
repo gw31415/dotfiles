@@ -4,6 +4,9 @@ vim.loader.enable()
 -- 起動前に効かせるものは各 TOML の lua_start、起動後でよいものは lua/init_lazy.lua に置く。
 dofile(vim.fn.expand '~/.cache/rsplug/init.lua')
 
+-- emmylua_ls に今の世代のプラグインだけを読ませる (lua/workarounds/emmylua_library.lua)。
+require 'workarounds.emmylua_library'.setup()
+
 -- rsplug --watch (LaunchAgent / systemd) が新しい世代を公開したら知らせる。
 -- RSPLUG_GENERATION で世代を固定して起動したときは知らせない。
 local ok, rsplug = pcall(require, 'rsplug')
