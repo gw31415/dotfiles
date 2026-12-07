@@ -51,6 +51,9 @@ M.defaults = {
         style = 'minimal',
         zindex = 60,
     },
+    -- git を走らせる前に呼ぶ function(args, opts) -> boolean。true を返すと git は走らせない
+    -- (status を goda-filer の gitstatus: で開くなど、別のもので代わりに見せるとき)。args は展開後。
+    handler = nil,
     -- 終わったときに呼ぶ function(code, ctx)。ctx = { args, buf, win, opts, code, paged }。
     on_exit = nil,
 }
@@ -94,6 +97,9 @@ local function default_cwd()
     if vim.fn.isdirectory(dir) == 0 then dir = vim.fn.getcwd() end
     return vim.fs.root(dir, '.git') or dir
 end
+
+-- git を走らせる場所 (opts.cwd が無いとき): 今のバッファのファイルがある worktree の根 (無ければ :pwd)。
+M.default_cwd = default_cwd
 
 -- 右上に、今開いているものの下へ積む。
 local function layout()
@@ -204,6 +210,7 @@ function M.run(args, opts)
     end
     -- 見せる名前 (タイトル・通知)。-c pager.* は省く。
     local shown = table.concat(vim.list_extend(vim.deepcopy(opts.cmd), args), ' ')
+    if opts.handler and opts.handler(args, opts) then return end
     local cmd = vim.deepcopy(opts.cmd)
     for k, v in vim.spairs(opts.pager or {}) do
         vim.list_extend(cmd, { '-c', ('pager.%s=%s'):format(k, tostring(v)) })

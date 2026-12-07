@@ -6,6 +6,17 @@ local gitterm = require 'gitterm'
 -- 保存して閉じるとコミットし、保存せず閉じると取りやめる。
 gitterm.subcommands.commit = { editor = true }
 
+-- 引数の無い status は、goda-filer の gitstatus: (変更の一覧。書き換えて保存するとステージなど) で開く
+-- (2026-12-07 Ama)。-s・--ignored などオプションや大域オプション (-C) が付くときは、git の出力を見たいので
+-- 今までどおり浮動ウィンドウで走らせる。
+gitterm.subcommands.status = {
+    handler = function (args, opts)
+        if #args ~= 1 then return false end
+        vim.fn['goda_filer#open']('gitstatus:' .. (opts.cwd or gitterm.default_cwd()))
+        return true
+    end,
+}
+
 gitterm.create_command('Git')
 
 vim.keymap.set('n', '<c-g>c', '<cmd>Git commit<cr>', { silent = true })
