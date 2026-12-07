@@ -1,5 +1,6 @@
 -- goda-filer.vim のバッファの割り当て (fyler の設定から移したもの)。
--- goda-filer の既定 (ftplugin/goda_filer.vim) の -・za・zc・zM・gx・<C-l> はそのまま使い、<CR> は置き換える。
+-- goda-filer の既定 (ftplugin/goda_filer.vim) の -・za・zo・zc・zM・gx・<C-l> はそのまま使い、<CR> は置き換える。
+-- 空のディレクトリも開けば ▾ になり、o でその中に行を足せる (goda-filer の indent/goda_filer.vim。2026-12-07)。
 -- 浮動ウィンドウ (<c-n>。lua/filer_float.lua) での開き方もここで決める。
 -- ディレクトリへの移動は <CR>、開閉は z 系で分ける (2026-12-07 Ama)。
 local float = require 'filer_float'
@@ -29,18 +30,6 @@ end
 -- ディレクトリへ移動 / ファイルを開く。浮動ウィンドウのファイルは閉じてから元のウィンドウで開く
 map('<CR>', float.select, 'goda-filer: 移動・開く')
 map('gf', float.select, 'goda-filer: 移動・開く')
--- カーソルのディレクトリを開く (閉じていれば)。za・zc・zM は goda-filer の既定
-map('zo', function ()
-    local e = require 'goda_filer'.entry()
-    if not (e and e.dir) then return end
-    local view = require 'goda_filer.view'
-    local lnum = vim.api.nvim_win_get_cursor(0)[1]
-    local here = view.parse(vim.api.nvim_get_current_line())
-    local next = vim.api.nvim_buf_get_lines(0, lnum, lnum + 1, false)[1]
-    if not (next and vim.trim(next) ~= '' and view.parse(next).indent > here.indent) then
-        require 'goda_filer'.run 'toggle'
-    end
-end, 'goda-filer: ディレクトリを開く')
 -- カーソルのディレクトリへ移動
 map('cx', '<Plug>(goda-filer-enter)', 'goda-filer: ディレクトリへ移動')
 -- 隠しファイルの表示の切り替え
@@ -71,7 +60,7 @@ if require 'filer_git'.is_git(vim.api.nvim_get_current_buf()) then
 end
 
 local undo = 'setlocal shiftwidth< expandtab< foldenable< foldcolumn<'
-    .. '| silent! nunmap <buffer> <CR>| silent! nunmap <buffer> gf| silent! nunmap <buffer> zo'
+    .. '| silent! nunmap <buffer> <CR>| silent! nunmap <buffer> gf'
     .. '| silent! nunmap <buffer> cx| silent! nunmap <buffer> g.| silent! nunmap <buffer> ='
     .. '| silent! nunmap <buffer> <Esc>| silent! nunmap <buffer> gs'
 for _, lhs in ipairs(git_ops) do
