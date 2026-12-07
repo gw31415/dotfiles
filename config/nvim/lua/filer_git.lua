@@ -80,25 +80,24 @@ local function git_path(e)
 end
 
 -- ローカルのファイラ (local:) と、同じ場所の Git の変更の一覧 (gitstatus:) を行き来する (gs。2026-12-07 Ama)。
--- local: からはカーソルの項目のあるディレクトリを含む作業ツリーの一覧を、gitstatus: からはカーソルのファイルの
--- あるディレクトリを開く。どちらもカーソルを同じファイルの行に置く (一覧に無ければ先頭)。
+-- どちらもそのウィンドウのルートのディレクトリを基準にする (カーソルの項目ではない。2026-12-07 Ama):
+-- local: からはルートを含む作業ツリーの一覧を、gitstatus: からはその一覧のルート (作業ツリーの根か、その下の
+-- 開いたディレクトリ) を開く。カーソルは同じファイルの行に置く (一覧に無ければ先頭)。
 function M.toggle()
     local filer = require 'goda_filer'
     local buf = vim.api.nvim_get_current_buf()
     local st = filer.bufs[buf]
     if not (st and st.spec) then return end
     local e = filer.entry()
-    local root = st.root and st.root.local_path
     local target, path
     if M.is_git(buf) then
         path = e and git_path(e)
-        local dir = path and vim.fs.dirname(path) or root
-        if not dir then return end
-        target = 'local:' .. dir
+        local root = git_path { spec = st.spec }
+        if not root then return end
+        target = 'local:' .. root
     elseif vim.startswith(st.spec, 'local:') then
         path = e and e.local_path
-        local dir = path and vim.fs.dirname(path) or root or st.spec:sub(#'local:' + 1)
-        target = 'gitstatus:' .. dir
+        target = 'gitstatus:' .. st.spec:sub(#'local:' + 1)
     else
         return vim.notify('gs は local: と gitstatus: のファイラで使う', vim.log.levels.WARN)
     end

@@ -36,6 +36,11 @@ local function scheme_of(name)
     end
 end
 
+-- name がここで読む名前か。
+function M.handles(name)
+    return scheme_of(name) ~= nil
+end
+
 -- data: {spec, dir, new, local_path, name}。今のウィンドウに開く。
 function M.open(data)
     local name

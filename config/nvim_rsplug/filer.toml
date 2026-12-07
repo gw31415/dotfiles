@@ -94,15 +94,19 @@ vim.api.nvim_create_autocmd('BufEnter', {
 -- まま新しい Nvim を起こし、UI が付いた後でセッションを復元する。ここで開くと
 -- (schedule 済みの) open が復元の後に走り、今のバッファがディレクトリに置き換わる。
 -- 再起動時はディレクトリバッファを消すだけにする。
+-- 引数が gitstatus:// などの名前のとき (nvim gitstatus://) も、再起動時は消す。残すとセッションが
+-- 同じ名前のバッファを作れず (:file が E95 で黙って失敗し)、名前の無い空のバッファになる。
 vim.api.nvim_create_autocmd('VimEnter', {
     group = group,
     once = true,
     callback = function ()
         local buf = vim.api.nvim_get_current_buf()
-        if not hijack_spec(vim.api.nvim_buf_get_name(buf)) then return end
+        local name = vim.api.nvim_buf_get_name(buf)
+        local routed = require 'filer_route'.handles(name)
+        if not (routed or hijack_spec(name)) then return end
         if vim.v.startreason == 'restart' then
             vim.api.nvim_buf_delete(buf, { force = true })
-        else
+        elseif not routed then
             open_directory(buf)
         end
     end,
