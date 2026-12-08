@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 # 家電のルール。home-presence の on_event から 1 件ずつ呼ばれる (標準入力に 1 件の JSON)。
 #
-#   出かけた: state が away (家から 200 m より離れた位置) で、Wi-Fi もつながっていない
-#             → エアコン・照明・Hue を消す
-#             Wi-Fi が切れただけでは何もしない (家で Wi-Fi を切ることがある)。逆に Wi-Fi がつながったままの
-#             away は位置の誤りかもしれないので待つ (家を出れば 10 分ほどで Pi が disconnected を出す)。
-#   着いた:   Wi-Fi で home になった、または家から arrive_m 以内の位置 → 暗ければ (日の入り後) 照明をつける。
+#   出かけた: state が away (OwnTracks の Region を leave した) → エアコン・照明・Hue を消す
+#             Wi-Fi が切れただけでは何もしない (家で Wi-Fi を切ることがある)。Wi-Fi がつながったままでも待たない
+#             (Pi の disconnected は家を出て 10 分ほど遅れる)。
+#   着いた:   state が home (Region に enter した、または家の Wi-Fi につながった)、または家から arrive_m 以内の
+#             位置 → 暗ければ (日の入り後) 照明をつける。
 #
 #   朝:       `home-rules morning` (毎朝 6 時に systemd の timer から)。在宅 (state が home) なら照明と Hue をつける。
-#             家で Wi-Fi を切っていても state は home のまま (位置で出かけたと分かるまで) なので、つく。
+#             家で Wi-Fi を切っていても state は home のまま (Region を leave するまで) なので、つく。
 #
 #   エアコン: 「部屋の下のほう (座った高さ) の温度」をモデルで予測し、それが目標になるように決める。
 #             エアコンのセンサー (room_temp) は天井近くで体感より高く出る (寒いのに 29〜30 ℃) ので、
@@ -288,7 +288,6 @@ class Rules:
         loc = v.get("location") or {}
         d, acc = loc.get("distance_m"), loc.get("accuracy_m") or 0
         lt = epoch(loc["at"]) if loc.get("at") else None
-        wifi = bool((v.get("wifi") or {}).get("connected"))
         st.setdefault("phase", "in" if v.get("state") == "home" else "out")
 
         # 近づく速さ (家までの距離の縮み方)
@@ -301,7 +300,7 @@ class Rules:
             st["last"] = {"d": d, "t": lt}
 
         if st["phase"] == "in":
-            if v.get("state") == "away" and not wifi:
+            if v.get("state") == "away":
                 st.update(phase="out", ac=None)
                 self.log(f"出かけた ({d} m): エアコンと照明を消す")
                 self.run(["aircon", "off"])
@@ -309,7 +308,7 @@ class Rules:
                 self.run(["lamp", "off"])
             return
 
-        arrived = (v.get("state") == "home" and wifi) or \
+        arrived = v.get("state") == "home" or \
             (d is not None and acc <= 100 and d <= c["arrive_m"])
         if arrived:
             st["phase"] = "in"

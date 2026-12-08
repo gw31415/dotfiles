@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
-# 在宅判定。iPhone の位置 (OwnTracks) と、家の Wi-Fi への接続 (Pi の presence watch) を合わせる。
+# 在宅判定。外出と帰宅は OwnTracks の Region (設定の region) の出入りに任せ、家の Wi-Fi への接続
+# (Pi の presence watch) は帰宅の取りこぼしを拾うのにだけ使う。
 #
-# 半径は家電ごとに違う (照明は家のそば、エアコンは室温しだいで数 km 手前から) ので、ここでは決めない。
-# 位置が届くたびに家からの距離・精度・速さを流し、どこで何をするかは読む側が決める。
+# 位置が届くたびに家からの距離・精度・速さも流す (エアコンを帰る前につけるのに読む側が使う)。
+# 距離では state を変えない。
 #
-#   state  home  家の Wi-Fi につながった (Pi が connected を出した)
-#          away  家から leave_radius_m より離れた位置が届いた。Wi-Fi が切れただけでは away にしない
-#                (Pi の切断はロック中の iPhone で誤ることがある)
+#   state  home  Region に enter した、または家の Wi-Fi につながった (Pi が connected を出した)
+#          away  Region を leave した。Wi-Fi が切れただけでは away にしない
+#                (Pi の切断は 10 分遅れるうえ、ロック中の iPhone で誤ることがある)
 #   家の位置は、Wi-Fi につながっているあいだに届いた位置のうち、精度のいちばんよいものを覚える
 #   (状態ファイルに残す)。設定の home に書けばそちらを使う。
 #
-# 出すもの (どれも同じ形の JSON。event が何が変わったか: location / wifi / state / home):
+# 出すもの (どれも同じ形の JSON。event が何が変わったか: location / wifi / region / state / home):
 #   - 標準出力に 1 行ずつ (journal に残る)
 #   - GET /presence/events: つないでいるあいだ 1 行ずつ流す (JSONL)。最初に今の状態を 1 行
 #   - GET /presence: 今の状態
@@ -23,7 +24,7 @@
 #    "mac": "aa:bb:cc:dd:ee:ff",             # iPhone の家の Wi-Fi でのアドレス (プライベートアドレスは「固定」)
 #    "users": {"iphone": "<パスワード>"},     # Basic 認証 (OwnTracks も API も)
 #    "home": {"lat": 35.0, "lon": 139.0},    # 省略可 (省けば自動で覚える)
-#    "leave_radius_m": 200,                  # これより離れた位置で away
+#    "region": "<OwnTracks の Region の名前>",  # この Region の enter / leave で home / away
 #    "watch": ["ssh", "-F", "~/.ssh/config", "-o", "ServerAliveInterval=30", "iwd-homectl",
 #              "presence", "watch"],   # 省略時はこれ。末尾に --mac <mac> を付ける
 #    "on_event": ["/path/to/script"],         # 省略可
@@ -64,12 +65,12 @@ class Presence:
 
     内部の状態 (self.s) は家の座標も持つ。外に出す view() には座標を入れない。"""
 
-    def __init__(self, home=None, leave_radius_m=200, emit=None, saved=None):
-        self.leave = leave_radius_m
+    def __init__(self, home=None, emit=None, saved=None):
         self.emit = emit or (lambda ev: None)
         self.lock = threading.Lock()
         self.s = saved or {"state": "away", "since": None, "previous": None,
                            "home": None, "location": None, "wifi": None}
+        self.s.setdefault("region", None)
         if home:
             self.s["home"] = {"lat": home["lat"], "lon": home["lon"], "accuracy_m": 0, "fixed": True}
 
@@ -80,7 +81,8 @@ class Presence:
                "home_known": s["home"] is not None,
                "location": None if not loc else {k: loc[k] for k in (
                    "distance_m", "accuracy_m", "velocity_kmh", "at") if k in loc},
-               "wifi": None if not s["wifi"] else {k: v for k, v in s["wifi"].items() if k != "t"}}
+               "wifi": None if not s["wifi"] else {k: v for k, v in s["wifi"].items() if k != "t"},
+               "region": None if not s["region"] else {k: v for k, v in s["region"].items() if k != "t"}}
         if event:
             out = {"event": event, **out}
         return out
@@ -119,15 +121,23 @@ class Presence:
             loc["distance_m"] = None if d is None else round(d)
             self.s["location"] = loc
             out.append("location")
-            # 家から離れた位置で away。Wi-Fi でつながったより前の位置 (帰る途中のもの) が遅れて届いたなら見ない
-            if d is not None and d - (acc or 0) > self.leave and not (on_wifi and t <= wifi["t"]):
-                if self._set("away", t):
-                    out.append("state")
-            elif on_wifi and d is not None and d - (acc or 0) <= self.leave:
-                # 外れた位置で away にしたあとも Wi-Fi にいたまま家の位置が届いたら戻す
-                # (Pi は変わったときしか出さないので、connected がもう一度来るとは限らない)
-                if self._set("home", t):
-                    out.append("state")
+            views = [self.view(e) for e in out]
+        for v in views:
+            self.emit(v)
+
+    def region(self, event, t):
+        """Region の enter / leave (t は端末の時刻)。遅れて届いた古いものは捨てる。"""
+        if event not in ("enter", "leave"):
+            return
+        with self.lock:
+            old = self.s["region"]
+            if old and t < old["t"]:
+                return
+            inside = event == "enter"
+            self.s["region"] = {"inside": inside, "at": iso(t), "t": t}
+            out = ["region"]
+            if self._set("home" if inside else "away", t):
+                out.append("state")
             views = [self.view(e) for e in out]
         for v in views:
             self.emit(v)
@@ -153,11 +163,10 @@ def load_config(path):
         sys.exit(0)
     with open(path) as f:
         c = json.load(f)
-    for k in ("listen", "mac", "users"):
+    for k in ("listen", "mac", "users", "region"):
         if k not in c:
             sys.exit(f"home-presence: 設定 {path} に {k} が無い")
     c.setdefault("home", None)
-    c.setdefault("leave_radius_m", 200)
     c.setdefault("watch", DEFAULT_WATCH)
     c.setdefault("state_file", "~/.local/state/home-presence.json")
     return c
@@ -313,7 +322,14 @@ def make_handler(cfg, p, hub):
             except ValueError:
                 self.send_error(400)
                 return
-            if isinstance(m, dict) and m.get("_type") in ("location", "transition") and "lat" in m and "lon" in m:
+            if not isinstance(m, dict):
+                m = {}
+            if m.get("_type") == "transition":
+                if m.get("desc") == cfg["region"]:
+                    p.region(m.get("event"), float(m.get("tst") or time.time()))
+                else:  # 名前の食い違いに気づけるように残す
+                    print(f"home-presence: ほかの Region の {m.get('event')}: {m.get('desc')!r}", file=sys.stderr, flush=True)
+            if m.get("_type") in ("location", "transition") and "lat" in m and "lon" in m:
                 vel = m.get("vel")
                 p.location(float(m["lat"]), float(m["lon"]),
                            None if m.get("acc") is None else float(m["acc"]),
@@ -352,7 +368,7 @@ def main():
         hub.publish(v)
         threading.Thread(target=run_hook, args=(cfg.get("on_event"), v), daemon=True).start()
 
-    p = Presence(cfg["home"], cfg["leave_radius_m"], emit, saved)
+    p = Presence(cfg["home"], emit, saved)
     stop = threading.Event()
     threading.Thread(target=watch_pi, args=(cfg, p, stop), daemon=True).start()
     host, _, port = cfg["listen"].rpartition(":")

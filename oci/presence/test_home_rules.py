@@ -158,14 +158,19 @@ class T(unittest.TestCase):
         r.handle(ev("wifi", "home", True), t + 600)  # つなぎ直しても何もしない
         self.assertEqual(self.sent, [])
 
-    def test_away_waits_for_wifi(self):
+    def test_leave_region(self):
         r, t = self.r, at(4, 19)
         r.handle(ev("wifi", "home", True), t)
-        # 位置は away だが Wi-Fi がつながったまま: 位置の誤りかもしれないので待つ
-        r.handle(ev("location", "away", True, 400, t + 60), t + 60)
-        self.assertEqual(self.sent, [])
-        r.handle(ev("wifi", "away", False, 400, t + 60), t + 600)
+        # Region を leave した: Wi-Fi がまだつながったままでも待たずに消す
+        r.handle(ev("region", "away", True, 150, t + 60), t + 60)
         self.assertEqual(self.sent, ["aircon off", "mainlight off", "lamp off"])
+        # Pi の disconnected が遅れて届いても何もしない
+        r.handle(ev("wifi", "away", False, 900, t + 660), t + 660)
+        self.assertEqual(len(self.sent), 3)
+        # enter で着いた (Wi-Fi はまだ): 暗いので照明
+        self.sent.clear()
+        r.handle(ev("region", "home", False, 80, t + 3000), t + 3000)
+        self.assertEqual(self.sent[0], "mainlight on")
 
     def test_precondition_on_the_way_home(self):
         r, t = self.r, at(4, 19)

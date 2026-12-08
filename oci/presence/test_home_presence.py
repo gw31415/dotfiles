@@ -37,33 +37,35 @@ class T(unittest.TestCase):
         self.assertEqual(self.events(), ["location", "wifi", "state", "location", "home", "location", "home", "location"])
         # 座標は外に出さない
         self.assertNotIn("lat", str(p.snapshot()))
-        # Wi-Fi が切れただけでは home のまま
+        # Wi-Fi が切れただけでも、遠い位置が届いただけでも home のまま (距離と速さは流す)
         p.wifi({"state": "disconnected", "via": "check"}, t + 50)
-        self.assertEqual(p.snapshot()["state"], "home")
-        # 家から 110 m (精度 50) は leave_radius 200 の内なので home のまま、3.3 km で away。距離と速さを流す
-        p.location(*NEAR, 50, t + 60)
-        self.assertEqual(p.snapshot()["state"], "home")
         p.location(*FAR, 30, t + 70, vel=40)
-        last = self.ev[-1]
-        self.assertEqual((last["event"], last["state"]), ("state", "away"))
-        self.assertEqual(last["location"]["distance_m"], 3336)
-        self.assertEqual(last["location"]["velocity_kmh"], 40)
-        # 帰る: 近づく距離が流れ、Wi-Fi で home
-        p.location(*NEAR, 30, t + 200)
-        self.assertEqual(self.ev[-1]["location"]["distance_m"], 111)
-        p.wifi({"state": "connected"}, t + 220)
         self.assertEqual(p.snapshot()["state"], "home")
-        # 帰る途中の位置が遅れて届いても away に戻らない (古い位置は捨てる)
-        p.location(*FAR, 30, t + 210)
-        self.assertEqual(p.snapshot()["state"], "home")
+        self.assertEqual(self.ev[-1]["location"]["distance_m"], 3336)
+        self.assertEqual(self.ev[-1]["location"]["velocity_kmh"], 40)
 
-    def test_bad_fix_while_on_wifi(self):
+    def test_region(self):
         p, t = self.p, 1_800_000_000
         p.wifi({"state": "connected"}, t)
-        p.location(*HOME, 10, t + 10)
-        p.location(*FAR, 20, t + 20)  # 家にいるのに外れた位置
+        # leave で away (Wi-Fi がつながったままでも)
+        p.region("leave", t + 60)
+        self.assertEqual([e["event"] for e in self.ev[-2:]], ["region", "state"])
+        self.assertEqual(self.ev[-1]["state"], "away")
+        self.assertEqual(self.ev[-1]["region"]["inside"], False)
+        # 家の近くの位置が届いても away のまま
+        p.location(*HOME, 10, t + 70)
         self.assertEqual(p.snapshot()["state"], "away")
-        p.location(*HOME, 10, t + 30)  # Wi-Fi にいたまま家の位置が届けば戻る
+        # 遅れて届いた古い enter は捨てる
+        p.region("enter", t + 30)
+        self.assertEqual(p.snapshot()["state"], "away")
+        # enter で home
+        p.region("enter", t + 600)
+        self.assertEqual(p.snapshot()["state"], "home")
+
+    def test_wifi_catches_missed_enter(self):
+        p, t = self.p, 1_800_000_000
+        p.region("leave", t)
+        p.wifi({"state": "connected"}, t + 600)  # enter が届かなくても Wi-Fi で home
         self.assertEqual(p.snapshot()["state"], "home")
 
     def test_fixed_home(self):
