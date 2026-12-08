@@ -62,7 +62,10 @@ local function hijack_spec(path)
     return nil
 end
 
--- ディレクトリかアーカイブのバッファ buf を、そのウィンドウで goda-filer に開き直して消す。
+-- ディレクトリかアーカイブのバッファ buf を、そのウィンドウで goda-filer に開き直す。
+-- replace で buf そのものにファイラを読む (既に開いていれば goda-filer が buf を消す)。
+-- 別のバッファに開いてから buf を消すと、ウィンドウの # が消えたバッファを指し、:e dir の前の
+-- バッファに <C-^> で戻れなくなる (2026-12-08 Ama。goda-filer.vim の docs/details.md「ディレクトリのバッファから開く」)。
 local function open_directory(buf)
     local spec = vim.bo[buf].buftype == '' and hijack_spec(vim.api.nvim_buf_get_name(buf))
     if not spec then return end
@@ -70,10 +73,7 @@ local function open_directory(buf)
         if not vim.api.nvim_buf_is_valid(buf) then return end
         local win = vim.fn.bufwinid(buf)
         if win == -1 then return end
-        vim.api.nvim_win_call(win, function () vim.fn['goda_filer#open'](spec) end)
-        if vim.api.nvim_buf_is_valid(buf) and vim.fn.bufwinid(buf) == -1 then
-            pcall(vim.api.nvim_buf_delete, buf, { force = true })
-        end
+        vim.api.nvim_win_call(win, function () vim.fn['goda_filer#open'](spec, { replace = buf }) end)
     end)
 end
 
