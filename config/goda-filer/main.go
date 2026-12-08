@@ -56,9 +56,9 @@ func main() {
 			gl.Log:      gl.LogOpener(),
 			gl.Tree:     gl.TreeOpener(),
 			"gitdiff":   gl.ChangesOpener(),
-			// mounts: は gx がマウントしたもの (どの Neovim のものも) の一覧。行を消して :w で外し、<CR> でマウント先へ
+			// mounts: は gx がマウントしたもの (どの Neovim のものも) の一覧。行を消して :w で外し、<CR> でマウントした元の spec へ
 			// (goda-filer.vim の docs/mount.md。2026-12-08 Ama)。:e goda-filer://mounts: で開く。
-			"mounts": mount.ListOpener("local"),
+			"mounts": mount.ListOpener(),
 		},
 		// A delete of a local file goes to the trash (leave it out for
 		// deletes for good).
