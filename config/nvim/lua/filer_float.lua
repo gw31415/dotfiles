@@ -68,8 +68,7 @@ function M.select()
     local filer = require 'goda_filer'
     local e = filer.entry()
     if not e then return end
-    if e.dir then return filer.run 'enter' end
-    if not M.is_float() then return filer.run 'open' end
+    if e.dir or e.enter or not M.is_float() then return filer.run 'open' end
     M.close()
     filer.open_file(e.spec)
 end
