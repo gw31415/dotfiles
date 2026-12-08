@@ -1,6 +1,6 @@
 ---
 name: machine-config
-description: gw31415 のマシン（Mac・OCI サーバー・部屋の Raspberry Pi raspi-zerow）の設定を変える・ツールやサービスを足す・手で直したものを残すときに使う。変更はすべて dotfiles リポジトリ（github.com/gw31415/dotfiles）に宣言として書き、main にコミット・push して各マシンに当てる。「Mac に〇〇を入れて」「OCI に常駐させて」「Pi の設定を変えて」「サーバーで直したのを残して」「dotfiles に反映して」と頼まれたとき、マシンに sudo・apt・brew・systemctl・launchctl・defaults で手を入れたときに使う。
+description: gw31415 のマシン（Mac・OCI サーバー・部屋の Pi raspi-zerow）の設定を変える、ツールや常駐を足す、手で直したものを残すときに使う。変更は dotfiles に宣言して main に push し、各マシンに当てる。「Mac に〇〇を入れて」「OCI に常駐させて」「dotfiles に反映して」と頼まれたとき、マシンに sudo・apt・brew・systemctl・launchctl・defaults で手を入れたときに使う。
 ---
 
 # マシンの設定は dotfiles に宣言して当てる
@@ -50,6 +50,14 @@ module はマシンごとの git 管理外のファイル `miserc.local.toml`（
 - Pi の system 層は pyinfra で宣言できるので、手順に書くのではなく `pi/deploy.py` に operation として書く。OCI の system 層は今は手順と写しで持つ。`mise bootstrap` で宣言できるもの（user unit など）は bootstrap に寄せる。
 - 新しく作った手順・写しは、実機のファイルと diff を取り、一致することを確かめてからコミットする。
 
+## 足しすぎない
+
+- 1 回きりの作業のために mise のタスク・コマンド・常駐を足さない。足す前に、今ある仕組み（Neovim の自動コマンド、既存のタスクや unit）で済まないかを見る。
+- 変化を拾うのはイベント（フック、ファイルの監視）で。数十秒ごとに見に行くポーリングは使わない。
+- 設計は一番単純な形から出す: 静的な単一のバイナリ、設定ファイルより引数、常駐なし、Tailscale の身元のほかに鍵やトークンを足さない。重い形は、単純な形で足りない理由を示してから。
+- Mac で動かす自作のバイナリは最初から Developer ID で署名する（ad-hoc だと版を上げるたびにキーチェーンのダイアログが出る）。動いているバイナリは別名に置いてから `mv` で置き換える（Text file busy を避ける）。
+- Ama に手でしてもらう作業は、文章ではなくそのまま貼れる fish のコマンドで渡す。
+
 ## 手順
 
 1. **始める前に揃える。** 変えるマシンと作業する clone の両方で `git -C ~/.config/mise pull --ff-only`（クラウドのセッションなら手元の clone でも `git pull`）。別のスレッドが同じリポジトリを並行して触っているので、コミットの直前にもう一度 pull する。`git status` に知らない変更や未追跡のファイルがあれば、それは手で入った差分なので、勝手に消さずに中身を見て扱いを決める。
@@ -64,7 +72,7 @@ module はマシンごとの git 管理外のファイル `miserc.local.toml`（
    - Mac の nix-darwin: `dot -d`（`sudo darwin-rebuild switch`）。sudo にパスワードが要るので、Ama に頼む。
    - OCI の system 層: 手順に書いたコマンドを `sudo` で実行する（OCI の sudo はパスワード不要。確認せず進めてよい）。
    - Pi: Mac か OCI で `mise run pi:apply -y`（claude.ai からは `rex_exec` の server `oci` か `mac`）。raspi-zerow 本体への SSH は Tailscale SSH の check で、ノードごとに確認が要る。切れていると止まるので、先に `ssh ama@raspi-zerow true` を流し、出た URL を Ama に承認してもらう。
-6. **確かめる。** もう一度 `--dry-run`（Pi は `pi:apply --dry`）して差分が無いこと。常駐なら `systemctl --user status dev.mise.<名前>` / `launchctl list | grep <名前>`。OCI の写しは `diff oci/<…> /etc/<…>`。そのうえで変えたものが実際に動くことを見る。
+6. **確かめる。** もう一度 `--dry-run`（Pi は `pi:apply --dry`）して差分が無いこと。常駐なら `systemctl --user status dev.mise.<名前>` / `launchctl list | grep <名前>`。OCI の写しは `diff oci/<…> /etc/<…>`。そのうえで変えたものが実際に動くことを、当てたマシンの全部（Mac と OCI など）で見る。報告には、dotfiles だけから作り直せる（`--dry-run` の差分が無い）かを 1 行で書く。
 7. **ほかのマシンも pull しておく。** 変更が自分のマシンに関係なくても、Mac と OCI の clone を最新にしておく。clone が古いと次の作業がずれた状態から始まる。
 
 ## 手で直したときの書き戻し
