@@ -32,6 +32,10 @@ map('<CR>', float.select, 'goda-filer: 移動・開く')
 map('gf', float.select, 'goda-filer: 移動・開く')
 -- カーソルのディレクトリへ移動
 map('cx', '<Plug>(goda-filer-enter)', 'goda-filer: ディレクトリへ移動')
+-- 行のラベルの全体 (gitlog: のコミットのメッセージ全体) を別のバッファで編集する。:w で行に戻し、
+-- ファイラの :w で確認の窓を通して保存する (goda-filer の <Plug>(goda-filer-edit-label)。2026-12-08 Ama)。
+-- cx と同じく、Vim で動作の無い c の組み合わせに置く (m は動きではない)
+map('cm', '<Plug>(goda-filer-edit-label)', 'goda-filer: メッセージ全体を編集')
 -- 隠しファイルの表示の切り替え
 map('g.', '<Plug>(goda-filer-toggle-hidden)', 'goda-filer: 隠しファイル')
 -- ローカルのファイラと、同じ場所の Git の変更の一覧 (gitstatus:) を行き来する (lua/filer_git.lua。2026-12-07 Ama)。
@@ -62,7 +66,7 @@ end
 
 local undo = 'setlocal shiftwidth< expandtab< foldenable< foldcolumn<'
     .. '| silent! nunmap <buffer> <CR>| silent! nunmap <buffer> gf'
-    .. '| silent! nunmap <buffer> cx| silent! nunmap <buffer> g.| silent! nunmap <buffer> ='
+    .. '| silent! nunmap <buffer> cx| silent! nunmap <buffer> cm| silent! nunmap <buffer> g.| silent! nunmap <buffer> ='
     .. '| silent! nunmap <buffer> <Esc>| silent! nunmap <buffer> gs'
 for _, lhs in ipairs(git_ops) do
     undo = undo .. '| silent! nunmap <buffer> ' .. lhs .. (#lhs == 1 and '| silent! xunmap <buffer> ' .. lhs or '')
