@@ -1,5 +1,5 @@
 -- goda-filer.vim のバッファの割り当て (fyler の設定から移したもの)。
--- goda-filer の既定 (ftplugin/goda_filer.vim) の -・za・zo・zc・zM・gx・<C-l> はそのまま使い、<CR> は置き換える。
+-- goda-filer の既定 (ftplugin/goda_filer.vim) の -・za・zo・zc・zM・<C-l> はそのまま使い、<CR>・gx は置き換える。
 -- 空のディレクトリも開けば ▾ になり、o でその中に行を足せる (goda-filer の indent/goda_filer.vim。2026-12-07)。
 -- 浮動ウィンドウ (<c-n>。lua/filer_float.lua) での開き方もここで決める。
 -- ディレクトリへの移動は <CR>、開閉は z 系で分ける (2026-12-07 Ama)。
@@ -35,6 +35,16 @@ map('cx', '<Plug>(goda-filer-enter)', 'goda-filer: ディレクトリへ移動')
 -- コミットのメッセージ全体 (gitlog:) を上に分けたバッファで編集する。:w で一覧の行に戻し、ファイラの :w で
 -- reword する (lua/filer_message.lua。2026-12-08 Ama)。cx と同じく、Vim で動作の無い c の組み合わせに置く
 map('cm', function () require 'filer_message'.edit() end, 'goda-filer: メッセージ全体を編集')
+-- OS のアプリで開く。ローカルのパスの無いもの (rclone・ssh・アーカイブ・gittree の中) は、その項目だけを
+-- マウントして開き、この Neovim を閉じたら外す (goda-filer.vim の docs/mount.md。2026-12-08 Ama)。
+-- 項目の無い行ではファイラの root を開く。root (どこをマウントするか) と keep (いつ外すか) はここで決める
+map('gx', function ()
+    local filer = require 'goda_filer'
+    local target = filer.entry() or filer.root()
+    if not target then return end
+    local spec = type(target) == 'table' and target.spec or target
+    require 'goda_filer_mount'.open(target, { root = spec, keep = 'nvim' })
+end, 'goda-filer: OS のアプリで開く')
 -- 隠しファイルの表示の切り替え
 map('g.', '<Plug>(goda-filer-toggle-hidden)', 'goda-filer: 隠しファイル')
 -- ローカルのファイラと、同じ場所の Git の変更の一覧 (gitstatus:) を行き来する (lua/filer_git.lua。2026-12-07 Ama)。
@@ -66,7 +76,7 @@ end
 local undo = 'setlocal shiftwidth< expandtab< foldenable< foldcolumn<'
     .. '| silent! nunmap <buffer> <CR>| silent! nunmap <buffer> gf'
     .. '| silent! nunmap <buffer> cx| silent! nunmap <buffer> cm| silent! nunmap <buffer> g.| silent! nunmap <buffer> ='
-    .. '| silent! nunmap <buffer> <Esc>| silent! nunmap <buffer> gs'
+    .. '| silent! nunmap <buffer> <Esc>| silent! nunmap <buffer> gs| silent! nunmap <buffer> gx'
 for _, lhs in ipairs(git_ops) do
     undo = undo .. '| silent! nunmap <buffer> ' .. lhs .. (#lhs == 1 and '| silent! xunmap <buffer> ' .. lhs or '')
 end

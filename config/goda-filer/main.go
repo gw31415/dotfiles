@@ -23,6 +23,7 @@ import (
 	"github.com/gw31415/goda-filer.vim/plugins/gitlog"
 	"github.com/gw31415/goda-filer.vim/plugins/gitstatus"
 	"github.com/gw31415/goda-filer.vim/plugins/local"
+	"github.com/gw31415/goda-filer.vim/plugins/mount"
 	"github.com/gw31415/goda-filer.vim/plugins/rclonefs"
 	"github.com/gw31415/goda-filer.vim/plugins/trash"
 
@@ -42,7 +43,7 @@ func main() {
 	// (gittree:~/src/proj:main) へ。変わったファイルだけ (gitdiff:) との行き来はプラグインではなく
 	// nvim/lua/filer_git.lua の gs が spec のドメインを書き換えてする (2026-12-07 Ama。goda-filer.vim の docs/gitlog.md)。
 	gl := gitlog.Domains{Log: "gitlog", Tree: "gittree"}
-	host.Main(godafiler.Plugin(godafiler.Options{
+	opts := godafiler.Options{
 		// Backends: the specs "domain:path". Every spec names its backend.
 		Backends: map[string]backend.Opener{
 			"local":  local.Opener(),                     // local:/home/me, local:~/src
@@ -64,7 +65,14 @@ func main() {
 		// 保存できない編集 (同じ場所に2行など) の診断・補完・ホバーは goda-filer に組み込みの言語サーバーが出す
 		// (設定は要らない。2026-12-08 Ama が LSP にまとめた)。
 		Markers: []plugins.Marker{git.New()},
-	}))
+	}
+	// このバイナリはマウント役にもなる (goda-filer.vim の docs/mount.md)。nvim/after/ftplugin/goda_filer.lua の gx が
+	// ローカルのパスの無い項目 (rclone・ssh・アーカイブ・gittree の中) をマウントして OS のアプリで開く (2026-12-08 Ama)。
+	// Mac は NFS (macFUSE は要らない)、OCI は FUSE (fuse3)。
+	if mount.Run(opts.Backends) {
+		return
+	}
+	host.Main(godafiler.Plugin(opts))
 }
 
 // archiveReadOnly: rclone の archive (zip など) は書き込めないが、rclone はそれを知らせないので、
