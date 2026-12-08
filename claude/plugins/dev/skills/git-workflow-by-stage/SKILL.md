@@ -1,6 +1,6 @@
 ---
 name: git-workflow-by-stage
-description: リポジトリで Git・GitHub の操作（コミット・push・ブランチ作成・PR 作成・amend・rebase・force-push、リポジトリの作成や公開設定の変更など）をするときと、クラウドのセッションの GitHub 接続に操作を断られたときに使う。リポジトリの段階（試作・趣味か、共同開発・本番運用か）を判断し、PR を作るか main に直接 push するかなどの運用を決める。
+description: リポジトリで Git・GitHub の操作（コミット・push・ブランチ・PR・amend・rebase・force-push、リポジトリの作成や公開設定の変更）をするとき、クラウドのセッションの GitHub 接続に断られたときに使う。段階（試作・趣味か、共同開発・本番か）で、PR を作るか main に直接 push するかを決める。gw31415 の個人の repo は試作・趣味が既定。
 ---
 
 # Git の運用はリポジトリの段階で決める
@@ -8,6 +8,8 @@ description: リポジトリで Git・GitHub の操作（コミット・push・�
 リポジトリを触るときは、まず段階を判断し、結論と根拠を 1 行で伝えてそのまま進める。承認は待たない。
 
 例: 「試作段階と判断（作者は自分だけ、CI・リリースなし）。main に直接コミットして push します」
+
+この 1 行は、その会話でその repo を最初に触るときだけ書く。以後の報告では繰り返さない。
 
 ## 段階の判断材料
 
@@ -23,6 +25,11 @@ description: リポジトリで Git・GitHub の操作（コミット・push・�
 - PR は作らない。main に直接コミットして push する。
 - 区切りごとに、頼まれなくてもコミットして push してよい。
 - amend、rebase、force-push（`--force-with-lease`）もしてよい。
+- gw31415 の個人の repo（自作のプラグイン・アプリ・ツール・fork）は、下の兆候が無ければこの段階。ドラフト PR を作らない。
+- 関連する直しは 1 つのコミットか 1 回の push にまとめる（CI を 1 回で済ませる）。
+- 頼まれていない repo を作らない。プラグインの拡張や付属物は、まず同じ repo の中に置く。
+- 設計を相談している間は実装を push しない。話がまとまってから入れる。
+- 設計の理由はコミットメッセージに書く。design.md のような別の文書は古くなるので置かない。
 - main に取り込み済みのブランチは、頼まれなくても消してよい（中身が main に入っていることを `gh api repos/<owner>/<repo>/compare/main...<branch>` の `behind` や `identical` で確かめてから）。消し方は下の「クラウドの GitHub 接続に断られたとき」の順番に従う。
 - クラウドのセッションから GitHub に作業用ブランチ（`wip/...` など）を push しない。クラウドの接続はブランチを消せないので、消し残りが出る。途中の変更を OCI で試すときは、`git format-patch --stdout` の出力を `tailnet-relay_rex_file_write` で OCI に置き、OCI の clone で `git am` する。試し終えたら main に push する。
 
