@@ -1,6 +1,6 @@
 ---
 name: reach
-description: スキルや依頼が、今いる場所とは別の環境（OCI サーバー・部屋の Raspberry Pi・Mac）での実行を前提にしているときに使う。どの環境からどの環境へどう入るかの対応表と、Rex で別の環境のコマンドを実行する手順。スキルの冒頭に「実行場所: oci」のように書いてあるとき、手元のシェルや CLI が前提なのに今の会話にそれが無いとき、「OCI で」「VPS で実行して」「Mac で実行して」と言われたときに使う。
+description: OCI サーバー・部屋の Raspberry Pi・Mac で実行するとき、どこからどう入るかと Rex での実行手順。スキルに「実行場所: oci」とあるとき、前提のシェルや CLI が今の会話に無いとき、「OCI で」「Mac で実行して」と言われたとき、Mac や Pi に届かないときに使う。
 ---
 
 # 別の環境で実行する
@@ -34,6 +34,13 @@ Mac・OCI・Pi は Tailscale でじかにつながっている。Mac と OCI は
 - pi で使えるコマンドは `home` スキルにある。
 - クラウドのセッションの GitHub 接続に断られた操作（リポジトリの作成、公開設定の変更、`gh api` の 403 など）は、Ama に頼まず oci の `gh` で実行する（`git-workflow-by-stage` スキル）。
 
+## 「届かない」と言う前に
+
+- Mac・Pi・OCI に「届かない」「ここからは操作できない」と言う前に、上の表の道を全部試す。Mac は `wake-mac` を送ってからやり直す（下の「Mac が応答しないとき」）。Pi は `ssh_exec` が無ければ oci 経由で。Ama に手元でコマンドを打ってもらうのは、全部の道が駄目だったときだけ。
+- クラウドのセッションのネットワークに止められた外のダウンロードや接続（プロキシの 403 など）は、Ama に渡す前に oci で実行する（`rex_exec` で curl・rclone など）。
+- Ama が言うパス（`~/work` など）がどのマシンのものか分からなければ、先に oci で探す（dev session は oci）。
+- Tailscale の管理画面での作業を Ama に頼む前に、今ある道（oci → Pi など）で届くか試す。
+
 ## MCP ポータルの道具（claude.ai から）
 
 mcp.amas.dev のコネクタ（Cloudflare の MCP ポータル）の上流のうち、マシンに届くのは tailnet-relay（dotfiles の config/tailnet-relay）。OCI で動く tailnet のノードで、そこから Rex と SSH で各マシンに届く。ほかの上流（Knowledge Hub・QB History・Cloudflare API）も同じ Code Mode から呼べる。鍵もトークンも無く、相手は Tailscale の身元で確かめる。
@@ -55,7 +62,7 @@ mcp.amas.dev のコネクタ（Cloudflare の MCP ポータル）の上流のう
 - execute の中の戻り値は MCP の content の配列（`[{type: "text", text: "…"}]`）。`r[0].text` を取り出し、JSON なら `JSON.parse` してから使う。`rex_exec` は出力の最後に `[exit <コード>]` が付く。
 - 上流がエラーを返すと、その呼び出しは reject される。続けたい処理は `try/catch` か `Promise.allSettled` で受ける。`rex_exec` の 45 秒の上限は execute の中でも同じ。
 - 道具が見当たらなければ `portal_list_servers` を見る。無効なら `portal_toggle_servers` が返す URL を Ama に開いてもらう。道具の一覧は会話の開始時のものなので、選び直したあとは新しい会話が要る。
-- server `mac` が時間切れや接続失敗になったら Mac はスリープしている。`ssh_exec` で iwd-homectl に `wake-mac` を送り、5 秒待ってやり直す。Rex が答えても画面だけ眠っていることがあるので、画面操作の道具が止まったときも同じ（下の「Mac が応答しないとき」）。
+- server `mac` が時間切れや接続失敗になったら、下の「Mac が応答しないとき」。
 - relay は OCI だけで動く。OCI が落ちている間はどのマシンにも届かないので、Ama に伝える。
 - 自分で作った Rex のセッションと一時ファイルは消す。Ama のセッションには触らない。残ったセッションの調べ方と消し方は `rex-cleanup` スキル。
 
