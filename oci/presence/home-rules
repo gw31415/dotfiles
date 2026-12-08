@@ -11,7 +11,8 @@
 #             家で Wi-Fi を切っていても state は home のまま (位置で出かけたと分かるまで) なので、つく。
 #
 #   エアコン: 「部屋の下のほう (座った高さ) の温度」をモデルで予測し、それが目標になるように決める。
-#             エアコンのセンサーは天井近くで体感より高く出る (寒いのに 29〜30 ℃) ので使わない。
+#             エアコンのセンサー (room_temp) は天井近くで体感より高く出る (寒いのに 29〜30 ℃) ので、
+#             そのままの値ではなく「いつもの天井と下の差からのずれ」だけを補正に使う (下の「天井」)。
 #     予測:   外気温 To と、西向きの壁に当たる日射 W (W/m²) は Open-Meteo の予報 (鍵なし) から。
 #             場所は home-presence が覚えた家の位置を 0.01° (約 1 km) に丸めて送る。
 #             - エアコンが設定 Ts で動いているとき、下のほうは  T = Ts − a·(Ts − To) + b·W/100
@@ -23,6 +24,12 @@
 #             手で温度を変えたら、そのときの予測 T を新しい goal として覚える (時刻の分は引いて)。
 #             自動モードなら、Tfree と目標から暖房・冷房を選び直す (自動のままだとセンサーの高さで冷房することがある)。
 #             除湿・送風は触らない。
+#     天井:   暖房・冷房で設定が 25 分以上変わっていないとき、天井の値と予測した下のほうの差 (天井 − 下) を
+#             モードごとに覚える (初回はそのまま、あとは ceil_learn の割合で少しずつ。状態ファイルの ceil)。
+#             その回の差がいつもの差より大きければ、部屋は予測より暖かい (人・調理・日射の読み違いなど) ので、
+#             ずれ × ceil_gain (±ceil_max まで) だけ目標を下げて設定を決める。小さければ上げる。
+#             補正を求め直すのも設定が落ち着いているときだけで、変えた直後は前の補正のまま。
+#             覚えた差が無い初回と自動モードでは補正しない。
 #     帰宅:   Tfree が目標から comfort より外れていれば、暖房・冷房が要る。下のほうを目標まで動かすのに
 #             差 × min_per_degree 分 (lead_min〜lead_max 分) かかるとみて、着くまでの時間がそれを切ったらつける。
 #             着くまでの時間は、家へ向かう速さ (位置 2 つの家までの距離の縮み方) から。止まっている・離れていく
@@ -51,6 +58,8 @@ DEFAULTS = {
     "goal_offset": {"0": -1.5, "6": 0.5, "10": 0},  # 時 (日本時間) からの足し引き。夜は涼しめ、朝は暖かめ
     "set_range": {"heat": [18, 28], "cool": [22, 30]},
     "comfort": 1.0,                      # Tfree が目標からこれ以上外れたら暖房・冷房が要る
+    # 天井のセンサー: いつもの差からのずれの何割を補正するか、上限 (℃)、差を覚える速さ、設定を変えてから覚えるまで
+    "ceil_gain": 0.5, "ceil_max": 2.0, "ceil_learn": 0.1, "ceil_settle_s": 1500,
     "min_per_degree": 3, "lead_min": 10, "lead_max": 40,
     "max_km": 20,          # これより遠くではつけない
     "arrive_m": 100,
@@ -135,16 +144,30 @@ class Rules:
         o = self.outside(t)
         return None if not o else o[0] + self.c["free_gain"] + self.c["free_sun"] * o[1] / 100
 
-    def setpoint(self, season, t):
-        """下のほうが目標になる設定温度 (整数)。"""
+    def setpoint(self, season, t, corr=0.0):
+        """下のほうが目標になる設定温度 (整数)。corr は天井のセンサーからの補正 (正なら予測より暖かい)。"""
         o = self.outside(t)
         if not o:
             return None
         to, w = o
         a, b = self.c["a"], self.c["b"]
-        ts = (self.goal(season, t)[0] - a * to - b * w / 100) / (1 - a)
+        ts = (self.goal(season, t)[0] - corr - a * to - b * w / 100) / (1 - a)
         lo, hi = self.c["set_range"][season]
         return int(min(hi, max(lo, math.floor(ts + 0.5 + 1e-9))))
+
+    def ceiling(self, season, room, cur, t, learn):
+        """天井のセンサーからの補正 (℃)。いつもの「天井 − 下」との差 × ceil_gain。learn なら差を覚え直す。"""
+        pred = self.lower(cur, t)
+        if room is None or pred is None:
+            return 0.0
+        gap = room - pred
+        seen = self.st.setdefault("ceil", {})
+        off = seen.get(season)
+        corr = 0.0 if off is None else \
+            max(-self.c["ceil_max"], min(self.c["ceil_max"], self.c["ceil_gain"] * (gap - off)))
+        if learn:
+            seen[season] = round(gap if off is None else off + self.c["ceil_learn"] * (gap - off), 2)
+        return corr
 
     def need(self, t):
         """エアコンなしで目標から外れるなら "heat" / "cool" と、目標までの差 (℃)。足りていれば (None, 0)。"""
@@ -179,7 +202,7 @@ class Rules:
         self.log(f"{why}: 止めたままだと {self.free(at):.1f} ℃、目標 {self.goal(season, at)[0]:.1f} ℃ → {season} {ts} ℃"
                  + ("" if eta_min is None else f" (着くまで約 {eta_min:.0f} 分、要る時間 {lead:.0f} 分)"))
         self.run(["aircon", "on", "--mode", season, "--temp", str(ts)])
-        self.st["set"] = ts
+        self.st["set"], self.st["set_t"] = ts, self.now
         return True
 
     def adjust(self, now):
@@ -187,7 +210,8 @@ class Rules:
         self.now = now
         s = self.run(["aircon", "status"])
         if not s or s.get("power") != "on" or s.get("target_temp") is None:
-            self.st.pop("set", None)
+            for k in ("set", "set_t", "ceil_corr"):
+                self.st.pop(k, None)
             return
         mode, cur = s.get("mode"), s["target_temp"]
         if mode == "auto":
@@ -198,22 +222,39 @@ class Rules:
             season = mode
         else:
             return  # 除湿・送風
-        if "set" in self.st and cur != self.st["set"] and mode != "auto":
-            # 手で変えた: そのときの下のほうの温度を新しい目標にする
+        manual = "set" in self.st and cur != self.st["set"] and mode != "auto"
+        corr = 0.0
+        if mode != "auto":
+            # 設定を変えた直後は部屋が追いつかず、天井と予測の差がずれて見える (下げるほど下げたくなる) ので、
+            # 補正は設定が落ち着いているときだけ求め直し、それまでは前の補正を使う
+            steady = not manual and self.st.get("set") == cur and \
+                now - self.st.get("set_t", now) >= self.c["ceil_settle_s"]
+            last = self.st.get("ceil_corr") or [None, 0.0]
+            if steady:
+                corr = self.ceiling(season, s.get("room_temp"), cur, now, learn=True)
+                self.st["ceil_corr"] = [season, corr]
+            elif last[0] == season:
+                corr = last[1]
+        if manual:
+            # 手で変えた: そのときの下のほうの温度 (天井の補正込み) を新しい目標にする
             t = self.lower(cur, now)
             if t is not None:
-                g = round(t - self.goal(season, now)[1], 1)
+                g = round(t + corr - self.goal(season, now)[1], 1)
                 self.st.setdefault("goal", {})[season] = g
                 self.log(f"手で {cur} ℃ にした: {season} の目標 (下のほう) を {g} ℃ にする")
-        ts = self.setpoint(season, now)
+        ts = self.setpoint(season, now, corr)
         if ts is None:
             return  # 予報が無ければ触らない
         if ts != cur or mode == "auto":
             o = self.outside(now)
-            self.log(f"外 {o[0]:.1f} ℃・西日 {o[1]:.0f} W/m²・目標 {self.goal(season, now)[0]:.1f} ℃ → "
+            ceil = "" if not corr else f"・天井 {s.get('room_temp')} ℃ で目標を {-corr:+.1f}"
+            self.log(f"外 {o[0]:.1f} ℃・西日 {o[1]:.0f} W/m²・目標 {self.goal(season, now)[0]:.1f} ℃{ceil} → "
                      f"{season} {ts} ℃ (下のほう {self.lower(ts, now):.1f} ℃。今は {mode} {cur} ℃)")
             self.run(["aircon", "set", "--mode", season, "--temp", str(ts)] if mode == "auto"
                      else ["aircon", "set", "--temp", str(ts)])
+            self.st["set_t"] = now
+        elif "set_t" not in self.st or manual:
+            self.st["set_t"] = now
         self.st["set"] = ts
 
     def plan(self, t0):

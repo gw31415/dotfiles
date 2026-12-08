@@ -40,7 +40,7 @@ def sky(to=8, west=None):
 
 class T(unittest.TestCase):
     def setUp(self):
-        self.ac = {"power": "off", "room_temp": 30}  # センサーは高く出る (使わない)
+        self.ac = {"power": "off", "room_temp": None}  # 天井のセンサーは test_ceiling で
         self.sent, self.st = [], {}
         self.w = sky()
         self.r = hr.Rules(dict(hr.DEFAULTS), self.st, self.fake, TOKYO, log=lambda m: None, weather=lambda: self.w)
@@ -103,6 +103,35 @@ class T(unittest.TestCase):
         self.ac["target_temp"] = 24
         r.adjust(at(5, 2))
         self.assertEqual(self.st["goal"]["heat"], round(24 - 0.2 * 16 + 1.5, 1))
+
+    def test_ceiling(self):
+        r = self.r
+        self.ac.update(power="on", mode="heat", target_temp=27, room_temp=30)
+        r.adjust(at(5, 12))  # 外 8 ℃ → 27 のまま。設定したばかりなので差はまだ覚えない
+        self.assertEqual(self.sent, [])
+        self.assertEqual(self.st.get("ceil", {}), {})
+        r.adjust(at(5, 12, 30))  # 30 分変わらない: 天井 30 − 下 23.2 = 6.8 を覚える (初回は補正なし)
+        self.assertEqual(self.st["ceil"]["heat"], 6.8)
+        self.assertEqual(self.sent, [])
+        # 天井がいつもより 3 ℃ 高い: 部屋は予測より暖かい → 目標を 0.5·3 = 1.5 下げる
+        # (23.5 − 1.5 − 1.6) / 0.8 = 25.5 → 26
+        self.ac["room_temp"] = 33
+        r.adjust(at(5, 13))
+        self.assertEqual(self.sent, ["aircon set --temp 26"])
+        self.assertAlmostEqual(self.st["ceil"]["heat"], 7.1)  # 差を少しだけ覚え直す
+        # 変えた直後は覚えない
+        r.adjust(at(5, 13, 10))
+        self.assertAlmostEqual(self.st["ceil"]["heat"], 7.1)
+        # 補正は ceil_max (2 ℃) まで
+        self.sent.clear()
+        self.ac["room_temp"] = 40
+        r.adjust(at(5, 13, 50))
+        self.assertEqual(self.sent, ["aircon set --temp 25"])  # (23.5 − 2 − 1.6) / 0.8 = 24.9 → 25
+        # 止まっているあいだは何もしない
+        self.sent.clear()
+        self.ac["power"] = "off"
+        r.adjust(at(5, 14, 30))
+        self.assertEqual(self.sent, [])
 
     def test_auto_mode_is_replaced(self):
         r = self.r
