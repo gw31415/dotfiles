@@ -1,6 +1,6 @@
 -- goda-filer.vim のバッファの割り当て (fyler の設定から移したもの)。
--- goda-filer の既定 (ftplugin/goda_filer.vim) の -・za・zo・zO・zR・zc・zC・zM はそのまま使い、<CR>・gx は置き換える。
--- <C-l> の読み直しは 2026-12-08 に goda-filer の既定から外れた (Vim の再描画のキーのため) ので、ここで割り当てる。
+-- goda-filer はキーを割り当てない (2026-12-08 から。<Plug> だけを出す) ので、全部ここで割り当てる。
+-- -・z 系 (開閉)・<C-l> (読み直す) は 2026-12-08 まで goda-filer の既定だったもの。
 -- 空のディレクトリも開けば ▾ になり、o でその中に行を足せる (goda-filer の indent/goda_filer.vim。2026-12-07)。
 -- 浮動ウィンドウ (<c-n>。lua/filer_float.lua) での開き方もここで決める。
 -- ディレクトリへの移動は <CR>、開閉は z 系で分ける (2026-12-07 Ama)。
@@ -33,6 +33,16 @@ map('gf', float.select, 'goda-filer: 移動・開く')
 map('cx', '<Plug>(goda-filer-enter)', 'goda-filer: ディレクトリへ移動')
 -- 読み直す (編集の無いとき)
 map('<C-l>', '<Plug>(goda-filer-refresh)', 'goda-filer: 読み直す')
+-- 親のディレクトリへ (netrw と同じ)
+map('-', '<Plug>(goda-filer-parent)', 'goda-filer: 親へ')
+-- ディレクトリの開閉 (折りたたみの z と同じ形。折りたたみはこのバッファでは使わない)
+map('za', '<Plug>(goda-filer-toggle)', 'goda-filer: 開閉')
+map('zo', '<Plug>(goda-filer-expand)', 'goda-filer: 開く')
+map('zO', '<Plug>(goda-filer-expand-recursive)', 'goda-filer: 下も全部開く')
+map('zR', '<Plug>(goda-filer-expand-all)', 'goda-filer: 全部開く')
+map('zc', '<Plug>(goda-filer-collapse)', 'goda-filer: 閉じる')
+map('zC', '<Plug>(goda-filer-collapse-recursive)', 'goda-filer: 下も全部閉じる')
+map('zM', '<Plug>(goda-filer-collapse-all)', 'goda-filer: 全部閉じる')
 -- コミットのメッセージ全体 (gitlog:) を上に分けたバッファで編集する。:w で一覧の行に戻し、ファイラの :w で
 -- reword する (lua/filer_message.lua。2026-12-08 Ama)。cx と同じく、Vim で動作の無い c の組み合わせに置く
 map('cm', function () require 'filer_message'.edit() end, 'goda-filer: メッセージ全体を編集')
@@ -77,6 +87,8 @@ end
 
 local undo = 'setlocal foldenable< foldcolumn<'
     .. '| silent! nunmap <buffer> <CR>| silent! nunmap <buffer> gf| silent! nunmap <buffer> <C-l>'
+    .. '| silent! nunmap <buffer> -| silent! nunmap <buffer> za| silent! nunmap <buffer> zo| silent! nunmap <buffer> zO'
+    .. '| silent! nunmap <buffer> zR| silent! nunmap <buffer> zc| silent! nunmap <buffer> zC| silent! nunmap <buffer> zM'
     .. '| silent! nunmap <buffer> cx| silent! nunmap <buffer> cm| silent! nunmap <buffer> g.| silent! nunmap <buffer> ='
     .. '| silent! nunmap <buffer> <Esc>| silent! nunmap <buffer> gs| silent! nunmap <buffer> gx'
 for _, lhs in ipairs(git_ops) do

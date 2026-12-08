@@ -8,7 +8,7 @@
 --   - ローカルのパスの無いファイル (rclone のリモート、アーカイブの中): goda-filer-file://spec。
 local M = {}
 
--- 名前の頭と、名前の残り ("spec (n)" の " (n)" は除いたもの) から開くものを決める読み方。
+-- 名前の頭と名前の残りから開くものを決める読み方。
 -- dir は goda_filer#open、それ以外は goda_filer#open_file に渡す spec。
 -- goda-filer:// は goda-filer が自分で読むが、rsplug の遅延読み込みでまだ読まれていないときのためにここでも読む
 -- (goda_filer#open が goda-filer.vim を読み込む。読み込み後は同じバッファを2度読んでも goda-filer がそのままにする)。
@@ -16,6 +16,7 @@ M.schemes = {
     {
         prefix = 'gitstatus://',
         spec = function (rest)
+            rest = rest:gsub(' %(%d+%)$', '') -- 2つ目からは "… (n)"
             -- 作業ツリーの中のディレクトリは絶対パスか ~ から (goda-filer.vim の docs/gitstatus.md)。
             -- 空なら作業ディレクトリ、相対パスは作業ディレクトリから。
             local path, sub = rest:match('^([^:]*)(.*)$')
@@ -28,7 +29,8 @@ M.schemes = {
         end,
         dir = true,
     },
-    { prefix = 'goda-filer://', spec = function (rest) return rest end },
+    -- 2つ目からは goda-filer://2/spec (spec はドメインの英字で始まる)
+    { prefix = 'goda-filer://', spec = function (rest) return rest:match('^%d+/(%a.*)$') or rest end },
     { prefix = 'goda-filer-file://', spec = function (rest) return rest end, file = true },
 }
 
@@ -78,7 +80,7 @@ end
 function M.read(buf)
     local s, rest = scheme_of(vim.api.nvim_buf_get_name(buf))
     if not s then return false end
-    local spec = s.spec((rest:gsub(' %(%d+%)$', '')))
+    local spec = s.spec(rest)
     if s.dir or s.file then
         vim.fn[s.dir and 'goda_filer#open' or 'goda_filer#open_file'](spec, { buf = buf })
         return true
