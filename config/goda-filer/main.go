@@ -12,8 +12,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"log"
-	"os"
 	"strings"
 
 	"github.com/Shougo/goda.vim/host"
@@ -25,7 +23,6 @@ import (
 	"github.com/gw31415/goda-filer.vim/plugins/gitlog"
 	"github.com/gw31415/goda-filer.vim/plugins/gitstatus"
 	"github.com/gw31415/goda-filer.vim/plugins/local"
-	"github.com/gw31415/goda-filer.vim/plugins/lsp"
 	"github.com/gw31415/goda-filer.vim/plugins/rclonefs"
 	"github.com/gw31415/goda-filer.vim/plugins/trash"
 
@@ -41,7 +38,7 @@ import (
 )
 
 func main() {
-	// Git の履歴 (読むだけ)。gitlog:~/src/proj はコミットの一覧で、<CR> でそのコミットのツリー全体
+	// Git の履歴。gitlog:~/src/proj はコミットの一覧 (編集して :w で履歴を書き換える) で、<CR> でそのコミットのツリー全体
 	// (gittree:~/src/proj:main) へ。変わったファイルだけ (gitdiff:) との行き来はプラグインではなく
 	// nvim/lua/filer_git.lua の gs が spec のドメインを書き換えてする (2026-12-07 Ama。goda-filer.vim の docs/gitlog.md)。
 	gl := gitlog.Domains{Log: "gitlog", Tree: "gittree"}
@@ -62,30 +59,12 @@ func main() {
 		// A delete of a local file goes to the trash (leave it out for
 		// deletes for good).
 		Trashes: []plugins.Trash{trash.New()},
-		// The entries in a Git work tree show their status. gitstatus.Marker() は gitstatus: のバッファの
-		// 印を出し、そこでは git.New() に印を付けさせないので先に置く。gitlog.Marker() はコミットで変わったファイルの
-		// 文字 (A・M・D・R) と、コミットのブランチ・タグを出す。
-		Markers: []plugins.Marker{gitstatus.Marker(), gitlog.Marker(), git.New()},
-		// 保存できない編集 (同じ場所に2行など) を言語サーバーで出す (lspReporters)。
-		Reporters: lspReporters(),
+		// The entries in a Git work tree show their status. gitstatus:・gitlog: の項目の印 (状態の文字、
+		// コミットのブランチ・タグ) はバックエンドが自分で付け、git.New() より先に効く。
+		// 保存できない編集 (同じ場所に2行など) の診断・補完・ホバーは goda-filer に組み込みの言語サーバーが出す
+		// (設定は要らない。2026-12-08 Ama が LSP にまとめた)。
+		Markers: []plugins.Marker{git.New()},
 	}))
-}
-
-// lspReporters は、保存できない編集の一覧を組み込みの plugins/lsp の言語サーバーで出す。サーバーはこのプロセスの中で、
-// $GODA_FILER_LSP (unix:PATH か tcp:HOST:PORT) で待つ。Neovim は filer.toml の lua_start がこの変数を
-// 決め (Neovim ごとの Unix ソケット)、nvim/after/lsp/goda_filer.lua のクライアントがつなぐ。
-// 標準入出力しか使えないクライアントは nc -U PATH でつなぐ。変数が無ければ出さない。
-func lspReporters() []plugins.Reporter {
-	addr := os.Getenv("GODA_FILER_LSP")
-	if addr == "" {
-		return nil
-	}
-	r, err := lsp.Reporter(addr)
-	if err != nil {
-		log.Printf("goda-filer の言語サーバー: %v", err)
-		return nil
-	}
-	return []plugins.Reporter{r}
 }
 
 // archiveReadOnly: rclone の archive (zip など) は書き込めないが、rclone はそれを知らせないので、

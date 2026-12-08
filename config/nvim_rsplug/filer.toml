@@ -23,23 +23,18 @@ on_func = ["goda_filer#open", "goda_filer#open_file"]
 lua_start = '''
 vim.g['goda_filer#config_dir'] = vim.fn.expand '~/.config/mise/config/goda-filer'
 
--- 保存できない編集 (同じ場所に2行など) は、vim.diagnostic ではなく言語サーバー (goda-filer の組み込みプラグイン plugins/lsp) で出す
--- (2026-12-07 Ama)。サーバーは goda-filer の Go のプロセスの中で立ち、ここで決めた Neovim ごとの
--- Unix ソケットで待つ (config/goda-filer/main.go の lspReporters)。クライアントは nvim/after/lsp/goda_filer.lua。
-vim.g.goda_filer_diagnostics = 'none'
-local lsp_sock = vim.fs.joinpath(vim.env.XDG_RUNTIME_DIR or vim.uv.os_tmpdir(),
-    ('goda-filer-%d'):format(vim.uv.getuid()), ('filer-%d.sock'):format(vim.fn.getpid()))
-vim.env.GODA_FILER_LSP = 'unix:' .. lsp_sock
--- vim.lsp.enable はファイルでないバッファ (buftype が空でも help でもない。ファイラは acwrite) には
--- つながない (Neovim 0.12 の lsp_enable_callback) ので、FileType で vim.lsp.start する。
-vim.api.nvim_create_autocmd('FileType', {
-    pattern = 'goda_filer',
-    callback = function (args)
-        vim.lsp.start(vim.tbl_extend('force', vim.lsp.config.goda_filer, { name = 'goda_filer' }), { bufnr = args.buf })
+-- 保存できない編集 (同じ場所に2行など) は、goda-filer に組み込みの言語サーバー (クライアント名 goda_filer) が
+-- 診断で出し、ラベルの補完・ホバーもする。ファイラのバッファに自分でつなぐので、ここでの設定は要らない (2026-12-08)。
+
+-- ディレクトリは最初は閉じて出る。Git の変更の一覧 (gitstatus:) だけは、読むたびに全部開く (2026-12-08)。
+vim.api.nvim_create_autocmd('User', {
+    pattern = 'GodaFilerRead',
+    callback = function (a)
+        if a.data.spec:match '^gitstatus:' then
+            vim.api.nvim_buf_call(a.data.buf, function () require 'goda_filer'.run 'expand_all' end)
+        end
     end,
 })
--- 終わるときにソケットを消す (Neovim ごとの名前なので、残すとたまる)。
-vim.api.nvim_create_autocmd('VimLeavePre', { callback = function () os.remove(lsp_sock) end })
 
 -- 作業ディレクトリを浮動ウィンドウで開く・閉じる (fyler の <c-n> と同じ)
 vim.keymap.set('n', '<c-n>', function () require 'filer_float'.toggle() end, { desc = 'Toggle goda-filer' })
