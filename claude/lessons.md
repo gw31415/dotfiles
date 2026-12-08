@@ -26,3 +26,4 @@ self-improve スキル（`claude/plugins/dotfiles/skills/self-improve`）が、A
 - 2026-12-08 dev:git-workflow-by-stage — 個人の repo でドラフト PR を作る・報告のたびに段階を説明する・頼まれていない repo を作る・相談中の設計を push する、が繰り返されたので、個人の repo は趣味が既定、段階の 1 行は最初だけ、拡張は同じ repo に、相談中は push しない、と書いた（過去の会話の見直し）
 - 2026-12-08 dotfiles:machine-config — ポーリング・mise タスク・常駐を足して後で消す、重い構成から出す、ad-hoc 署名でダイアログが続く、Mac で試さず報告する、が繰り返されたので、足しすぎないこと・全マシンで動くのを見ることを書き、description を縮めた（過去の会話の見直し）
 - 2026-12-08 dev:vim-plugin-design — 新規。setup() やキー・コマンドの作法、下敷きのプラグインを先に読むこと、実際のキーで確かめることを、Ama が何度も個別に直していたのでまとめた（過去の会話の見直し）
+- 2026-12-08 design:adversarial-review — 新規。ポスターや設計で「Fable で敵対的レビュー、指摘が無くなるまで」を Ama が何度も頼み、未レビューの版が渡って暗さや QR の目立ち方を直されたのでまとめた（過去の会話の見直し）
