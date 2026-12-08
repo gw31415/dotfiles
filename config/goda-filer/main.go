@@ -72,7 +72,7 @@ func main() {
 	// このバイナリはマウント役にもなる (goda-filer.vim の docs/mount.md)。nvim/after/ftplugin/goda_filer.lua の gx が
 	// ローカルのパスの無い項目 (rclone・ssh・アーカイブ・gittree の中) をマウントして OS のアプリで開く (2026-12-08 Ama)。
 	// Mac は NFS (macFUSE は要らない)、OCI は FUSE (fuse3)。
-	if mount.Run(opts.Backends) {
+	if mount.Run(opts.Backends, opts.Trashes...) {
 		return
 	}
 	host.Main(godafiler.Plugin(opts))
