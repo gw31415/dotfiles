@@ -30,3 +30,4 @@ self-improve スキル（`claude/plugins/dotfiles/skills/self-improve`）が、A
 - 2026-12-08 design:apple-design-review — 指摘を残して「言えば直します」と書く、遷移を片方向しか見ずに崩れを見落とす、標準の部品を回避策で作り替える、を直されたので、指摘は全部直す・遷移は両方向・標準の部品を作り替えない、を足した（過去の会話の見直し）
 - 2026-12-08 home:home — 削る — description（使い方の例を絞った。過去の会話の見直し）
 - 2026-12-08 writing:decision-summary — 重い案から出して出戻りになったので、今あるものを使う一番単純な案から並べ、各案の Ama の手作業を書く、を足した（過去の会話の見直し）
+- 2026-12-08 dev:no-backup-under-git — 削る — description（毎回読み込まれるので短くした。過去の会話の見直し）

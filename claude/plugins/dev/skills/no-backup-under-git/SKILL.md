@@ -1,6 +1,6 @@
 ---
 name: no-backup-under-git
-description: Git で管理されているファイル（リポジトリの中のファイル、dotfiles、dotfiles に宣言してあるマシンの設定ファイルや symlink の先）を書き換える・消す・置き換える前に使う。Git に履歴があるので .bak・.orig・cp -a・tar などの別のバックアップは取らず、戻すときは Git で戻す。Git に無いもの（未追跡・ignore のファイル、未コミットの変更、DB や秘密）だけは別に守る。
+description: Git で管理されているファイル（repo の中、dotfiles、dotfiles に宣言したマシンの設定）を書き換える・消す前に使う。.bak・cp -a・tar などの別のバックアップは取らず Git で戻す。未追跡・未コミット・DB・秘密だけは別に守る。
 ---
 
 # Git で戻せるファイルは別にバックアップしない
