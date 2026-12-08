@@ -33,3 +33,4 @@ self-improve スキル（`claude/plugins/dotfiles/skills/self-improve`）が、A
 - 2026-12-08 dev:no-backup-under-git — 削る — description（毎回読み込まれるので短くした。過去の会話の見直し）
 - 2026-12-08 dotfiles:publish-skill — 削る — description（毎回読み込まれるので短くした。過去の会話の見直し）
 - 2026-12-08 medical:create-medical-recall-cards — 削る — description（毎回読み込まれるので短くした。過去の会話の見直し）
+- 2026-12-08 dotfiles:rex-cleanup — 削る — description（毎回読み込まれるので短くした。過去の会話の見直し）

@@ -1,6 +1,6 @@
 ---
 name: rex-cleanup
-description: Rex（mac・oci）のセッションを、作業が終わったらすぐ消すときに使う。`rex new` で開いたセッションの作業が終わったとき、「Rex のセッションを片付けて」「shell exited のまま残ってる」と言われたとき、Rex で作業した会話を終える前に使う。
+description: Rex（mac・oci）で `rex new` で開いたセッションを、作業が終わったらすぐ消すときに使う。「Rex のセッションを片付けて」「shell exited のまま残ってる」でも使う。
 ---
 
 # Rex の不要なセッションを消す
