@@ -104,6 +104,7 @@ usage = "latest"
 
 # --- AI エージェント ---
 claude = "latest"
+opencode = { version = "latest", os = ["linux"] }
 
 # --- 日常 CLI ---
 # aria2 = "latest" # バイナリインストールできる手段が存在しない

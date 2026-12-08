@@ -18,3 +18,6 @@ __pycache__/
 # config/goda-* で go build したときの成果物 (モジュール名の goda-*-config)。
 # goda.vim は ~/.cache/nvim/goda-*/ に作るので、ここには要らない。
 /config/goda-*/goda-*-config
+
+# opencode のバックグラウンドサービスのパスワード (マシンローカルな生成物)
+oci/opencode/service.json

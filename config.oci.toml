@@ -109,6 +109,7 @@ GNCARDS_DATA = "{{ env.HOME }}/.local/share/goodnotes-cards/data"
 [dotfiles]
 # GitHub の認証を gh に任せる (版に依存しない shim を呼ぶ)。gh auth setup-git は実行しない。
 "~/.gitconfig" = { source = "oci/git/gitconfig", mode = "symlink" }
+"~/.config/opencode/opencode.json" = { source = "oci/opencode/opencode.json", mode = "symlink" }
 
 # ログインシェル。fish は mise (aqua) 管理のため、版に依存しない latest の symlink を指す。
 # mise は path の存在を確かめずに chsh するので、先に `mise bootstrap tools` を済ませ、
