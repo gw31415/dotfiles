@@ -5,9 +5,11 @@
 #   - 既定のファイラ: ディレクトリを開いたら (:edit .・nvim dir) goda-filer で開く。netrw の代わりで、netrw は lib.toml で止めてある。
 #   - アーカイブ: ローカルの *.zip・*.sqfs を開いたら、中身を goda-filer で開く (rclone の archive で読む。rclone が読めるのはこの2つで、
 #     tar は無い。rclone v1.76.0)。zipPlugin は lib.toml で止めてある。
-#   - 開くバッファと名前: goda-filer は spec を開くとき User GodaFilerOpen を出すだけで、名前は nvim/lua/filer_route.lua が決める
-#     (Git の変更の一覧は gitstatus://~/src/proj:、ほかのディレクトリは goda-filer://spec、ファイルは作業ディレクトリからの相対パスか goda-filer-file://spec)。
-#   - URL 風の open: :edit goda-filer://spec・goda-filer-file://spec・gitstatus://~/src/proj で開く。:restart でセッションを戻すときにも要る。
+#   - バッファの名前の好み: goda-filer の既定は goda-filer://spec。Git の変更の一覧は gitstatus://~/src/proj:、ローカルのファイルは
+#     作業ディレクトリからの相対パス、リモートのファイルは goda-filer-file://spec にする (g:goda_filer_bufname。nvim/lua/filer_route.lua)。
+#     gitstatus://・goda-filer-file:// は goda-filer が読まないので、ここで BufReadCmd を持つ (:restart でセッションを戻すときにも要る)。
+#   - 保存の確認: 小さなローカルの変更 (作成 5 件・移動 1 件・コピー 1 件まで、削除なし) とステージ・外すだけは聞かない
+#     (g:goda_filer_confirm。2026-12-08 までの goda-filer の既定だったもの。公開に向けて goda-filer はいつも聞く既定にした)。
 #   - SSH・SFTP: ssh:HOST:/path (~/.ssh/config の Host で、手元の ssh で入る)・sftp:user@host:/path (rclone の中の SSH、
 #     ssh-agent の鍵)・rclone:名前:/path (rclone config で作ったリモート)。ドメインは config/goda-filer/main.go。秘密は書かない。
 #     例: :call goda_filer#open('ssh:myhost:/srv')
@@ -23,7 +25,17 @@ on_func = ["goda_filer#open", "goda_filer#open_file"]
 lua_start = '''
 vim.g['goda_filer#config_dir'] = vim.fn.expand '~/.config/mise/config/goda-filer'
 
--- 保存できない編集 (同じ場所に2行など) は、goda-filer に組み込みの言語サーバー (クライアント名 goda_filer) が
+-- 保存の前の確認は、小さなローカルの変更 (作成 5 件・移動 1 件・コピー 1 件まで、削除なし) とステージ・外すだけなら出さない。
+-- 取り消せない変更 (変更を捨てる) と警告 (push 済みのコミットの書き換え) は goda-filer がいつも聞く。
+vim.g.goda_filer_confirm = function (plan)
+    local c = plan.counts
+    return not (plan.simple and (c.create or 0) <= 5 and (c.move or 0) <= 1 and (c.copy or 0) <= 1)
+end
+
+-- バッファの名前の好み (nvim/lua/filer_route.lua)。goda-filer の既定は goda-filer://spec。
+vim.g.goda_filer_bufname = function (t) return require 'filer_route'.bufname(t) end
+
+-- 保存できない編集 (同じ場所に2行など) は、goda-filer に組み込みの言語サーバー (クライアント名 goda-filer) が
 -- 診断で出し、ラベルの補完・ホバーもする。ファイラのバッファに自分でつなぐので、ここでの設定は要らない (2026-12-08)。
 
 -- ディレクトリは最初は閉じて出る。Git の変更の一覧 (gitstatus:) だけは、読むたびに全部開く (2026-12-08)。
@@ -31,7 +43,7 @@ vim.api.nvim_create_autocmd('User', {
     pattern = 'GodaFilerRead',
     callback = function (a)
         if a.data.spec:match '^gitstatus:' then
-            vim.api.nvim_buf_call(a.data.buf, function () require 'goda_filer'.run 'expand_all' end)
+            require 'goda_filer'.run('expand_all', a.data.buf)
         end
     end,
 })
@@ -120,26 +132,18 @@ vim.api.nvim_create_autocmd('BufReadCmd', {
     callback = function () end,
 })
 
--- goda-filer が開きたい spec を、どのバッファにどんな名前で開くか (nvim/lua/filer_route.lua)。
--- autocmd の中で :edit するので nested (下の BufReadCmd が読む)。
-vim.api.nvim_create_autocmd('User', {
-    group = group,
-    pattern = 'GodaFilerOpen',
-    nested = true,
-    callback = function (args) require 'filer_route'.open(args.data) end,
-})
-
--- URL 風の open。goda-filer://spec (2つ目からは "spec (n)") はファイラ、goda-filer-file://spec は
--- ローカルのパスの無いファイル (rclone のリモート) を、gitstatus://~/src/proj は Git の変更の一覧を、
--- そのバッファに読む (nvim/lua/filer_route.lua)。spec は local:~/src・rclone:gdrive:docs のように書く。
+-- 名前で開く。goda-filer-file://spec はローカルのパスの無いファイル (rclone のリモート) を、gitstatus://~/src/proj は
+-- Git の変更の一覧を、そのバッファに読む (nvim/lua/filer_route.lua)。spec は local:~/src・rclone:gdrive:docs のように書く。
+-- goda-filer://spec は goda-filer が自分で読むが、goda-filer.vim をまだ読み込んでいない (rsplug の遅延読み込み) ときのためにここでも読む。
 -- goda-filer が自分で作ったバッファは自分で読み直すので、ここに来るのは :edit で名前を打ったときと、
--- goda-filer が開きたい spec を上の GodaFilerOpen で :edit したとき、セッションの復元で読まずに置いたバッファに入ったとき。
+-- セッションの復元で読まずに置いたバッファに入ったとき。
 vim.api.nvim_create_autocmd('BufReadCmd', {
     group = group,
     pattern = { 'goda-filer://*', 'goda-filer-file://*', 'gitstatus://*' },
     callback = function (args) require 'filer_route'.read(args.buf) end,
 })
--- :restart (ZR) とセッションの復元で、ウィンドウに出ていたファイラは空のまま戻る (BufReadCmd が走らない) ので読み直す。
+-- :restart (ZR) とセッションの復元で、ウィンドウに出ていたファイラは空のまま戻る (BufReadCmd が走らない) ので読み直す
+-- (goda-filer:// は goda-filer が自分で読み直す)。
 vim.api.nvim_create_autocmd('SessionLoadPost', {
     group = group,
     callback = function () require 'filer_route'.restore() end,

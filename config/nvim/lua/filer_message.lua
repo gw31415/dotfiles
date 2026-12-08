@@ -7,11 +7,12 @@ local M = {}
 function M.edit()
     local filer = require 'goda_filer'
     local buf = vim.api.nvim_get_current_buf()
-    local long, err = filer.label(buf, vim.fn.line '.')
+    local entry = filer.entry()
+    local long, err = filer.label(buf, entry and entry.lnum)
     if not long then
-        return vim.notify('goda-filer: ' .. err, vim.log.levels.WARN)
+        return vim.notify('goda-filer: ' .. (err or 'no entry on this line'), vim.log.levels.WARN)
     end
-    local name = ('goda-filer-message://%d/%d'):format(buf, long.id)
+    local name = ('goda-filer-message://%d/%d'):format(buf, entry.id)
     vim.cmd 'split'
     local mb = vim.fn.bufnr(name)
     if mb ~= -1 then
@@ -23,7 +24,7 @@ function M.edit()
     vim.bo[mb].buftype = 'acwrite'
     vim.bo[mb].bufhidden = 'wipe'
     vim.api.nvim_buf_set_name(mb, name)
-    local lines = vim.split(long.text, '\n', { plain = true })
+    local lines = vim.split(long, '\n', { plain = true })
     if lines[#lines] == '' then table.remove(lines) end
     vim.api.nvim_buf_set_lines(mb, 0, -1, false, lines)
     vim.bo[mb].filetype = 'gitcommit'
@@ -32,7 +33,15 @@ function M.edit()
         buffer = mb,
         callback = function ()
             local text = table.concat(vim.api.nvim_buf_get_lines(mb, 0, -1, false), '\n') .. '\n'
-            local ok, e = filer.set_label(buf, long.id, text)
+            -- 一覧の行が動いていても、同じコミットの行に書く
+            local lnum
+            for _, x in ipairs(filer.entries(buf)) do
+                if x.id == entry.id then lnum = x.lnum end
+            end
+            if not lnum then
+                return vim.notify('goda-filer: そのコミットはもう一覧に無い', vim.log.levels.ERROR)
+            end
+            local ok, e = filer.set_label(buf, lnum, text)
             if ok then
                 vim.bo[mb].modified = false
             else

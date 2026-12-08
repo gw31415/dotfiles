@@ -1,15 +1,17 @@
--- goda-filer.vim が開くバッファと名前を決め、その名前のバッファを読む (User GodaFilerOpen と BufReadCmd。nvim_rsplug/filer.toml で登録する)。
--- goda-filer は名前を決めず、spec を開きたいときにこのイベントを出すだけ (2026-12-07 Ama。
--- 開いているファイルの名前と goda-filer の URL 風の名前の対応はまだ設計していないので、全部ここに置く)。
+-- goda-filer.vim のバッファの名前の好み (g:goda_filer_bufname) と、goda-filer が読まない名前のバッファを読むもの
+-- (BufReadCmd。nvim_rsplug/filer.toml で登録する)。
+-- goda-filer は既定で goda-filer://spec (2つ目からは "spec (n)") の名前で開き、その名前を自分で読む
+-- (2026-12-08、公開に向けて goda-filer がバッファの名前を持つようにした)。ここで変えるのは次のものだけ:
 --   - Git の変更の一覧 (gitstatus: のドメイン): gitstatus://~/src/proj: (その下は gitstatus://~/src/proj:sub)。
 --     :edit gitstatus:// で作業ディレクトリの、gitstatus://~/src/proj・gitstatus://. でそのディレクトリの作業ツリーを開く。
---   - ほかのディレクトリ: goda-filer://spec (new のときは "spec (2)" から)。
---   - ローカルのパスのあるファイル: そのパスを作業ディレクトリからの相対パス (シンボリックリンクは実体で比べる。無理なら ~ から) で :edit。
+--   - ローカルのパスのあるファイル: 作業ディレクトリからの相対パス (シンボリックリンクは実体で比べる。無理なら ~ から)。
 --   - ローカルのパスの無いファイル (rclone のリモート、アーカイブの中): goda-filer-file://spec。
 local M = {}
 
 -- 名前の頭と、名前の残り ("spec (n)" の " (n)" は除いたもの) から開くものを決める読み方。
 -- dir は goda_filer#open、それ以外は goda_filer#open_file に渡す spec。
+-- goda-filer:// は goda-filer が自分で読むが、rsplug の遅延読み込みでまだ読まれていないときのためにここでも読む
+-- (goda_filer#open が goda-filer.vim を読み込む。読み込み後は同じバッファを2度読んでも goda-filer がそのままにする)。
 M.schemes = {
     {
         prefix = 'gitstatus://',
@@ -26,8 +28,8 @@ M.schemes = {
         end,
         dir = true,
     },
-    { prefix = 'goda-filer://', spec = function (rest) return rest end, dir = true },
-    { prefix = 'goda-filer-file://', spec = function (rest) return rest end },
+    { prefix = 'goda-filer://', spec = function (rest) return rest end },
+    { prefix = 'goda-filer-file://', spec = function (rest) return rest end, file = true },
 }
 
 local function scheme_of(name)
@@ -41,82 +43,68 @@ function M.handles(name)
     return scheme_of(name) ~= nil
 end
 
--- data: {spec, dir, new, reuse, local_path, name}。今のウィンドウに開く。
-function M.open(data)
-    local name
-    if data.dir then
-        local base
-        local git = data.spec:match('^gitstatus:(.*)$')
-        if git then
-            -- ホームの下は ~ から書く (名前が短く、別のマシンの同じ場所でも読める)
-            local home = vim.uv.os_homedir()
-            if home and (git == home or vim.startswith(git, home .. '/') or vim.startswith(git, home .. ':')) then
-                git = '~' .. git:sub(#home + 1)
-            end
-            base = 'gitstatus://' .. git
-        else
-            base = 'goda-filer://' .. data.spec
-        end
-        name = base
-        local n = 1
-        while data.new and vim.fn.bufexists(name) == 1 do
-            n = n + 1
-            name = ('%s (%d)'):format(base, n)
-        end
-        if data.reuse and vim.fn.bufexists(name) == 0 then
-            return M.reuse(data.reuse, data.spec, name)
-        end
-    elseif data.local_path then
-        name = vim.fn.fnamemodify(data.local_path, ':~:.')
-        -- 作業ディレクトリやパスにシンボリックリンクが挟まると (Mac の /tmp は /private/tmp) :. が効かないので、
-        -- 実体のパスどうしで相対にする。
-        if name:find('^[/~]') and vim.fs.relpath then
-            local real, cwd = vim.uv.fs_realpath(data.local_path), vim.uv.fs_realpath(vim.fn.getcwd())
-            local rel = real and cwd and vim.fs.relpath(cwd, real)
-            if rel then
-                name = rel
-            end
-        end
-    else
-        name = 'goda-filer-file://' .. data.spec
-    end
-    vim.cmd.edit(vim.fn.fnameescape(name))
+local function numbered(base, n)
+    return n > 1 and ('%s (%d)'):format(base, n) or base
 end
 
--- ファイラの中での移動 (<CR>・親へ) で、編集の無い今のファイラのバッファ buf (data.reuse) に spec を読み直し、
--- 名前を name に変える。移動でバッファを増やさない (外から開くときは goda-filer が reuse を渡さず、別のバッファになる)。
--- 読めなければ元のまま。keepalt で # は動かさない。:file は古い名前の読まれていないバッファを残すので消す。
-function M.reuse(buf, spec, name)
-    local old = vim.api.nvim_buf_get_name(buf)
-    if require 'goda_filer'.open(spec, { buf = buf }) ~= buf then return end
-    vim.api.nvim_buf_call(buf, function () vim.cmd('keepalt file ' .. vim.fn.fnameescape(name)) end)
-    vim.b[buf].filer_route_read = true
-    for _, b in ipairs(vim.api.nvim_list_bufs()) do
-        if b ~= buf and vim.api.nvim_buf_get_name(b) == old and not vim.api.nvim_buf_is_loaded(b) then
-            vim.api.nvim_buf_delete(b, { force = true })
+-- g:goda_filer_bufname: t = {spec, dir, local_path, n}。nil なら goda-filer の既定 (goda-filer://spec)。
+function M.bufname(t)
+    if t.dir then
+        local git = t.spec:match('^gitstatus:(.*)$')
+        if not git then return nil end
+        -- ホームの下は ~ から書く (名前が短く、別のマシンの同じ場所でも読める)
+        local home = vim.uv.os_homedir()
+        if home and (git == home or vim.startswith(git, home .. '/') or vim.startswith(git, home .. ':')) then
+            git = '~' .. git:sub(#home + 1)
         end
+        return numbered('gitstatus://' .. git, t.n)
     end
-    vim.cmd.buffer(buf)
+    if not t.local_path then
+        return numbered('goda-filer-file://' .. t.spec, t.n)
+    end
+    local name = vim.fn.fnamemodify(t.local_path, ':~:.')
+    -- 作業ディレクトリやパスにシンボリックリンクが挟まると (Mac の /tmp は /private/tmp) :. が効かないので、
+    -- 実体のパスどうしで相対にする。
+    if name:find('^[/~]') and vim.fs.relpath then
+        local real, cwd = vim.uv.fs_realpath(t.local_path), vim.uv.fs_realpath(vim.fn.getcwd())
+        local rel = real and cwd and vim.fs.relpath(cwd, real)
+        if rel then name = rel end
+    end
+    return name
 end
 
 -- 上の名前のバッファ buf に、名前の指すものを読む (BufReadCmd)。ほかの名前なら false。
+-- goda-filer:// はディレクトリかファイルかを goda-filer に聞いて決める。
 function M.read(buf)
     local s, rest = scheme_of(vim.api.nvim_buf_get_name(buf))
     if not s then return false end
     local spec = s.spec((rest:gsub(' %(%d+%)$', '')))
-    vim.fn[s.dir and 'goda_filer#open' or 'goda_filer#open_file'](spec, { buf = buf })
-    vim.b[buf].filer_route_read = true
+    if s.dir or s.file then
+        vim.fn[s.dir and 'goda_filer#open' or 'goda_filer#open_file'](spec, { buf = buf })
+        return true
+    end
+    -- goda-filer://: goda_filer#open が goda-filer.vim を読み込むまで require 'goda_filer' は無い (rsplug)。
+    -- 読み込んであればディレクトリかを聞き、無ければディレクトリとして開いてみて、ファイルならそれで開き直す。
+    local ok, filer = pcall(require, 'goda_filer')
+    local r = ok and filer.resolve(spec)
+    if r and not r.dir then
+        vim.fn['goda_filer#open_file'](spec, { buf = buf })
+    elseif vim.fn['goda_filer#open'](spec, { buf = buf }) == vim.NIL and not ok then
+        r = require 'goda_filer'.resolve(spec)
+        if r and not r.dir then vim.fn['goda_filer#open_file'](spec, { buf = buf }) end
+    end
     return true
 end
 
--- セッションの復元 (ZR の :restart も) は、ウィンドウに出ていた goda-filer のバッファを
--- (buftype が acwrite なので) :edit ではなく :enew と :file で名前だけ付けて戻すので、BufReadCmd が走らず空のままになる。
--- 隠れていたものは :badd で読まずに置かれ、入ったときに BufReadCmd が読む。
--- ウィンドウに出ていてまだ読んでいないものをここで読む (SessionLoadPost)。
+-- セッションの復元 (ZR の :restart も) は、ウィンドウに出ていたファイラのバッファを :enew と :file で名前だけ
+-- 付けて戻すので、BufReadCmd が走らず空のままになる。goda-filer は自分の名前 (goda-filer://) のものを読み直すので、
+-- ここではそれ以外の名前 (gitstatus://・goda-filer-file://) のものを読む (SessionLoadPost)。
+-- 読んであるバッファにもう一度読んでも goda-filer はそのままにする。
 function M.restore()
     for _, win in ipairs(vim.api.nvim_list_wins()) do
         local buf = vim.api.nvim_win_get_buf(win)
-        if not vim.b[buf].filer_route_read and scheme_of(vim.api.nvim_buf_get_name(buf)) then
+        local s = scheme_of(vim.api.nvim_buf_get_name(buf))
+        if s and s.prefix ~= 'goda-filer://' then
             vim.api.nvim_win_call(win, function () M.read(buf) end)
         end
     end

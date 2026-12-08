@@ -53,10 +53,9 @@ function M.toggle()
     end
     if cur ~= '' and vim.fs.dirname(cur) == cwd then
         local name = vim.fs.basename(cur)
-        for i, line in ipairs(vim.api.nvim_buf_get_lines(0, 0, -1, false)) do
-            -- 行は "/<id> <name>" (ディレクトリは末尾に /)
-            if line:match('^/%d+ (.*)$') == name then
-                vim.api.nvim_win_set_cursor(0, { i, 0 })
+        for _, e in ipairs(require 'goda_filer'.entries()) do
+            if e.name == name and not e.dir then
+                vim.api.nvim_win_set_cursor(0, { e.lnum, 0 })
                 break
             end
         end
@@ -70,9 +69,9 @@ function M.select()
     local e = filer.entry()
     if not e then return end
     if e.dir then return filer.run 'enter' end
-    if not M.is_float() then return filer.run 'select' end
+    if not M.is_float() then return filer.run 'open' end
     M.close()
-    require 'filer_route'.open { spec = e.spec, dir = false, new = false, local_path = e.local_path, name = e.name }
+    filer.open_file(e.spec)
 end
 
 return M

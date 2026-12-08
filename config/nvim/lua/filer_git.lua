@@ -37,34 +37,24 @@ local function unstaged(x, y)
 end
 
 -- first から last の行 (ディレクトリの行は中の行も) の文字を fn で書き換える。
+-- 行の文字は項目のラベル (状態の2文字) なので、goda-filer の set_label で書き換える (取り消せる変更)。
 local function apply(fn, first, last)
-    local lines = vim.api.nvim_buf_get_lines(0, 0, -1, false)
-    local function parse(l)
-        local ws, id, label = (l or ''):match('^(%s*)/(%d+) ?(.*)$')
-        return ws, id, label
-    end
-    -- 範囲の最後がディレクトリなら、その中の行まで広げる
-    local i = first
-    while i <= last do
-        local ws, id, label = parse(lines[i])
-        if id and label == '' then
-            local j = i + 1
-            while j <= #lines do
-                local cws, cid = parse(lines[j])
-                if not cid or #cws <= #ws then break end
-                j = j + 1
+    local filer = require 'goda_filer'
+    local buf = vim.api.nvim_get_current_buf()
+    local entries = filer.entries(buf)
+    -- 範囲のディレクトリの中の行まで広げる (その下の spec を持つ行)
+    for _, e in ipairs(entries) do
+        if e.dir and e.lnum >= first and e.lnum <= last then
+            for _, x in ipairs(entries) do
+                if vim.startswith(x.spec, e.spec .. '/') then last = math.max(last, x.lnum) end
             end
-            last = math.max(last, j - 1)
         end
-        i = i + 1
     end
-    for lnum = first, last do
-        local ws, id, label = parse(lines[lnum])
-        if id and #label == 2 then
+    for _, e in ipairs(entries) do
+        local label = e.lnum >= first and e.lnum <= last and not e.dir and filer.label(buf, e.lnum)
+        if label and #label == 2 then
             local new = fn(label:sub(1, 1), label:sub(2, 2))
-            if new and new ~= label then
-                vim.api.nvim_buf_set_lines(0, lnum - 1, lnum, false, { ('%s/%s %s'):format(ws, id, new) })
-            end
+            if new and new ~= label then filer.set_label(buf, e.lnum, new) end
         end
     end
 end
@@ -89,8 +79,8 @@ end
 function M.toggle()
     local filer = require 'goda_filer'
     local buf = vim.api.nvim_get_current_buf()
-    local st = filer.bufs[buf]
-    if not (st and st.spec) then return end
+    local st = filer.info(buf)
+    if not st then return end
     -- コミットのツリー全体 (gittree:) と変わったファイルだけ (gitdiff:) は、同じ場所の spec のドメインを
     -- 書き換えて行き来する (別の見え方はプラグインではなくここで決める。2026-12-07 Ama)。
     local domain = st.spec:match '^(%w+):'
@@ -154,8 +144,8 @@ end
 
 -- buf が gitstatus: のファイラか。
 function M.is_git(buf)
-    local st = require 'goda_filer'.bufs[buf]
-    return st ~= nil and st.root ~= nil and st.root.labeled and (st.spec or ''):match('^gitstatus:') ~= nil
+    local st = require 'goda_filer'.info(buf)
+    return st ~= nil and st.labeled and st.domain == 'gitstatus'
 end
 
 return M

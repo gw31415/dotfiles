@@ -12,6 +12,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"maps"
 	"strings"
 
 	"github.com/Shougo/goda.vim/host"
@@ -42,7 +43,6 @@ func main() {
 	// Git の履歴。gitlog:~/src/proj はコミットの一覧 (編集して :w で履歴を書き換える) で、<CR> でそのコミットのツリー全体
 	// (gittree:~/src/proj:main) へ。変わったファイルだけ (gitdiff:) との行き来はプラグインではなく
 	// nvim/lua/filer_git.lua の gs が spec のドメインを書き換えてする (2026-12-07 Ama。goda-filer.vim の docs/gitlog.md)。
-	gl := gitlog.Domains{Log: "gitlog", Tree: "gittree"}
 	opts := godafiler.Options{
 		// Backends: the specs "domain:path". Every spec names its backend.
 		Backends: map[string]backend.Opener{
@@ -53,9 +53,6 @@ func main() {
 			// gitstatus:~/src/proj は変更のあるファイルの一覧。行の文字は状態の2文字 (XY) で、書き換えて
 			// 保存するとステージする・外す・変更を捨てる。行を消すと HEAD に戻す (goda-filer.vim の docs/gitstatus.md)。
 			"gitstatus": gitstatus.Opener(),
-			gl.Log:      gl.LogOpener(),
-			gl.Tree:     gl.TreeOpener(),
-			"gitdiff":   gl.ChangesOpener(),
 			// mounts: は gx がマウントしたもの (どの Neovim のものも) の一覧。行を消して :w で外し、<CR> でマウントした元の spec へ
 			// (goda-filer.vim の docs/mount.md。2026-12-08 Ama)。:e goda-filer://mounts: で開く。
 			"mounts": mount.ListOpener(),
@@ -69,12 +66,12 @@ func main() {
 		// (設定は要らない。2026-12-08 Ama が LSP にまとめた)。
 		Markers: []plugins.Marker{git.New()},
 	}
+	// gitlog: (コミットの一覧)・gittree: (その版のツリー全体)・gitdiff: (変わったファイルだけ)
+	maps.Copy(opts.Backends, gitlog.Domains{Log: "gitlog", Tree: "gittree", Changes: "gitdiff"}.Openers())
 	// このバイナリはマウント役にもなる (goda-filer.vim の docs/mount.md)。nvim/after/ftplugin/goda_filer.lua の gx が
 	// ローカルのパスの無い項目 (rclone・ssh・アーカイブ・gittree の中) をマウントして OS のアプリで開く (2026-12-08 Ama)。
 	// Mac は NFS (macFUSE は要らない)、OCI は FUSE (fuse3)。
-	if mount.Run(opts.Backends, opts.Trashes...) {
-		return
-	}
+	mount.Run(opts.Backends, opts.Trashes...) // マウント役として起動されたときは戻らない
 	host.Main(godafiler.Plugin(opts))
 }
 
@@ -84,18 +81,10 @@ func archiveReadOnly(o backend.Opener) backend.Opener {
 	return backend.OpenerFunc(func(ctx context.Context, p string) (backend.Root, error) {
 		r, err := o.OpenRoot(ctx, p)
 		if err == nil && strings.HasPrefix(p, ":archive") {
-			r.B = readOnly{r.B}
+			r.B = backend.ReadOnly(r.B)
 		}
 		return r, err
 	})
-}
-
-type readOnly struct{ backend.Backend }
-
-func (b readOnly) Info() backend.Info {
-	i := b.Backend.Info()
-	i.ReadOnly = true
-	return i
 }
 
 // ssh:HOST:path は、手元の ssh コマンドで HOST に入って SFTP で開く (rclone の sftp の ssh オプション)。
