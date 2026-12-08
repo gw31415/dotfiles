@@ -1,6 +1,6 @@
 ---
 name: home
-description: ユーザーの部屋の Raspberry Pi (raspi-zerow) で、エアコン (ECHONET Lite)・吊り下げの Hue 電球 (Bluetooth)・ニトリのシーリングライト (Tuya)・プリンタ (Brother、IPP) を確認・操作し、computer use の前にスリープ中の Mac を起こす。「エアコンをつけて」「冷房 26 度に」「今の室温は?」「電気を消して」「シーリングを暗く」「ペンダントをつけて」「明るさ 30% に」「これを印刷して」「トナーの残りは?」、Mac の画面操作を頼まれたが Mac が応答しないときなどに使う。
+description: ユーザーの部屋の Raspberry Pi (raspi-zerow) で、エアコン (ECHONET Lite)・吊り下げの Hue 電球 (Bluetooth)・ニトリのシーリングライト (Tuya)・プリンタ (Brother、IPP) を確認・操作し、computer use の前にスリープ中の Mac を起こす。「エアコンをつけて」「冷房 26 度に」「今の室温は?」「エアコンの自動調整は?」「電気を消して」「シーリングを暗く」「ペンダントをつけて」「明るさ 30% に」「これを印刷して」「トナーの残りは?」、Mac の画面操作を頼まれたが Mac が応答しないときなどに使う。
 ---
 
 # home
@@ -93,6 +93,13 @@ ssh -F ~/.ssh/config iwd-homectl wake-mac      # 成功すると wake-mac: sent
 ```
 
 `room_temp` は室温、`outdoor_temp` は外気温。ユーザーにはこの JSON を貼らず、要点を文章で伝える。
+
+### 自動制御 (home-rules)
+
+エアコンは手で操作しなくても OCI の `home-rules` (dotfiles の oci/presence/home-rules、設定は config.oci.toml の `home-adjust` と `home-adjust-timer`) が 30 分ごとに見直している。天気予報 (外気温・西日) と時刻から部屋の下のほうの温度を予測し、それが目標になるよう設定温度や暖房・冷房を決める。在宅 (home-presence) に合わせて、出かけたら消し、帰る前に要ればつける。
+
+- 温度を変える前、室温の予測や自動調整の仕組みについて答える前、「自動制御は無い」と言う前に、先頭のコメントとこの timer を読む。会話の記録やこのスキルの表だけで判断しない。
+- 手で温度を変えると、それを新しい目標として覚える。値を変えたいときはマシンの `~/.config/home-presence/rules.json` に書く (repo には書かない)。
 
 ## 吊り下げの Hue 電球 (lamp)
 
