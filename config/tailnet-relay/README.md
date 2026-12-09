@@ -28,6 +28,7 @@ claude.ai のように tailnet に入っていないクライアントから、t
 - Mac では、rex-dopa-monitor が dopa を持ったうえでその id を `~/Library/Caches/rex-dopa-monitor/working` に載せたのを見てからコマンドを走らせる。10 秒で見えなければコマンドを走らせずに exit 125 で返す。
 - コマンドが終わっても、その端末のプロセスグループか端末に残ったプロセス (`&`・nohup) があれば、それが全部終わるまで端末を残して working を出し続ける。呼び出しは先に返り、残りの出力は `/tmp/rex_exec-<label>.log` に残る。
 - `-wake mac=iwd-homectl:wake-mac`: `rex`・`rex_exec`・`rex_file_read`・`rex_file_write` は、mac に届ける前に `rex whoami` で確かめる (6 秒)。答えなければ iwd-homectl の `wake-mac` (Pi が USB でキーを押す) を送り、45 秒まで待つ。それでも答えなければ何もせずにエラーを返す。
+- 漏れが無いことの証明 (Lean 4) と、証明の外に置いた前提は [`proof/`](proof/README.md)。
 
 ## 道具
 
