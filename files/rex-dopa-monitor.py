@@ -8,7 +8,8 @@ gw31415/herdr-dopa-monitor の Rex 版。Rex にはプラグインの仕組み�
 - Rex の端末のどれかが Program Status Protocol (OSC 7501) で "working" を報告している。Claude Code
   など対応したエージェントが報告する (blocked=返事待ち・idle・done は作業中でない)。Claude Code は
   自分でも caffeinate するので重複するが、ほかのエージェントのために見る。
-- claude.ai の rex_exec が作るセッション (ラベル mcp-) がある (= 外からのコマンドが走っている)。
+- claude.ai の rex_exec が作るセッション (ラベル claude- か、古い既定の mcp-) がある (= 外からのコマンドが
+  走っている)。reach スキルの決まりで、Claude が rex_exec や rex new で作るセッションは claude- で始まる。
   呼び出しと呼び出しの間 (クラウド側が考えている間) に寝ないよう、最後のセッションが消えてから
   LINGER_SECONDS 秒は持ち続ける。
 - 作業中は dopa の control socket に接続して session.acquire し、終わったら session.release して切る。
@@ -30,10 +31,10 @@ REX = os.path.expanduser(
     "/Rex Server.app/Contents/MacOS/rex"
 )
 DOPA_SOCK = os.environ.get("DOPA_SOCK", "/var/run/dopa/control.sock")
-REMOTE_LABEL_PREFIX = "mcp-"
+REMOTE_LABEL_PREFIX = ("claude-", "mcp-")
 LINGER_SECONDS = 300
 RECONCILE_SECONDS = 120
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 
 
 def log(*args):
