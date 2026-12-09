@@ -22,23 +22,23 @@ mekiki (github.com/sahenjp/mekiki) は、パッケージ名を公式のレジス
 
 ## いつ・何を調べるか
 
-hook は Bash のコマンドの中の導入しか見ない。次は自分で調べてから入れる。
+止めるかどうかは、Claude Code の hook と同じ判定 (`mekiki hook --command`) に揃える。`verify` の `status` は、偽物の疑いや既知の悪性パッケージでも Warn のことがある (例: `lodahs` は Warn だが hook は止める) ので、`status` だけで決めない。
 
 | 入れ方 | 調べ方 |
 |---|---|
-| mise の `[tools]` に `npm:`・`cargo:`・`pipx:`・`go:`・`gem:` を足す、`mise use …` | `mekiki verify <名前> --ecosystem npm`(`crates`・`pypi`・`go`・`rubygems`) |
-| mise の `github:`・`aqua:`、GitHub から入れるもの | `mekiki verify --repo <owner>/<repo>` |
-| package.json・Cargo.toml・pyproject.toml・go.mod などを書き換えて足す | 足す名前を `verify`、書いた後に `mekiki audit <そのファイル>` |
-| claude.ai のクラウドのセッションで pip・npm などを入れる | 入れる前に oci で `verify` |
+| hook の無い経路 (claude.ai の `rex_exec`、クラウドのセッション) で `npm install`・`pip install`・`cargo install`・`go install`・`gem install` などを打つ | 打つ前に oci で `mekiki hook --command '<そのコマンド>'`。exit 2 なら止める |
+| mise の `[tools]` に `npm:`・`cargo:`・`pipx:`・`go:`・`gem:` を足す、`mise use …` (hook は見ない) | 同じ名前の導入コマンドに直して `mekiki hook --command`。`npm:foo` → `'npm install foo'`、`cargo:foo` → `'cargo install foo'`、`pipx:foo` → `'pipx install foo'`、`go:foo` → `'go install foo'`、`gem:foo` → `'gem install foo'` |
+| package.json・Cargo.toml・pyproject.toml・go.mod などを書き換えて足す | 足す名前を上と同じく `hook --command` で、書いた後に `mekiki audit <そのファイル>` |
+| mise の `github:`・`aqua:`、GitHub から入れるもの | `mekiki verify --repo <owner>/<repo> --json`。`status` が Fail か、`risk_flags` に `typosquatting_suspected`・`known_vulnerabilities`・`target_missing` があれば止める |
 | Homebrew・apt・cask | mekiki は対応していない。いつもどおり出どころを確かめる |
 
-- 結果の `status` が Fail なら入れず、理由を Ama に伝える。Warn は、Warn の項目の detail を一言添えて進める。Pass ならそのまま。`--json` の `recommended_action` も読む。
-- 名前を推測で作らない。Fail の名前を似た綴りに変えて試し続けない。正しい名前は公式のドキュメントで確かめる。
+- 止めたものは入れず、理由 (`risk_flags` と detail) を Ama に伝える。止まらなかったものでも、`verify --json` の Warn の項目は一言添える。
+- 名前を推測で作らない。止められた名前を似た綴りに変えて試し続けない。正しい名前は公式のドキュメントで確かめる。
 - 候補を比べて選ぶときは `mekiki:mekiki` の手順 (discover → compare → inspect → verify)。
 
 ## 止められたとき
 
-hook の deny (`Blocked package installation`) や verify の Fail で止まったものを、別のコマンドや別の入れ方 (mise、マニフェストの手書き、curl) で入れ直さない。理由を添えて Ama に渡す。誤検知だと思うときも、そう判断した根拠と一緒に Ama に渡す。
+hook の deny (`Blocked package installation`) や `hook --command` や verify で止めたものを、別のコマンドや別の入れ方 (mise、マニフェストの手書き、curl) で入れ直さない。理由を添えて Ama に渡す。誤検知だと思うときも、そう判断した根拠と一緒に Ama に渡す。
 
 ## 設定の場所
 

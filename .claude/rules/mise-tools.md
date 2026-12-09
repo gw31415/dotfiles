@@ -26,7 +26,7 @@ version = "latest"
 matching = "emmylua_ls"
 ```
 
-足す前に、名前が本物かを `mekiki verify` で確かめる (`oci:mekiki-gate` スキル。`npm:`・`cargo:`・`pipx:`・`go:`・`gem:` は `--ecosystem`、`github:`・`aqua:` は `--repo owner/repo`)。Claude Code の hook は `mise use` や config の書き換えを調べない。
+足す前に、名前が本物かを mekiki で確かめる (`oci:mekiki-gate` スキル。`npm:foo` などは `mekiki hook --command 'npm install foo'` が exit 2 なら止める、`github:`・`aqua:` は `mekiki verify --repo owner/repo --json`)。Claude Code の hook は `mise use` や config の書き換えを調べない。
 
 # mise config 編集時の注意
 
