@@ -232,6 +232,8 @@ github.com/gopherjs/gopherjs v1.21.1 h1:kSZxVRZj2laFxPIEG2ZXVDZHwgoccAWxpBGMPEYK
 github.com/gopherjs/gopherjs v1.21.1/go.mod h1:R2HIOen3IzYSzvmvkeD8WOfiLN9wueR/T5Y+6z326Ck=
 github.com/gorilla/schema v1.4.1 h1:jUg5hUjCSDZpNGLuXQOgIWGdlgrIdYvgQ0wZtdK1M3E=
 github.com/gorilla/schema v1.4.1/go.mod h1:Dg5SSm5PV60mhF2NFaTV1xuYYj8tV8NOPRo4FggUMnM=
+github.com/gw31415/goda-filer.vim v0.0.0-20261209192939-7ace6134a465 h1:Plhve2yyFW46z6RBdS4ha4VduqH9b2sCH81njroI508=
+github.com/gw31415/goda-filer.vim v0.0.0-20261209192939-7ace6134a465/go.mod h1:dAnJFGlT96U8sp8hz7qivU7HRw/flmkVwBC9CCNndvw=
 github.com/hanwen/go-fuse/v2 v2.11.0 h1:CGVkJh9gRz0pTRMADNcqdFl3ec/5QbE/Vx1Gl7ESozM=
 github.com/hanwen/go-fuse/v2 v2.11.0/go.mod h1:aU7NkGYZUmuJrZapoI3mEcNve7PZTySUOLBuch/vR6U=
 github.com/hashicorp/go-cleanhttp v0.5.2 h1:035FKYIWjmULyFRBKPs8TBQoi0x6d9G4xc9neXJWAZQ=

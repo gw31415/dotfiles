@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/Shougo/goda.vim v0.17.0
-	github.com/gw31415/goda-filer.vim v0.0.0-00010101000000-000000000000
+	github.com/gw31415/goda-filer.vim v0.0.0-20261209192939-7ace6134a465
 	github.com/rclone/rclone v1.76.0
 )
 
