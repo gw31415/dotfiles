@@ -1,6 +1,6 @@
 # OCI module。miserc.local.toml に `env = ["oci"]` を置いた OCI の Linux サーバーでだけ読み込む。
 #
-# OCI 専用に足すツール・dotfile は無く、共通設定 (config.toml) だけで足りる。
+# OCI 専用のツールは [tools] に置く (mekiki)。ほかは共通設定 (config.toml) で足りる。
 # この module は「OCI では何を入れないか」を明示する置き場でもある:
 #   - macOS module のもの (GUI アプリ・zsh・CoreAudio 等) は読み込まない。
 #   - ログインシェルは fish (下の [bootstrap.user])。
@@ -101,6 +101,18 @@
 # 秘密の値と、非公開ソフトウェア (Rex 等のクローズドベータ) の入手方法
 # (配布 URL・apt ソース・鍵・インストール手順)。設定だけは置いてよい。
 # ─────────────────────────────────────────────────────────────────────
+
+[tools]
+# mekiki (https://github.com/sahenjp/mekiki): AI エージェントがパッケージを入れる前に、実在と安全を調べて怪しいものを止める。
+# Claude Code の PreToolUse hook から `mekiki hook` を呼ぶ (下の [bootstrap.hooks.post-tools])。更新は mise に任せる (mekiki update は使わない)。
+# crate は binstall 用の配布を指しておらず (aarch64 Linux で cargo-install に落ちる)、aqua にも無いので github バックエンド。
+"github:sahenjp/mekiki" = "latest"
+
+# mekiki を Claude Code につなぐ (PreToolUse hook と user scope の MCP。ほかの設定と hook はそのまま)。
+# ~/.claude/settings.json と ~/.claude.json は dotfiles の外 (権限やログインを含む) なので、足すのはこの 2 つだけ。
+# 外すときは settings.json の PreToolUse から mekiki hook の行を消し、`claude mcp remove -s user mekiki`。
+[bootstrap.hooks.post-tools]
+run = ["python3 ~/.config/mise/files/claude-mekiki.py --install"]
 
 [env]
 # goodnotes-cards (コードは private の gw31415/knowledge-hub の tools/goodnotes-cards) のデータ置き場。
