@@ -70,6 +70,20 @@ in
   };
 
   ########################################
+  # 画面共有 (Screen Sharing)
+  ########################################
+  # iPhone / iPad の Marionette 等のクライアントから接続するため、純正
+  # デーモン com.apple.screensharing を有効にする。plist は Apple 純正が
+  # /System/Library/LaunchDaemons に持っているので、launchd.daemons
+  # (自前 plist を書く仕組み) ではなく activation で有効化だけを行う。
+  # darwin-rebuild switch は sudo (Touch ID) で root 実行されるため、
+  # 管理者認証が要るこの設定は mise bootstrap ではなくこちらに置く。
+  system.activationScripts.screensharing.text = ''
+    /bin/launchctl enable system/com.apple.screensharing
+    /bin/launchctl bootstrap system /System/Library/LaunchDaemons/com.apple.screensharing.plist 2>/dev/null || true
+  '';
+
+  ########################################
   # System activation
   ########################################
   system.activationScripts.extraActivation.text = ''
