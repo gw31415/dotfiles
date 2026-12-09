@@ -320,7 +320,11 @@ run = ["""
   if [ -d /Applications/ng.app ]; then
     /opt/homebrew/bin/utiluti manage --include-unmanaged
   fi
-  """]
+  """,
+  # Claude Code の応答中に寝ないための hook を ~/.claude/settings.json に足す (ほかの設定と hook はそのまま)。
+  # settings.json は dotfiles の外 (権限の設定などを含む) なので、足すのはこの hook だけ。
+  "python3 ~/.config/mise/files/claude-awake-hook.py --install",
+]
 
 ########################################
 # LaunchAgents (旧 nix-darwin の launchd.user.agents)
@@ -415,11 +419,15 @@ throttle_interval = 30
 stdout_path = "~/Library/Logs/wakepi-screenlock.log"
 stderr_path = "~/Library/Logs/wakepi-screenlock.log"
 
-# Rex で作業が走っている間だけ dopa で Mac のスリープを止める (files/rex-dopa-monitor.py)。
+# 作業が走っている間だけ dopa で Mac のスリープを止める (files/rex-dopa-monitor.py)。
 # gw31415/herdr-dopa-monitor の Rex 版。Rex にはプラグインの仕組みが無いので常駐にする。作業中とみなすのは
-# - 端末のエージェントが OSC 7501 で working を報告している間 (Claude Code は自前の caffeinate と重複するが、
-#   ほかのエージェントのため)
+# - 端末のエージェントが OSC 7501 で working を報告している間
 # - claude.ai の rex_exec が Rex にコマンドを走らせている間 (セッションのラベルが claude- か mcp-) と、その後 5 分
+# - Rex の端末で手で走らせたコマンド (対話のシェルと nvim・less・claude などの入力待ちは数えない)、どこの claude
+#   (Claude デスクトップも) の Bash、nohup・disown で残ったジョブ、Cowork の VM が生きている間 (2 秒ごとに ps で見る)
+# - Claude Code の応答中 (files/claude-awake-hook.py が UserPromptSubmit で印を書き、確認を待ってから始めさせる)
+# - 上のどれかが終わってから 1 分
+# 証明と前提は config/tailnet-relay/proof/。何で起きているかは ~/Library/Logs/rex-dopa-monitor.log の work: の行。
 # dopa (brew-cask:gw31415/tap/dopa) の dopa-daemon が要る (sudo dopa-daemon install、作り直し手順)。
 # Claude デスクトップのスリープ防止で、ずっと効くものはオフにする (アプリの設定。宣言できないので作り直したら手で切る):
 # - 設定の「コンピューターをスリープさせない」(claude_desktop_config.json の preferences.keepAwakeEnabled)

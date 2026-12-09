@@ -16,13 +16,28 @@ gw31415/herdr-dopa-monitor の Rex 版。Rex にはプラグインの仕組み�
   dopa のセッションは接続に紐づくので、この常駐が死ねば dopa 側で外れる。
 - `rex events --all --json` で追い、取りこぼしに備えて 2 分ごとに API で全体を読み直す。読み直しは鍵を
   握ったまま行う (読んでいる間に来た新しい working を、読み始めより古い一覧で消さないため)。
+- 2 秒ごとにプロセスの一覧を読み、次のプロセスが 1 つでもあれば作業中とみなす (詳しくは work_processes)。
+  - Rex の端末 (Rex サーバーの子) の下と、その端末 (tty) にいるプロセス。ただし対話のシェル (fish など、
+    -c もスクリプトも無いもの) と、IGNORE の対話プログラム (nvim・less・claude など) は作業でない。対話プログラムの
+    下は、シェルを通して走らせたもの (nvim の :make や :terminal の中、claude の Bash) だけを作業と数える。
+  - どこで動く claude (Rex の端末・Claude デスクトップ・ほかの端末) でも、Bash のシェル (~/.claude/shell-snapshots
+    を読む zsh -c。claude の子で、自分のセッションを作る) とその下。
+  - 親が終わって launchd に引き取られたジョブ (親が 1、プロセスグループの長がもういない)。nohup・disown の残り。
+  - Cowork の VM (Virtualization.framework の VirtualMachine)。
+- Claude Code の応答中: files/claude-awake-hook.py が UserPromptSubmit で書く印 (CLAUDE_MARK_DIR) と、
+  その記録 (transcript) の末尾を読み、Stop hook が全部終わったしるし (stop_hook_summary) の後に会話が
+  続いていなければ応答は終わった、と判断する。印を書いた時より後にまだ何も書かれていなければ応答中。
+- 作業 (上のプロセス、応答中の Claude Code、working の記録) が無くなってからも WORK_LINGER_SECONDS 秒は持つ
+  (終わった作業を受けて次が始まるまでの間と、見に行くまでの 2 秒の間に寝ないため)。
 - dopa を持っている間、作業中と数えている記録の id を ACK_FILE に書く (1 行目は自分の pid)。tailnet-relay の
-  rex_exec は、自分の記録の id がここに載るのを見てからコマンドを走らせる。dopa を持っていなければ id は書かない。
+  rex_exec は、自分の記録の id がここに載るのを見てからコマンドを走らせる。Claude Code の応答中のセッションは
+  cc-<session_id> と書き、claude-awake-hook.py はこれを見てから応答を始めさせる。dopa を持っていなければ id は書かない。
   証明と前提は config/tailnet-relay/proof/。
 """
 
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -38,8 +53,22 @@ DOPA_SOCK = os.environ.get("DOPA_SOCK", "/var/run/dopa/control.sock")
 REMOTE_LABEL_PREFIX = ("claude-", "mcp-")
 LINGER_SECONDS = 300
 RECONCILE_SECONDS = 120
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 ACK_FILE = os.path.expanduser("~/Library/Caches/rex-dopa-monitor/working")
+CLAUDE_MARK_DIR = os.path.expanduser("~/Library/Caches/rex-dopa-monitor/claude")
+POLL_SECONDS = 2
+WORK_LINGER_SECONDS = 60
+SHELLS = {"sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh", "csh", "nu"}
+# 開いたまま入力を待つ対話プログラム。これ自体と、その下でシェルを通さずに動くもの (LSP・MCP サーバーなど) は
+# 作業と数えない。足すときは、入力待ちのあいだ何もしないものだけ。
+IGNORE = {
+    "nvim", "vim", "vi", "view", "less", "more", "man", "most", "top", "htop", "btop",
+    "claude", "tig", "lazygit", "yazi", "hunk",
+}
+# 親が終わっても残るのが普通のもの (Electron のクラッシュ報告の常駐など)。
+ORPHAN_IGNORE = re.compile(r"crashpad_handler$")
+VM_PROCESS = "com.apple.Virtualization.VirtualMachine"
+SNAPSHOT = "/.claude/shell-snapshots/"
 
 
 def log(*args):
@@ -116,6 +145,9 @@ class Monitor:
         self.remote = set()  # rex_exec のセッション
         self.status = {}  # (session_id, block_id, record_id) -> OSC 7501 の state
         self.last_remote = 0.0
+        self.procs = {}  # pid -> 作業中と数えた理由
+        self.cc = set()  # 応答中の Claude Code のセッション
+        self.last_work = 0.0
         self.dopa = Dopa()
 
     def agents_working(self):
@@ -125,7 +157,14 @@ class Monitor:
         now = time.monotonic()
         if self.remote:
             self.last_remote = now
-        want = self.agents_working() or bool(self.remote) or now - self.last_remote < LINGER_SECONDS
+        if self.procs or self.cc or self.agents_working():
+            self.last_work = now
+        want = (
+            self.agents_working()
+            or bool(self.remote)
+            or now - self.last_remote < LINGER_SECONDS
+            or now - self.last_work < WORK_LINGER_SECONDS
+        )
         if want and not self.dopa.held:
             try:
                 self.dopa.acquire()
@@ -139,7 +178,8 @@ class Monitor:
         self.write_ack()
 
     def write_ack(self):
-        ids = sorted({k[2] for k, s in self.status.items() if s == "working" and k[2]}) if self.dopa.held else []
+        ids = {k[2] for k, s in self.status.items() if s == "working" and k[2]} | {"cc-" + c for c in self.cc}
+        ids = sorted(ids) if self.dopa.held else []
         try:
             write_ack(ids)
         except OSError as e:
@@ -147,7 +187,9 @@ class Monitor:
 
     def describe(self):
         busy = sorted({k[1][-6:] for k, s in self.status.items() if s == "working"})
-        return f"(agents={busy} remote={len(self.remote)})"
+        procs = sorted(set(self.procs.values()))[:6]
+        cc = sorted(c[:8] for c in self.cc)
+        return f"(agents={busy} remote={len(self.remote)} procs={procs} claude={cc})"
 
     def reconcile(self):
         with self.lock:
@@ -219,6 +261,197 @@ class Monitor:
         with self.lock:
             self.apply()
 
+    def set_procs(self, procs, cc):
+        with self.lock:
+            if set(procs.values()) != set(self.procs.values()) or cc != self.cc:
+                log("work:", sorted(set(procs.values()))[:8], "claude:", sorted(c[:8] for c in cc))
+            self.procs, self.cc = procs, cc
+            self.apply()
+
+
+def ps_rows():
+    """[(pid, ppid, pgid, uid, tty, name, args)]。name は実行ファイルの名前 (ログインシェルの - は外す)。"""
+    def run(fmt):
+        out = subprocess.run(["ps", "-A", "-ww", "-o", fmt], capture_output=True, text=True, timeout=20).stdout
+        return out.splitlines()
+
+    args = {}
+    for line in run("pid=,args="):
+        f = line.split(None, 1)
+        if f:
+            args[int(f[0])] = f[1] if len(f) > 1 else ""
+    rows = []
+    for line in run("pid=,ppid=,pgid=,uid=,tty=,comm="):
+        f = line.split(None, 5)
+        if len(f) < 6:
+            continue
+        pid = int(f[0])
+        rows.append((pid, int(f[1]), int(f[2]), int(f[3]), f[4], os.path.basename(f[5]).lstrip("-"), args.get(pid, "")))
+    return rows
+
+
+def command_mode(args):
+    """シェルが -c かスクリプトで動いている (対話でない) か。"""
+    for tok in args.split()[1:]:
+        if tok in ("-c", "--command") or (re.fullmatch(r"-[a-zA-Z]+", tok) and "c" in tok):
+            return True
+        if not tok.startswith("-"):
+            return True
+    return False
+
+
+def work_processes(rows, uid):
+    """作業中と数えるプロセス {pid: 理由}。
+
+    1. Rex の端末 (Rex サーバーの子で tty があるもの) の下を見る。対話のシェルと IGNORE は作業でない。
+       IGNORE の下は、シェルを通ったもの (claude ならその Bash のシェル) から先だけ作業。作業の下は全部作業。
+       その端末 (tty) にいて木から外れたもの (親が終わったジョブなど) も同じに分ける。
+    2. どこの claude でも、その下の Bash のシェルから先は作業。
+    3. 親が launchd (1) で、プロセスグループの長がもういないもの (nohup・disown で残したジョブ)。
+    4. Cowork の VM。
+    """
+    by = {r[0]: r for r in rows}
+    kids = {}
+    for r in rows:
+        kids.setdefault(r[1], []).append(r[0])
+    work = {}
+    seen = set()
+
+    def all_work(pid, why):
+        stack = [pid]
+        while stack:
+            p = stack.pop()
+            if p in work:
+                continue
+            work[p] = why
+            seen.add(p)
+            stack.extend(kids.get(p, []))
+
+    def visit(pid, under, why):
+        """under: None (ふつう) か、IGNORE の名前 (その下にいる)。"""
+        if pid in seen:
+            return
+        seen.add(pid)
+        _, _, _, _, _, name, args = by[pid]
+        if under is not None:
+            via_shell = SNAPSHOT in args if under == "claude" else name in SHELLS
+            if not via_shell:
+                for k in kids.get(pid, []):
+                    visit(k, under, why)
+                return
+        if name in SHELLS and not command_mode(args):
+            for k in kids.get(pid, []):
+                visit(k, None, why)
+        elif name in IGNORE:
+            for k in kids.get(pid, []):
+                visit(k, name, why)
+        else:
+            seen.discard(pid)
+            all_work(pid, f"{why}:{name}")
+
+    rex = [r[0] for r in rows if r[5] == "rex" and r[6].startswith("/") and "/Rex Server.app/Contents/MacOS/rex server " in r[6]]
+    roots = [r for r in rows if r[1] in rex and r[4] not in ("??", "")]
+    for r in roots:
+        visit(r[0], None, "rex")
+    ttys = {r[4] for r in roots}
+    for r in rows:
+        if r[4] in ttys and r[0] not in seen and r[3] == uid:
+            visit(r[0], None, "rex")
+    for r in rows:
+        if r[5] == "claude" and r[3] == uid:
+            for k in kids.get(r[0], []):
+                if SNAPSHOT in by[k][6]:
+                    all_work(k, "claude:bash")
+    for r in rows:
+        pid, ppid, pgid, ruid, _, name, args = r
+        if ruid != uid:
+            continue
+        if ppid == 1 and pgid != pid and pgid not in by and not ORPHAN_IGNORE.search(name):
+            all_work(pid, f"orphan:{name}")
+        elif VM_PROCESS in args or name == VM_PROCESS:
+            all_work(pid, "cowork-vm")
+    return work
+
+
+def transcript_working(path, size0):
+    """記録の size0 より後を読み、まだ応答中か。印より後に会話が何も無ければ応答中 (始まったところ)。"""
+    try:
+        size = os.path.getsize(path)
+        start = max(size0, size - (1 << 20))
+        with open(path, "rb") as f:
+            f.seek(start)
+            data = f.read()
+    except OSError:
+        return True  # 最初のプロンプトではまだ記録が無い
+    last = None
+    lines = data.split(b"\n")
+    if start > size0:
+        lines = lines[1:]  # 途中から読んだ最初の行は切れている
+    for line in lines:
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        t = d.get("type")
+        if t == "system":
+            if d.get("subtype") == "stop_hook_summary":
+                last = "idle"
+        elif t in ("user", "assistant", "api-request"):
+            content = (d.get("message") or {}).get("content")
+            text = content if isinstance(content, str) else json.dumps(content or "")
+            last = "idle" if "[Request interrupted by user" in text else "working"
+    return last != "idle"
+
+
+def claude_sessions(rows):
+    """応答中の Claude Code のセッション id。印の pid がもう claude でなければ印を消す。"""
+    alive = {r[0] for r in rows if r[5] == "claude"}
+    busy = set()
+    try:
+        names = os.listdir(CLAUDE_MARK_DIR)
+    except OSError:
+        return busy
+    for sid in names:
+        if sid.endswith(".tmp"):
+            continue
+        path = os.path.join(CLAUDE_MARK_DIR, sid)
+        try:
+            with open(path) as f:
+                m = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if m.get("pid") not in alive:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+            continue
+        if transcript_working(m.get("transcript", ""), int(m.get("size", 0))):
+            busy.add(sid)
+    return busy
+
+
+def proc_loop(mon):
+    """POLL_SECONDS ごとにプロセスと Claude Code の応答を読む。印が書かれたらすぐ読む (hook が ack を待つので)。"""
+    uid = os.getuid()
+    while True:
+        try:
+            rows = ps_rows()
+            mon.set_procs(work_processes(rows, uid), claude_sessions(rows))
+        except Exception as e:
+            log("process scan failed:", e)
+        try:
+            before = os.stat(CLAUDE_MARK_DIR).st_mtime_ns
+        except OSError:
+            before = None
+        for _ in range(POLL_SECONDS * 10):
+            time.sleep(0.1)
+            try:
+                if os.stat(CLAUDE_MARK_DIR).st_mtime_ns != before:
+                    break
+            except OSError:
+                pass
+
 
 def write_ack(ids):
     os.makedirs(os.path.dirname(ACK_FILE), exist_ok=True)
@@ -249,6 +482,7 @@ def main():
     mon.reconcile()  # events を開いてから読むので、その間の出入りは取りこぼさない
     log("started", mon.describe())
     threading.Thread(target=timer_loop, args=(mon,), daemon=True).start()
+    threading.Thread(target=proc_loop, args=(mon,), daemon=True).start()
     for line in events.stdout:
         try:
             mon.on_event(json.loads(line))
