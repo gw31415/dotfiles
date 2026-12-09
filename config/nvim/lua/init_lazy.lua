@@ -138,17 +138,25 @@ end
 
 -- 残りのウィンドウが特殊ウィンドウのみである場合、終了する
 -- https://zenn.dev/vim_jp/articles/ff6cd224fab0c7
+-- 浮動ウィンドウは数えない (:Git の端末や補完・通知の窓。閉じるときも、そこから Neovim を終えない)。
+-- acwrite (goda-filer・gitstatus: など、名前の付いた中身のバッファ) は普通のバッファと同じに扱う。
+-- これが無いと、gitstatus: から :Git commit したメッセージを ZZ で閉じたとき、:only! で
+-- :Git の窓 (git の端末) まで閉じて git を殺し、コミットできなかった (2026-12-09 Ama)。
+local function is_float(win)
+    return vim.api.nvim_win_get_config(win).relative ~= ''
+end
 vim.api.nvim_create_autocmd('QuitPre', {
     callback = function ()
-        -- 現在のウィンドウ番号を取得
         local current_win = vim.api.nvim_get_current_win()
-        -- すべてのウィンドウをループして調べる
+        if is_float(current_win) then return end
+        -- git のエディタ (:Git commit のメッセージ。lua/gitterm.lua) を閉じても終えない。git が待っている。
+        if vim.b.gitterm_editor then return end
         for _, win in ipairs(vim.api.nvim_list_wins()) do
-            -- カレント以外を調査
-            if win ~= current_win then
-                local buf = vim.api.nvim_win_get_buf(win)
-                -- buftypeが空文字（通常のバッファ）があればループ終了
-                if vim.bo[buf].buftype == '' then
+            -- カレント以外の、浮動でないウィンドウを調べる
+            if win ~= current_win and not is_float(win) then
+                local bt = vim.bo[vim.api.nvim_win_get_buf(win)].buftype
+                -- 中身のバッファがあればループ終了
+                if bt == '' or bt == 'acwrite' then
                     return
                 end
             end

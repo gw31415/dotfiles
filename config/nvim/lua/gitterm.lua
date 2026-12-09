@@ -183,6 +183,8 @@ function M.editor(file, id)
         end
         local buf = vim.api.nvim_get_current_buf()
         vim.bo[buf].bufhidden = 'wipe'
+        -- 閉じても Neovim を終えない印 (init_lazy.lua の QuitPre が見る)。
+        vim.b[buf].gitterm_editor = true
         local written = false
         local group = vim.api.nvim_create_augroup('gitterm.editor.' .. buf, {})
         vim.api.nvim_create_autocmd('BufWritePost', {
