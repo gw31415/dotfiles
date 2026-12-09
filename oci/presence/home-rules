@@ -5,7 +5,12 @@
 #             Wi-Fi が切れただけでは何もしない (家で Wi-Fi を切ることがある)。Wi-Fi がつながったままでも待たない
 #             (Pi の disconnected は家を出て 10 分ほど遅れる)。
 #   着いた:   state が home (Region に enter した、または家の Wi-Fi につながった)、または家から arrive_m 以内の
-#             位置 → 暗ければ (日の入り後) 照明をつける。
+#             位置 → 暗ければ (日の入り後) 照明と Hue をつける。距離で着いたとみるのは、その位置が最後に state が
+#             変わったときより新しいときだけ (出かけた直後に、出る前の家の中の位置で「着いた」としない)。
+#
+#   順番:     出入りが重なると on_event が何本も同時に起き、ロックを取る順は届いた順とは限らない。
+#             なので state と since はイベントの写しではなく、ロックを取ってから home-presence の状態ファイルの
+#             最新を使う (古いイベントが後から動いても、最後の状態どおりにしか操作しない)。
 #
 #   朝:       `home-rules morning` (毎朝 6 時に systemd の timer から)。在宅 (state が home) なら照明と Hue をつける。
 #             家で Wi-Fi を切っていても state は home のまま (Region を leave するまで) なので、つく。
@@ -308,13 +313,16 @@ class Rules:
                 self.run(["lamp", "off"])
             return
 
+        # 距離で着いたとみるのは、最後に state が変わったあとの位置だけ
+        fresh = lt is not None and (not v.get("since") or lt > epoch(v["since"]))
         arrived = v.get("state") == "home" or \
-            (d is not None and acc <= 100 and d <= c["arrive_m"])
+            (fresh and d is not None and acc <= 100 and d <= c["arrive_m"])
         if arrived:
             st["phase"] = "in"
             if self.dark(now):
-                self.log("着いた: 暗いので照明をつける")
+                self.log("着いた: 暗いので照明と Hue をつける")
                 self.run(["mainlight", "on"])
+                self.run(["lamp", "on"])
             if not st.get("ac"):
                 self.ac_on_if_needed("着いた")
             st["ac"] = None
@@ -402,6 +410,9 @@ def main():
         if "shift" in st:  # 前の形 (基準からずらす) から: 最後に送った温度だけ引き継ぐ
             st["set"] = st.pop("shift")["to"]
         presence = load(PRESENCE_STATE, {}) or {}
+        if v is not None and presence.get("state"):
+            # 待っているあいだに state が変わっていることがある。イベントの写しではなく今の state で判定する
+            v = {**v, "state": presence["state"], "since": presence.get("since")}
         r = Rules(cfg, st, make_run(cfg, os.environ.get("HOME_RULES_DRY") == "1"), presence.get("home"),
                   weather=lambda: weather(st, presence.get("home")))
         if cmd == "plan":

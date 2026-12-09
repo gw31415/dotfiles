@@ -19,8 +19,8 @@ def iso(t):
     return datetime.fromtimestamp(t, timezone.utc).isoformat()
 
 
-def ev(event, state, wifi, d=None, t=None, acc=10):
-    return {"event": event, "state": state, "wifi": {"connected": wifi},
+def ev(event, state, wifi, d=None, t=None, acc=10, since=None):
+    return {"event": event, "state": state, "since": since, "wifi": {"connected": wifi},
             "location": None if d is None else {"distance_m": d, "accuracy_m": acc, "at": iso(t)}}
 
 
@@ -186,7 +186,7 @@ class T(unittest.TestCase):
         self.assertEqual(self.sent, ["aircon on --mode heat --temp 27"])
         # 着いたら暗いので照明。エアコンはもうつけたので触らない
         r.handle(ev("wifi", "home", True, 0, t + 3000), t + 3000)
-        self.assertEqual(self.sent[1:], ["mainlight on"])
+        self.assertEqual(self.sent[1:], ["mainlight on", "lamp on"])
 
     def test_not_yet_when_far(self):
         r, t = self.r, at(4, 19)
@@ -228,7 +228,20 @@ class T(unittest.TestCase):
         r, t = self.r, at(4, 19)
         r.handle(ev("wifi", "away", False, 3000, t), t)
         r.handle(ev("location", "away", False, 50, t + 60), t + 60)  # Wi-Fi を切ったまま帰った
-        self.assertEqual(self.sent, ["mainlight on", "aircon on --mode heat --temp 27"])
+        self.assertEqual(self.sent, ["mainlight on", "lamp on", "aircon on --mode heat --temp 27"])
+
+    def test_leave_with_old_location_at_home(self):
+        # 12/9 20:10: Region を leave したとき、位置はまだ出る前の家の中 (17 m)。同時に起きた state の
+        # イベントが後から動いても、出る前の位置では「着いた」としない
+        r, t = self.r, at(4, 19)
+        r.handle(ev("wifi", "home", True), t)
+        since = iso(t + 1200)
+        r.handle(ev("region", "away", True, 17, t + 60, since=since), t + 1201)
+        r.handle(ev("state", "away", True, 17, t + 60, since=since), t + 1210)
+        self.assertEqual(self.sent, ["aircon off", "mainlight off", "lamp off"])
+        # leave のあとの位置が家の近くなら、Region の enter を取りこぼしても着いたとみる
+        r.handle(ev("location", "away", False, 40, t + 3000, since=since), t + 3000)
+        self.assertEqual(self.sent[3:5], ["mainlight on", "lamp on"])
 
     def test_morning(self):
         self.r.morning({"state": "away"}, at(5, 6))
