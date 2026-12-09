@@ -83,13 +83,16 @@ def install():
     except FileNotFoundError:
         cfg = {}
     hooks = cfg.setdefault("hooks", {})
-    cmd = f"python3 {SELF.replace(os.path.expanduser('~'), '$HOME')}"
+    # Claude デスクトップは PATH を引き継がないので、macOS の python3 を名指しする (標準ライブラリだけで動く)
+    cmd = f"/usr/bin/python3 {SELF.replace(os.path.expanduser('~'), '$HOME')}"
     changed = False
     for event, timeout in (("UserPromptSubmit", GATE_SECONDS + 5), ("Stop", 5)):
+        want = {"type": "command", "command": cmd, "timeout": timeout}
         groups = hooks.setdefault(event, [])
-        if any(h.get("command") == cmd for g in groups for h in g.get("hooks", [])):
+        ours = [g for g in groups if any("claude-awake-hook.py" in h.get("command", "") for h in g.get("hooks", []))]
+        if ours == [{"hooks": [want]}]:
             continue
-        groups.append({"hooks": [{"type": "command", "command": cmd, "timeout": timeout}]})
+        groups[:] = [g for g in groups if g not in ours] + [{"hooks": [want]}]
         changed = True
     if changed:
         os.makedirs(os.path.dirname(SETTINGS), exist_ok=True)
