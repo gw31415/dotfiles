@@ -279,31 +279,37 @@ func leftBehind(screen, marker string) int {
 }
 
 // execScript is the sh script rex_exec runs the command ($1) in. It is what
-// keeps a Mac awake for exactly as long as the command's work lives:
+// keeps a Mac awake for exactly as long as the command's work lives
+// (proof/ shows it, and lists what it assumes):
 //
-//  1. It reports OSC 7501 state=working on its terminal before anything
-//     else. rex-dopa-monitor holds dopa (SleepDisabled) while any terminal
-//     reports working, and Rex drops the report when this sh exits.
-//  2. On a Mac (pmset exists) it waits until SleepDisabled is 1, and refuses
-//     to run the command (exit 125) if that is not seen within 10 s.
+//  1. Before anything else it reports OSC 7501 state=working on its terminal,
+//     as its own record (id relay-<marker>), so a program in the command that
+//     reports its own status cannot overwrite it. rex-dopa-monitor holds dopa
+//     (SleepDisabled) while any record is working, and Rex drops the record
+//     when this sh exits.
+//  2. On a Mac (pmset exists) it waits until rex-dopa-monitor, alive, lists
+//     that id in its ack file, which it does only while it holds dopa; it
+//     refuses to run the command (exit 125) if that is not seen within 10 s.
 //  3. It runs the command in its own sh, so an exit in it still reaches the
 //     marker, and prints the marker with the status and the number of
 //     processes left behind: those in this sh's process group or on its
-//     terminal (a command's `&` and nohup jobs).
-//  4. It stays, still reporting working, until those processes are gone,
-//     then reports clear and exits.
+//     terminal (a command's & and nohup jobs).
+//  4. It stays, its record still working, until those processes are gone,
+//     then reports idle and exits.
 //
 // Processes that leave the process group and the terminal (setsid, a
 // daemon's double fork, launchctl, open) are not followed.
 func execScript(marker string) string {
+	id := "relay-" + strings.TrimPrefix(marker, "__relay_exit_")
 	return `p=$$; t=$(tty 2>/dev/null); t=${t#/dev/}
-printf '\033]7501;state=working\007'
+printf '\033]7501;state=working:id=` + id + `\007'
 if command -v pmset >/dev/null 2>&1; then
+  a="$HOME/Library/Caches/rex-dopa-monitor/working"
   n=0
-  until pmset -g 2>/dev/null | grep -q 'SleepDisabled[[:space:]]*1'; do
+  until { read -r mp <"$a" && kill -0 "${mp#pid }" && grep -qxF '` + id + `' "$a"; } 2>/dev/null; do
     n=$((n+1))
     if [ "$n" -ge 100 ]; then
-      printf '\n[relay: the Mac is not being held awake (rex-dopa-monitor or dopa-daemon is not working), so the command was not run]\n'
+      printf '\n[relay: rex-dopa-monitor did not confirm that it holds the Mac awake for this command, so the command was not run]\n'
       printf '\n` + marker + `:125 bg=0\n'
       exit 125
     fi
@@ -320,7 +326,7 @@ left
 printf '\n` + marker + `:%s bg=%s\n' "$s" "$n"
 while [ "$n" -gt 0 ]; do sleep 5; left; done
 rm -f "$f"
-printf '\033]7501;state=clear\007'
+printf '\033]7501;state=idle:id=` + id + `\007'
 `
 }
 

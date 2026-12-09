@@ -24,8 +24,8 @@ claude.ai のように tailnet に入っていないクライアントから、t
 
 ## Mac のスリープ (作業中は寝ない、寝ていたらリクエストの時に気づく)
 
-- `rex_exec` のスクリプト (`rexfiles.go` の `execScript`) は、最初に端末へ OSC 7501 `state=working` を出す。Mac の rex-dopa-monitor (`files/rex-dopa-monitor.py`) は、working の端末がある間 dopa でスリープを止める。Rex は端末のプロセスが終わると working を消す。
-- Mac では、dopa が効いた (`pmset -g` の SleepDisabled が 1) のを見てからコマンドを走らせる。10 秒で見えなければコマンドを走らせずに exit 125 で返す。
+- `rex_exec` のスクリプト (`rexfiles.go` の `execScript`) は、最初に端末へ OSC 7501 `state=working:id=relay-<印>` を出す (自分の id の記録なので、中で動くプログラムの報告に上書きされない)。Mac の rex-dopa-monitor (`files/rex-dopa-monitor.py`) は、working の記録がある間 dopa でスリープを止める。Rex は端末のプロセスが終わると記録を消す。
+- Mac では、rex-dopa-monitor が dopa を持ったうえでその id を `~/Library/Caches/rex-dopa-monitor/working` に載せたのを見てからコマンドを走らせる。10 秒で見えなければコマンドを走らせずに exit 125 で返す。
 - コマンドが終わっても、その端末のプロセスグループか端末に残ったプロセス (`&`・nohup) があれば、それが全部終わるまで端末を残して working を出し続ける。呼び出しは先に返り、残りの出力は `/tmp/rex_exec-<label>.log` に残る。
 - `-wake mac=iwd-homectl:wake-mac`: `rex`・`rex_exec`・`rex_file_read`・`rex_file_write` は、mac に届ける前に `rex whoami` で確かめる (6 秒)。答えなければ iwd-homectl の `wake-mac` (Pi が USB でキーを押す) を送り、45 秒まで待つ。それでも答えなければ何もせずにエラーを返す。
 

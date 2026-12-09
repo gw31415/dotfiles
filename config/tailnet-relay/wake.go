@@ -57,32 +57,50 @@ func (r *relay) ensureAwake(ctx context.Context, server string) error {
 	if !ok {
 		return nil
 	}
-	first := r.probe(ctx, server)
+	probe := func(ctx context.Context) error { return r.probe(ctx, server) }
+	wake := func(ctx context.Context) error {
+		res, err := r.sshExec(ctx, args{"host": w.host, "command": w.command, "timeout_seconds": 20.0})
+		if err != nil {
+			return fmt.Errorf("the wake command on %s failed: %v", w.host, err)
+		}
+		said := ""
+		if len(res) > 0 {
+			said, _ = res[0]["text"].(string)
+		}
+		if !strings.Contains(said, "[exit 0]") {
+			return fmt.Errorf("the wake command on %s said: %s", w.host, strings.TrimSpace(said))
+		}
+		return nil
+	}
+	if err := awaken(ctx, probe, wake, 2*time.Second, wakeFor); err != nil {
+		return fmt.Errorf("%s: %w; nothing was run", server, err)
+	}
+	return nil
+}
+
+// awaken is ensureAwake's decision, apart from how a server is probed and
+// woken: nil means the last probe answered, so the request may go on; any
+// other result is an error the request returns instead of running. This is
+// the function proof/ models as `handle`.
+func awaken(ctx context.Context, probe, wake func(context.Context) error, every, total time.Duration) error {
+	first := probe(ctx)
 	if first == nil {
 		return nil
 	}
-	res, err := r.sshExec(ctx, args{"host": w.host, "command": w.command, "timeout_seconds": 20.0})
-	if err != nil {
-		return fmt.Errorf("%s did not answer (%v) and the wake command on %s failed: %v; nothing was run", server, first, w.host, err)
+	if err := wake(ctx); err != nil {
+		return fmt.Errorf("did not answer (%v) and %v", first, err)
 	}
-	sent := ""
-	if len(res) > 0 {
-		sent, _ = res[0]["text"].(string)
-	}
-	if !strings.Contains(sent, "[exit 0]") {
-		return fmt.Errorf("%s did not answer (%v) and the wake command on %s said: %s; nothing was run", server, first, w.host, strings.TrimSpace(sent))
-	}
-	deadline := time.Now().Add(wakeFor)
-	var last error
+	deadline := time.Now().Add(total)
+	last := first
 	for time.Now().Before(deadline) {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(2 * time.Second):
+		case <-time.After(every):
 		}
-		if last = r.probe(ctx, server); last == nil {
+		if last = probe(ctx); last == nil {
 			return nil
 		}
 	}
-	return fmt.Errorf("%s was asleep or offline: the wake command was sent but it did not answer within %s (%v); nothing was run", server, wakeFor, last)
+	return fmt.Errorf("asleep or offline: woken, but did not answer within %s (%v)", total, last)
 }

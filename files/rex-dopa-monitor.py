@@ -14,7 +14,11 @@ gw31415/herdr-dopa-monitor の Rex 版。Rex にはプラグインの仕組み�
   LINGER_SECONDS 秒は持ち続ける。
 - 作業中は dopa の control socket に接続して session.acquire し、終わったら session.release して切る。
   dopa のセッションは接続に紐づくので、この常駐が死ねば dopa 側で外れる。
-- `rex events --all --json` で追い、取りこぼしに備えて 2 分ごとに API で全体を読み直す。
+- `rex events --all --json` で追い、取りこぼしに備えて 2 分ごとに API で全体を読み直す。読み直しは鍵を
+  握ったまま行う (読んでいる間に来た新しい working を、読み始めより古い一覧で消さないため)。
+- dopa を持っている間、作業中と数えている記録の id を ACK_FILE に書く (1 行目は自分の pid)。tailnet-relay の
+  rex_exec は、自分の記録の id がここに載るのを見てからコマンドを走らせる。dopa を持っていなければ id は書かない。
+  証明と前提は config/tailnet-relay/proof/。
 """
 
 import json
@@ -34,7 +38,8 @@ DOPA_SOCK = os.environ.get("DOPA_SOCK", "/var/run/dopa/control.sock")
 REMOTE_LABEL_PREFIX = ("claude-", "mcp-")
 LINGER_SECONDS = 300
 RECONCILE_SECONDS = 120
-VERSION = "0.3.1"
+VERSION = "0.4.0"
+ACK_FILE = os.path.expanduser("~/Library/Caches/rex-dopa-monitor/working")
 
 
 def log(*args):
@@ -131,12 +136,24 @@ class Monitor:
             sid = self.dopa.session_id
             self.dopa.release()
             log("idle: released dopa session", sid)
+        self.write_ack()
+
+    def write_ack(self):
+        ids = sorted({k[2] for k, s in self.status.items() if s == "working" and k[2]}) if self.dopa.held else []
+        try:
+            write_ack(ids)
+        except OSError as e:
+            log("ack write failed:", e)
 
     def describe(self):
         busy = sorted({k[1][-6:] for k, s in self.status.items() if s == "working"})
         return f"(agents={busy} remote={len(self.remote)})"
 
     def reconcile(self):
+        with self.lock:
+            self._reconcile()
+
+    def _reconcile(self):
         status, remote = {}, set()
         for sess in rex_api("session.list", {})["sessions"]:
             sid = sess["session_id"]
@@ -157,9 +174,8 @@ class Monitor:
                     continue  # 端末でない block
                 for r in recs:
                     status[(sid, bid, r.get("id", ""))] = r.get("state", "idle")
-        with self.lock:
-            self.status, self.remote = status, remote
-            self.apply()
+        self.status, self.remote = status, remote
+        self.apply()
 
     def drop(self, pred):
         self.status = {k: v for k, v in self.status.items() if not pred(k)}
@@ -204,6 +220,14 @@ class Monitor:
             self.apply()
 
 
+def write_ack(ids):
+    os.makedirs(os.path.dirname(ACK_FILE), exist_ok=True)
+    tmp = ACK_FILE + ".tmp"
+    with open(tmp, "w") as f:
+        f.write(f"pid {os.getpid()}\n" + "".join(i + "\n" for i in ids))
+    os.replace(tmp, ACK_FILE)
+
+
 def timer_loop(mon):
     n = 0
     while True:
@@ -219,6 +243,7 @@ def timer_loop(mon):
 
 
 def main():
+    write_ack([])  # 前の常駐が書いたものを消す
     mon = Monitor()
     events = subprocess.Popen([REX, "events", "--all", "--json"], stdout=subprocess.PIPE, text=True)
     mon.reconcile()  # events を開いてから読むので、その間の出入りは取りこぼさない
@@ -231,6 +256,7 @@ def main():
             continue
     with mon.lock:  # Rex サーバーが止まった。launchd が起こし直す。
         mon.dopa.release()
+        write_ack([])
     log("rex events ended; exiting")
     sys.exit(1)
 

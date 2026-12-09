@@ -39,7 +39,7 @@ func TestExecScriptWaitsForLeftBehind(t *testing.T) {
 	if d := time.Since(start); d < 5*time.Second {
 		t.Fatalf("returned after %s, before the background job ended", d)
 	}
-	if !strings.Contains(string(out), "\033]7501;state=working\007") || !strings.HasSuffix(string(out), "\033]7501;state=clear\007") {
+	if !strings.Contains(string(out), "\033]7501;state=working:id=relay-test\007") || !strings.HasSuffix(string(out), "\033]7501;state=idle:id=relay-test\007") {
 		t.Fatalf("working/clear reports missing: %q", out)
 	}
 }
