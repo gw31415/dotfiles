@@ -421,7 +421,7 @@ stderr_path = "~/Library/Logs/wakepi-screenlock.log"
 # - claude.ai の rex_exec が Rex にコマンドを走らせている間と、その後 5 分
 # dopa (brew-cask:gw31415/tap/dopa) の dopa-daemon が要る (sudo dopa-daemon install、作り直し手順)。
 # Claude デスクトップのスリープ防止で、ずっと効くものはオフにする (アプリの設定。宣言できないので作り直したら手で切る):
-# - 設定 > 一般の「コンピューターをスリープさせない」(claude_desktop_config.json の preferences.keepAwakeEnabled)
+# - 設定の「コンピューターをスリープさせない」(claude_desktop_config.json の preferences.keepAwakeEnabled)
 # - 設定 > Claude Code のリモートコントロールの「このコンピュータをスリープさせない」(preferences.remoteControlStayReachable)。
 #   wake helper が使えない Mac では keep_awake_fallback になり、アプリが起動している間ずっと止める。
 # 「Claude の作業中はスリープさせない」(ccKeepAwakeWhileWorking) は作業中だけなので有効のまま。
