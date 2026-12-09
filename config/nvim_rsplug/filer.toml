@@ -7,6 +7,7 @@
 [[plugins]]
 repo = "gw31415/goda-filer.vim"
 depends = "goda.vim"
+start = true
 lua_start = '''
 vim.g['goda_filer#config_dir'] = vim.fn.expand '~/.config/mise/config/goda-filer'
 
