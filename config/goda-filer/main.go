@@ -1,6 +1,6 @@
 // goda-filer.vim の設定 (g:goda_filer#config_dir。nvim_rsplug/filer.toml で指す)。
-// goda-filer.vim の config/ を元に、rclone の archive バックエンドと ssh:・sftp:・gitstatus:・gitlog:・gittree:・gitdiff: の
-// ドメインを足したもの。
+// goda-filer.vim の既定の config/ は local: だけ (2026-12-09 から) なので、組み込みのプラグインはここで全部足す:
+// rclone: (archive も)・ssh:・sftp:・gitstatus:・gitlog:・gittree:・gitdiff:・mounts:、ゴミ箱、Git の印、マウント。
 // アーカイブ (rclone の archive が読めるもの: .zip と .sqfs) は rclone::archive,remote='/path/x.zip': として
 // 読むだけで開く (filer.toml のハイジャック)。tar は rclone の archive に無い (rclone v1.76.0)。
 //
