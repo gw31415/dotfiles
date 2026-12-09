@@ -86,6 +86,7 @@ SSH_SK_PROVIDER = "/usr/lib/ssh-keychain.dylib"
 # ad-hoc 署名のため、初回は `xattr -dr com.apple.quarantine /Applications/Sonora.app` が必要。
 "brew-cask:nolight132/tap/sonora" = "latest"
 "brew-cask:orbstack" = "latest"
+"brew-cask:tnayuki/dockless/dockless" = "latest"
 "brew-cask:puremac" = "latest"
 # Rex (端末)。公開版の cask。ベータ版 (preview チャネル) と bundle id (com.superlogical.rex) も
 # アプリ名 (Rex.app) も同じなので、ベータ版を手で入れた場所 ~/Applications に合わせ、既存の
