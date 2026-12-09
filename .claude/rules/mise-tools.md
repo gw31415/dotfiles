@@ -26,6 +26,8 @@ version = "latest"
 matching = "emmylua_ls"
 ```
 
+足す前に、名前が本物かを `mekiki verify` で確かめる (`oci:mekiki-gate` スキル。`npm:`・`cargo:`・`pipx:`・`go:`・`gem:` は `--ecosystem`、`github:`・`aqua:` は `--repo owner/repo`)。Claude Code の hook は `mise use` や config の書き換えを調べない。
+
 # mise config 編集時の注意
 
 - `[tools.<name>]` 形式のテーブルは `[tools]` 内のフラットなエントリより後(`[env]` の直前等)に置く。途中挿入すると後続のフラットエントリがそのサブテーブルに吸収される

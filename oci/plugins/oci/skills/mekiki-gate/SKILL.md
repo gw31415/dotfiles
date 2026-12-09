@@ -1,0 +1,47 @@
+---
+name: mekiki-gate
+description: パッケージ・ライブラリ・CLI を入れる・依存に足す・選ぶ前に、mekiki で実在と安全を確かめるときに使う。npm・pnpm・bun・pip・uv・cargo・go・gem での導入、mise の [tools] や mise use への追加、package.json・Cargo.toml・pyproject.toml・go.mod への追加、ライブラリの比較や選定、mekiki の hook に止められたときに使う。claude.ai からも Claude Code (Mac・OCI・Claude デスクトップ) からも使う。
+---
+
+# 入れる前に mekiki で目利きする
+
+実行場所: oci か mac (どちらにも mise で入っている。claude.ai からは oci)。
+
+mekiki (github.com/sahenjp/mekiki) は、パッケージ名を公式のレジストリに照らし、偽物 (タイポスクワット・AI が作った実在しない名前)・既知の脆弱性・yank を調べる読み取り専用の CLI。外に出るのはパッケージ名と検索語だけ。ライブラリの選び方の手順は公式のスキル `mekiki:mekiki` にある。このスキルは、Ama の 3 つの経路での呼び方と、hook が拾わない入れ方を受け持つ。
+
+## 経路ごとの呼び方
+
+| 経路 | 自動の止め | 呼び方 |
+|---|---|---|
+| OCI の Claude Code (Rex の端末) | Bash の PreToolUse hook が `npm install`・`pip install`・`cargo add`・`go install` などを調べ、怪しければ deny | Bash で `mekiki …` |
+| Mac の Claude Code (端末・Rex・Claude デスクトップの Code) | 同じ hook (`~/.claude/settings.json` を読む) | Bash で `mekiki …` |
+| claude.ai (Web・モバイル・デスクトップのチャット、Claude Duet、クラウドのセッション) | 無い。`rex_exec` のコマンドも、クラウドのサンドボックスでの pip なども素通り | `rex_exec` (server `oci`) で `mekiki …` (入り方は `reach`) |
+
+- MCP には登録しない (`mcp-portal` の決まり)。公式スキルの `oss_discover`・`oss_compare`・`oss_inspect`・`oss_verify`・`oss_alternatives`・`oss_audit` は、CLI の `discover`・`compare`・`inspect`・`verify`・`alternatives`・`audit` に `--json` を付けて読み替える。公式スキルの `scripts/mekiki_bridge.py` は使わない。
+- 更新は mise (dotfiles の config.toml)。`mekiki update` は使わない。
+
+## いつ・何を調べるか
+
+hook は Bash のコマンドの中の導入しか見ない。次は自分で調べてから入れる。
+
+| 入れ方 | 調べ方 |
+|---|---|
+| mise の `[tools]` に `npm:`・`cargo:`・`pipx:`・`go:`・`gem:` を足す、`mise use …` | `mekiki verify <名前> --ecosystem npm`(`crates`・`pypi`・`go`・`rubygems`) |
+| mise の `github:`・`aqua:`、GitHub から入れるもの | `mekiki verify --repo <owner>/<repo>` |
+| package.json・Cargo.toml・pyproject.toml・go.mod などを書き換えて足す | 足す名前を `verify`、書いた後に `mekiki audit <そのファイル>` |
+| claude.ai のクラウドのセッションで pip・npm などを入れる | 入れる前に oci で `verify` |
+| Homebrew・apt・cask | mekiki は対応していない。いつもどおり出どころを確かめる |
+
+- 結果の `status` が Fail なら入れず、理由を Ama に伝える。Warn は、Warn の項目の detail を一言添えて進める。Pass ならそのまま。`--json` の `recommended_action` も読む。
+- 名前を推測で作らない。Fail の名前を似た綴りに変えて試し続けない。正しい名前は公式のドキュメントで確かめる。
+- 候補を比べて選ぶときは `mekiki:mekiki` の手順 (discover → compare → inspect → verify)。
+
+## 止められたとき
+
+hook の deny (`Blocked package installation`) や verify の Fail で止まったものを、別のコマンドや別の入れ方 (mise、マニフェストの手書き、curl) で入れ直さない。理由を添えて Ama に渡す。誤検知だと思うときも、そう判断した根拠と一緒に Ama に渡す。
+
+## 設定の場所
+
+- 本体: dotfiles の config.toml の `[tools]` (`github:sahenjp/mekiki`。Mac と OCI)。
+- hook: `files/claude-mekiki.py --install` が `~/.claude/settings.json` の PreToolUse に足す (config.toml の post-tools の hook)。
+- 公式スキル: 目録の `mekiki` プラグイン (sahenjp/mekiki)。

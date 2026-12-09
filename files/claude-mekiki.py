@@ -1,27 +1,26 @@
 #!/usr/bin/env python3
-"""Claude Code に mekiki (https://github.com/sahenjp/mekiki) をつなぐ。
+"""Claude Code に mekiki (https://github.com/sahenjp/mekiki) の PreToolUse hook をつなぐ。
 
-`mekiki setup --client claude-code` と `mekiki setup --hook` が出す内容を反映する:
-- ~/.claude/settings.json の PreToolUse (matcher Bash) に `mekiki hook --format claude-code` を足す。
-  怪しいパッケージの導入コマンドは exit 2 で止まる。ほかの設定と hook はそのまま。
-- user scope の MCP サーバー mekiki (`mekiki mcp`) を `claude mcp add -s user` で足す (~/.claude.json)。
+`mekiki setup --hook` が出す hook を ~/.claude/settings.json に足す (ほかの設定と hook はそのまま)。
+Bash のコマンドの中の導入 (npm install・pip install・cargo add など) を調べ、怪しいパッケージは
+deny で止める。Mac と OCI の Claude Code (端末・Rex・Claude デスクトップの Code) がこの設定を読む。
 
-mekiki 本体は mise (config.oci.toml の [tools]) が入れる。hook と MCP は PATH を引き継がない起動
-(rex、systemd の unit から呼ばれる claude) でも動くよう、版に依存しない latest の symlink を名指しする。
-何度実行してもよい (足してあれば何もしない)。config.oci.toml の [bootstrap.hooks.post-tools] から呼ぶ。
+- PATH を引き継がない起動 (Claude デスクトップ、rex、systemd の unit から呼ばれる claude) でも動くよう、
+  mise の版に依存しない latest の symlink を名指しする。mekiki 本体は config.toml の [tools]。
+- MCP (`mekiki setup --client` の `claude mcp add`) は入れない。MCP はどのマシンにも claude mcp add で
+  登録しない決まり (oci:mcp-portal)。ほかの使い方は oci:mekiki-gate スキルが CLI で受け持つ。
+- 何度実行してもよい (足してあれば何もしない)。config.toml の [bootstrap.hooks.post-tools] から呼ぶ。
 """
 
 import json
 import os
-import shutil
-import subprocess
 import sys
 
 SETTINGS = os.path.expanduser("~/.claude/settings.json")
 BIN = "$HOME/.local/share/mise/installs/github-sahenjp-mekiki/latest/mekiki"
 
 
-def install_hook():
+def install():
     try:
         with open(SETTINGS) as f:
             cfg = json.load(f)
@@ -43,26 +42,11 @@ def install_hook():
     return "installed"
 
 
-def install_mcp():
-    claude = shutil.which("claude")
-    if not claude:
-        return "skipped (claude が無い。mise bootstrap tools のあとにもう一度)"
-    if subprocess.run([claude, "mcp", "get", "mekiki"], capture_output=True).returncode == 0:
-        return "already installed"
-    subprocess.run(
-        [claude, "mcp", "add", "-s", "user", "mekiki", "--", os.path.expandvars(BIN), "mcp"],
-        check=True,
-        capture_output=True,
-    )
-    return "installed"
-
-
 def main():
     if sys.argv[1:] != ["--install"]:
         print("usage: claude-mekiki.py --install", file=sys.stderr)
         return 2
-    print("claude-mekiki: hook", install_hook())
-    print("claude-mekiki: mcp", install_mcp())
+    print("claude-mekiki: hook", install())
     return 0
 
 

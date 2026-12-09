@@ -63,6 +63,14 @@
         "repo": "MaryCache/imozuru"
       },
       "description": "知らない分野を、原文にたどりつくまで芋づる式に掘る"
+    },
+    {
+      "name": "mekiki",
+      "source": {
+        "source": "github",
+        "repo": "sahenjp/mekiki"
+      },
+      "description": "OSS の選定と、入れる前のパッケージの実在・安全の確認 (公式のスキル。呼び方は oci:mekiki-gate)"
     }
   ]
 }

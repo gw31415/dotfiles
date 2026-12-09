@@ -105,6 +105,11 @@ usage = "latest"
 # --- AI エージェント ---
 claude = "latest"
 opencode = { version = "latest", os = ["linux"] }
+# AI エージェントがパッケージを入れる前に、実在と安全を調べて怪しいものを止める (https://github.com/sahenjp/mekiki)。
+# Claude Code (端末・Rex・Claude デスクトップの Code) からは下の post-tools の hook で、claude.ai からは
+# oci:mekiki-gate スキルで rex_exec から使う。更新は mise に任せる (mekiki update は使わない)。
+# crate は binstall 用の配布を指しておらず (aarch64 Linux で cargo-install に落ちる)、aqua にも無いので github バックエンド。
+"github:sahenjp/mekiki" = "latest"
 
 # --- 日常 CLI ---
 # aria2 = "latest" # バイナリインストールできる手段が存在しない
@@ -207,6 +212,9 @@ run = [
     'mise exec -- go env -w GOPATH="$HOME/.go"',
     # 辞書は 140 MB あり git に置けないので Release から取得する。取得失敗で bootstrap は止めない。
     "mise run jisyo || echo 'warning: myhugejisyo の取得に失敗 (後で mise run jisyo)' >&2",
+    # mekiki の PreToolUse hook を ~/.claude/settings.json に足す (ほかの設定と hook はそのまま)。
+    # settings.json は dotfiles の外 (権限の設定などを含む) なので、足すのはこの hook だけ。MCP には登録しない。
+    "python3 ~/.config/mise/files/claude-mekiki.py --install",
 ]
 
 # gw31415/myhugejisyo の最新 Release から UTF-8 の SKK 辞書を ~/.skk へ置く。
