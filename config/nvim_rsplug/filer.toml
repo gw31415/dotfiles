@@ -3,12 +3,13 @@
 #   ファイラのバッファのキー:   nvim/after/ftplugin/goda_filer.lua
 #   浮動ウィンドウ (<C-n>):     nvim/lua/filer_float.lua
 #   netrw の代わり:             nvim/lua/filer_hijack.lua
-# goda_filer#open で読み込む。require 'goda_filer' から読むと goda.vim が読まれないので使わない (rsplug#84)。
-# 読み込む前の goda-filer://{spec} (nvim goda-filer://local:~ やセッションの復元) はまだ開けない (rsplug#85)。
+# 遅延読み込み: goda_filer#open で開くときと、goda-filer://{spec} を開くとき (nvim goda-filer://local:~、
+# :edit、セッションの復元) に読み込む。goda-filer://{spec} はプラグインの BufReadCmd・SessionLoadPost が読む。
 [[plugins]]
 repo = "gw31415/goda-filer.vim"
 depends = "goda.vim"
 on_func = ["goda_filer#open", "goda_filer#open_file"]
+on_event = ["BufReadCmd goda-filer://*", "SessionLoadPost"]
 lua_start = '''
 vim.keymap.set('n', '<C-n>', function () require 'filer_float'.toggle() end, { desc = 'goda-filer: 浮動ウィンドウ' })
 
