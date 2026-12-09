@@ -27,7 +27,7 @@ func (r *relay) rexExtraTools() []tool {
 	return []tool{
 		{
 			name:        "rex_exec",
-			description: "Run a shell command (sh -c) on a tailnet host through Rex and return its terminal output and exit status. It runs in a new session, or, with session, in a new tab of a session you already opened for this work. The session or tab is closed as soon as the command ends. If it outlives timeout_seconds (max 45) the call returns early and says how to read the running terminal with the rex tool; when the command ends the terminal is closed and its output saved to /tmp/rex_exec-<label>.log on that host (read it with rex_file_read).",
+			description: "Run a shell command (sh -c) on a tailnet host through Rex and return its terminal output and exit status. It runs in a new session, or, with session, in a new tab of a session you already opened for this work. The session or tab is closed as soon as the command and anything it left running (& or nohup jobs) have ended; until then its terminal reports working, which keeps a Mac awake. A host set up for waking (the Mac) is woken first if it is asleep. If it outlives timeout_seconds (max 45) the call returns early and says how to read the running terminal with the rex tool; when the command ends the terminal is closed and its output saved to /tmp/rex_exec-<label>.log on that host (read it with rex_file_read).",
 			schema: schema([]string{"server", "command"}, map[string]any{
 				"server":          server,
 				"command":         prop("string", "Shell command, run with sh -c in the login environment."),
@@ -153,9 +153,11 @@ func (r *relay) rexExec(ctx context.Context, a args) ([]content, error) {
 		label = "claude-" + randHex(3)
 	}
 	into := a.str("session")
+	if err := r.ensureAwake(ctx, server); err != nil {
+		return nil, err
+	}
 	marker := "__relay_exit_" + randHex(4)
-	// The command runs in its own sh, so an exit in it still reaches the marker.
-	script := "sh -c \"$1\"; printf '\\n" + marker + ":%s\\n' \"$?\""
+	script := execScript(marker)
 	argv := []string{"new", label, "--json", "--keep-open"}
 	if into != "" {
 		argv = []string{"window", "new", "-s", into, label, "--json", "--keep-open", "--focus=false"}
@@ -181,6 +183,12 @@ func (r *relay) rexExec(ctx context.Context, a args) ([]content, error) {
 			return nil, err
 		}
 		if result, ok := exitResult(out, marker); code == 0 && ok {
+			if n := leftBehind(out, marker); n > 0 {
+				// The terminal stays (and keeps reporting working) until they end; then the reaper closes it.
+				log := reapLog(label)
+				reap()
+				return text(clip(result) + fmt.Sprintf("\n[%d process(es) it started are still running; the terminal stays open and keeps the host awake until they end, then it is closed and its output saved to %s on %s (read it with rex_file_read)]", n, log, server)), nil
+			}
 			r.rexRun(ctx, server, "", t.remove()...)
 			return text(clip(result)), nil
 		}
@@ -238,11 +246,82 @@ func exitResult(screen, marker string) (string, bool) {
 	if i < 0 {
 		return "", false
 	}
+	rest := screen[i+len(marker)+1:]
+	line, after, _ := strings.Cut(rest, "\n")
 	status := "?"
-	if f := strings.Fields(screen[i+len(marker)+1:]); len(f) > 0 {
+	if f := strings.Fields(line); len(f) > 0 {
 		status = f[0]
 	}
-	return strings.TrimRight(strings.ToValidUTF8(screen[:i], "�"), "\n") + "\n[exit " + status + "]", true
+	// What the processes left behind printed after the marker is kept, ahead of the status.
+	out := strings.TrimRight(screen[:i], "\n")
+	if after = strings.Trim(after, "\n"); after != "" {
+		out += "\n" + after
+	}
+	return strings.ToValidUTF8(out, "�") + "\n[exit " + status + "]", true
+}
+
+// leftBehind reads how many processes the command left running when it
+// exited (the bg= field execScript prints after the status).
+func leftBehind(screen, marker string) int {
+	i := strings.LastIndex(screen, marker+":")
+	if i < 0 {
+		return 0
+	}
+	line, _, _ := strings.Cut(screen[i:], "\n")
+	for _, f := range strings.Fields(line) {
+		if v, ok := strings.CutPrefix(f, "bg="); ok {
+			var n int
+			fmt.Sscan(v, &n)
+			return n
+		}
+	}
+	return 0
+}
+
+// execScript is the sh script rex_exec runs the command ($1) in. It is what
+// keeps a Mac awake for exactly as long as the command's work lives:
+//
+//  1. It reports OSC 7501 state=working on its terminal before anything
+//     else. rex-dopa-monitor holds dopa (SleepDisabled) while any terminal
+//     reports working, and Rex drops the report when this sh exits.
+//  2. On a Mac (pmset exists) it waits until SleepDisabled is 1, and refuses
+//     to run the command (exit 125) if that is not seen within 10 s.
+//  3. It runs the command in its own sh, so an exit in it still reaches the
+//     marker, and prints the marker with the status and the number of
+//     processes left behind: those in this sh's process group or on its
+//     terminal (a command's `&` and nohup jobs).
+//  4. It stays, still reporting working, until those processes are gone,
+//     then reports clear and exits.
+//
+// Processes that leave the process group and the terminal (setsid, a
+// daemon's double fork, launchctl, open) are not followed.
+func execScript(marker string) string {
+	return `p=$$; t=$(tty 2>/dev/null); t=${t#/dev/}
+printf '\033]7501;state=working\007'
+if command -v pmset >/dev/null 2>&1; then
+  n=0
+  until pmset -g 2>/dev/null | grep -q 'SleepDisabled[[:space:]]*1'; do
+    n=$((n+1))
+    if [ "$n" -ge 100 ]; then
+      printf '\n[relay: the Mac is not being held awake (rex-dopa-monitor or dopa-daemon is not working), so the command was not run]\n'
+      printf '\n` + marker + `:125 bg=0\n'
+      exit 125
+    fi
+    sleep 0.1
+  done
+fi
+sh -c "$1"; s=$?
+f=$(mktemp "${TMPDIR:-/tmp}/relay-left.XXXXXX")
+left() {
+  ps -A -o pid= -o pgid= -o tty= >"$f" 2>/dev/null & q=$!; wait "$q"
+  n=$(awk -v p="$p" -v q="$q" -v t="$t" '$1!=p && $1!=q && ($2==p || (t!="" && t!="?" && $3==t)) {c++} END {print c+0}' "$f")
+}
+left
+printf '\n` + marker + `:%s bg=%s\n' "$s" "$n"
+while [ "$n" -gt 0 ]; do sleep 5; left; done
+rm -f "$f"
+printf '\033]7501;state=clear\007'
+`
 }
 
 // reapLog is where a reaped session's output is kept on its host.
@@ -345,6 +424,9 @@ func (r *relay) rexFileRead(ctx context.Context, a args) ([]content, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := r.ensureAwake(ctx, server); err != nil {
+		return nil, err
+	}
 	p, err := a.need("path")
 	if err != nil {
 		return nil, err
@@ -382,6 +464,9 @@ func (r *relay) rexFileRead(ctx context.Context, a args) ([]content, error) {
 func (r *relay) rexFileWrite(ctx context.Context, a args) ([]content, error) {
 	server, err := a.need("server")
 	if err != nil {
+		return nil, err
+	}
+	if err := r.ensureAwake(ctx, server); err != nil {
 		return nil, err
 	}
 	p, err := a.need("path")

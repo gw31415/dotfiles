@@ -32,6 +32,7 @@ type relay struct {
 	lc         *local.Client
 	knownHosts []string // known_hosts files ssh_exec checks host keys against, if any
 	rexBin     string
+	wake       map[string]waker // Rex servers that are woken before a request when they do not answer (-wake)
 }
 
 func (r *relay) tools() []tool {

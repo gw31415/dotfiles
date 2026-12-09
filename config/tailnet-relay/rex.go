@@ -84,6 +84,9 @@ func (r *relay) rex(ctx context.Context, a args) ([]content, error) {
 	if !ok {
 		return nil, errors.New("args must be a list of strings")
 	}
+	if err := r.ensureAwake(ctx, server); err != nil {
+		return nil, err
+	}
 	argv := []string{"-S", server, "--color", "never"}
 	for _, v := range list {
 		s, ok := v.(string)

@@ -204,7 +204,7 @@ run = '''
 set -eu
 bin="${XDG_CACHE_HOME:-$HOME/.cache}/tailnet-relay/tailnet-relay"
 CGO_ENABLED=0 go build -trimpath -o "$bin" .
-exec "$bin" -local 127.0.0.1:8810 -access-team gw31415.cloudflareaccess.com \
+exec "$bin" -local 127.0.0.1:8810 -wake mac=iwd-homectl:wake-mac -access-team gw31415.cloudflareaccess.com \
   -access-aud cf08f412e7cdadbcaa16f942de68bb81d8f37cfa9da4dba06b0e1b5362560e6a
 '''
 
