@@ -1,85 +1,64 @@
--- goda-filer.vim のバッファの割り当て (fyler の設定から移したもの)。
--- goda-filer の既定 (ftplugin/goda_filer.vim) の -・za・zo・zO・zR・zc・zC・zM はそのまま使い、<CR>・gx は置き換える。
--- <C-l> の読み直しは 2026-12-08 に goda-filer の既定から外れた (Vim の再描画のキーのため) ので、ここで割り当てる。
--- 空のディレクトリも開けば ▾ になり、o でその中に行を足せる (goda-filer の indent/goda_filer.vim。2026-12-07)。
--- 浮動ウィンドウ (<c-n>。lua/filer_float.lua) での開き方もここで決める。
--- ディレクトリへの移動は <CR>、開閉は z 系で分ける (2026-12-07 Ama)。
+-- goda-filer のバッファのキー。プラグインの既定 (<CR>・-・z 系・gx) に足し、<CR>・gx は置き換える。
 local float = require 'filer_float'
+local buf = vim.api.nvim_get_current_buf()
 
--- 1段を空白2つにする shiftwidth・expandtab は goda-filer の indent/goda_filer.vim が設定する
--- (>>・<< で1段ずつ動き、indent-blankline (tweaks.toml) のガイドも段に合う)。
+local function cwd() require 'goda_filer'.open('local:' .. vim.fn.getcwd()) end
+local function close_float() if float.is_float() then float.close() end end
+local function edit_message() require 'filer_message'.edit() end
+local function toggle_git() require 'filer_git'.toggle() end
 
--- 折りたたみは使わない (z 系は開閉に使う)。nvim-ufo は ui.toml で goda_filer を外してある。
--- 折りたたみの設定はウィンドウのものなので、このバッファを出すウィンドウごとに切る。
-local function no_fold()
-    vim.opt_local.foldenable = false
-    vim.opt_local.foldcolumn = '0'
+-- OS のアプリで開く。ローカルのパスの無いもの (rclone・ssh・アーカイブの中) はマウントし、Neovim を閉じたら外す
+local function system_open()
+    local filer = require 'goda_filer'
+    local entry = filer.entry()
+    local target = entry or (filer.info() or {}).spec
+    if not target then return end
+    require 'goda_filer.mount'.open(target, { root = entry and entry.spec or target, keep = 'nvim' })
 end
-no_fold()
+
+local maps = {
+    { '<CR>',  float.select,                    '開く (浮動ウィンドウのファイルは元のウィンドウで)' },
+    { 'gf',    float.select,                    '開く' },
+    { 'cx',    '<Plug>(goda-filer-open)',       'ディレクトリへ移動' },
+    { '=',     cwd,                             '作業ディレクトリへ' },
+    { 'g.',    '<Plug>(goda-filer-toggle-hidden)', '隠しファイル' },
+    { 'gs',    toggle_git,                      'Git の変更の一覧と行き来する' },
+    { 'gx',    system_open,                     'OS のアプリで開く' },
+    { 'cm',    edit_message,                    'コミットのメッセージ全体を編集 (gitlog:)' },
+    { '<C-l>', '<Plug>(goda-filer-refresh)',    '読み直す' },
+    { '<Esc>', close_float,                     '浮動ウィンドウを閉じる' },
+}
+
+-- Git の変更の一覧 (gitstatus:) では < でステージ、> で外す。オペレータなので <<・>ip・ビジュアルにも効く
+local git_ops = {}
+if require 'filer_git'.is_git(buf) then
+    local git = require 'filer_git'
+    git_ops = {
+        { '<', git.stage,   'ステージする' },
+        { '>', git.unstage, 'ステージを外す' },
+    }
+end
+
+local undo = { 'setlocal foldcolumn<' }
+for _, m in ipairs(maps) do
+    vim.keymap.set('n', m[1], m[2], { buffer = true, nowait = true, desc = 'goda-filer: ' .. m[3] })
+    table.insert(undo, 'silent! nunmap <buffer> ' .. m[1])
+end
+for _, m in ipairs(git_ops) do
+    local lhs, fn, desc = m[1], m[2], 'goda-filer: ' .. m[3]
+    vim.keymap.set({ 'n', 'x' }, lhs, fn, { buffer = true, expr = true, desc = desc })
+    vim.keymap.set('n', lhs .. lhs, function () return fn() .. '_' end, { buffer = true, expr = true, desc = desc })
+    vim.list_extend(undo, { 'silent! nunmap <buffer> ' .. lhs, 'silent! xunmap <buffer> ' .. lhs, 'silent! nunmap <buffer> ' .. lhs .. lhs })
+end
+
+-- 折りたたみの列は出さない (z 系はディレクトリの開閉に使う)。ウィンドウの設定なので、出すウィンドウごとに
+local function no_foldcolumn() vim.opt_local.foldcolumn = '0' end
+no_foldcolumn()
 vim.api.nvim_create_autocmd('BufWinEnter', {
-    group = vim.api.nvim_create_augroup('goda_filer_no_fold_' .. vim.api.nvim_get_current_buf(), {}),
-    buffer = vim.api.nvim_get_current_buf(),
-    callback = no_fold,
+    group = vim.api.nvim_create_augroup('goda_filer_foldcolumn_' .. buf, {}),
+    buffer = buf,
+    callback = no_foldcolumn,
 })
 
-local function map(lhs, rhs, desc)
-    vim.keymap.set('n', lhs, rhs, { buffer = true, nowait = true, desc = desc })
-end
-
--- ディレクトリへ移動 / ファイルを開く。浮動ウィンドウのファイルは閉じてから元のウィンドウで開く
-map('<CR>', float.select, 'goda-filer: 移動・開く')
-map('gf', float.select, 'goda-filer: 移動・開く')
--- カーソルのディレクトリへ移動
-map('cx', '<Plug>(goda-filer-open)', 'goda-filer: ディレクトリへ移動')
--- 読み直す (編集の無いとき)
-map('<C-l>', '<Plug>(goda-filer-refresh)', 'goda-filer: 読み直す')
--- コミットのメッセージ全体 (gitlog:) を上に分けたバッファで編集する。:w で一覧の行に戻し、ファイラの :w で
--- reword する (lua/filer_message.lua。2026-12-08 Ama)。cx と同じく、Vim で動作の無い c の組み合わせに置く
-map('cm', function () require 'filer_message'.edit() end, 'goda-filer: メッセージ全体を編集')
--- OS のアプリで開く。ローカルのパスの無いもの (rclone・ssh・アーカイブ・gittree の中) は、その項目だけを
--- マウントして開き、この Neovim を閉じたら外す (goda-filer.vim の docs/mount.md。2026-12-08 Ama)。
--- 項目の無い行ではファイラの root を開く。root (どこをマウントするか) と keep (いつ外すか) はここで決める
-map('gx', function ()
-    local filer = require 'goda_filer'
-    local info = filer.info()
-    local target = filer.entry() or (info and info.spec)
-    if not target then return end
-    local spec = type(target) == 'table' and target.spec or target
-    require 'goda_filer.mount'.open(target, { root = spec, keep = 'nvim' })
-end, 'goda-filer: OS のアプリで開く')
--- 隠しファイルの表示の切り替え
-map('g.', '<Plug>(goda-filer-toggle-hidden)', 'goda-filer: 隠しファイル')
--- ローカルのファイラと、同じ場所の Git の変更の一覧 (gitstatus:) を行き来する (lua/filer_git.lua。2026-12-07 Ama)。
--- コミットのツリー全体 (gittree:) と変わったファイルだけ (gitdiff:) も gs で行き来する (spec のドメインを書き換える)。
--- 見せ方の切り替えは g. と同じく g に並べる
-map('gs', function () require 'filer_git'.toggle() end, 'goda-filer: Git の変更の一覧と行き来する')
--- 作業ディレクトリへ移動
-map('=', function () require 'goda_filer'.open('local:' .. vim.fn.getcwd()) end, 'goda-filer: 作業ディレクトリ')
--- 浮動ウィンドウを閉じる
-map('<Esc>', function ()
-    if float.is_float() then float.close() end
-end, 'goda-filer: 閉じる')
-
--- gitstatus: (変更の一覧) のバッファでは、< でステージ、> でステージを外す (lua/filer_git.lua。2026-12-07 Ama)。
--- オペレータなので <ip・>j・ビジュアルの範囲にも効き、<<・>> は1行 (数を付けるとその行数)。
--- 書き換えるのは行の頭の状態2文字だけで、:w で git が動く。ここでは行を段で動かす <<・>> は使わない。
-local git_ops = {}
-if require 'filer_git'.is_git(vim.api.nvim_get_current_buf()) then
-    local git = require 'filer_git'
-    local function op(lhs, fn, desc)
-        vim.keymap.set({ 'n', 'x' }, lhs, fn, { buffer = true, expr = true, desc = desc })
-        vim.keymap.set('n', lhs .. lhs, function () return fn() .. '_' end, { buffer = true, expr = true, desc = desc })
-        vim.list_extend(git_ops, { lhs, lhs .. lhs })
-    end
-    op('<', git.stage, 'goda-filer: ステージする')
-    op('>', git.unstage, 'goda-filer: ステージを外す')
-end
-
-local undo = 'setlocal foldenable< foldcolumn<'
-    .. '| silent! nunmap <buffer> <CR>| silent! nunmap <buffer> gf| silent! nunmap <buffer> <C-l>'
-    .. '| silent! nunmap <buffer> cx| silent! nunmap <buffer> cm| silent! nunmap <buffer> g.| silent! nunmap <buffer> ='
-    .. '| silent! nunmap <buffer> <Esc>| silent! nunmap <buffer> gs| silent! nunmap <buffer> gx'
-for _, lhs in ipairs(git_ops) do
-    undo = undo .. '| silent! nunmap <buffer> ' .. lhs .. (#lhs == 1 and '| silent! xunmap <buffer> ' .. lhs or '')
-end
-vim.b.undo_ftplugin = (vim.b.undo_ftplugin or '') == '' and undo or vim.b.undo_ftplugin .. '| ' .. undo
+if (vim.b.undo_ftplugin or '') ~= '' then table.insert(undo, 1, vim.b.undo_ftplugin) end
+vim.b.undo_ftplugin = table.concat(undo, ' | ')

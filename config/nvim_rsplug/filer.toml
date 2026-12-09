@@ -1,44 +1,27 @@
-# goda-filer.vim (ディレクトリをバッファとして編集する、goda.vim のファイラ)。
-# fyler.nvim の代わり (2026-12-07 Ama)。goda-filer.vim に無いもの (浮動ウィンドウ、fyler から移した割り当て) は
-# ユーザー設定に書く: <c-n> の浮動ウィンドウは nvim/lua/filer_float.lua、割り当ては nvim/after/ftplugin/goda_filer.lua。
-# goda-filer.vim はユーザーコマンドを持たず、次のものも同梱しない。ここに書く (2026-12-07 Ama。後でルーターとして別にまとめる)。
-#   - 既定のファイラ: ディレクトリを開いたら (:edit .・nvim dir) goda-filer で開く。netrw の代わりで、netrw は lib.toml で止めてある。
-#   - アーカイブ: ローカルの *.zip・*.sqfs を開いたら、中身を goda-filer で開く (rclone の archive で読む。rclone が読めるのはこの2つで、
-#     tar は無い。rclone v1.76.0)。zipPlugin は lib.toml で止めてある。
-#   - バッファの名前の好み: goda-filer の既定は goda-filer://spec。Git の変更の一覧は gitstatus://~/src/proj:、ローカルのファイルは
-#     作業ディレクトリからの相対パス、リモートのファイルは goda-filer-file://spec にする (g:goda_filer_bufname。nvim/lua/filer_route.lua)。
-#     gitstatus://・goda-filer-file:// は goda-filer が読まないので、ここで BufReadCmd を持つ (:restart でセッションを戻すときにも要る)。
-#   - 保存の確認: 小さなローカルの変更 (作成 5 件・移動 1 件・コピー 1 件まで、削除なし) とステージ・外すだけは聞かない
-#     (g:goda_filer_confirm。2026-12-08 までの goda-filer の既定だったもの。公開に向けて goda-filer はいつも聞く既定にした)。
-#   - SSH・SFTP: ssh:HOST:/path (~/.ssh/config の Host で、手元の ssh で入る)・sftp:user@host:/path (rclone の中の SSH、
-#     ssh-agent の鍵)・rclone:名前:/path (rclone config で作ったリモート)。ドメインは config/goda-filer/main.go。秘密は書かない。
-#     例: :call goda_filer#open('ssh:myhost:/srv')
-# spec はドメインが要る (local:/home/me・rclone:gdrive:docs)。設定 (Go) は config/goda-filer に置く: goda-filer.vim の
-# 既定の config/main.go (local・rclone のドメイン、ゴミ箱、Git の状態) に rclone の archive と ssh:・sftp:・gitstatus: (変更の一覧) のドメインを足したもの。
-# アイコンは goda-filer.vim の Lua のプラグインとして nvim/lua/goda_filer/plugins/mini_icons.lua に置く。
-# require 'goda_filer' で読むと rsplug は depends (goda.vim) を読まないので、どちらも goda_filer#open・goda_filer#open_file
-# (on_func) から呼ぶ。ディレクトリか goda-filer://・gitstatus:// を開くまで読まない。
+# goda-filer.vim: ディレクトリをバッファとして編集するファイラ。
+#   Go 側の設定 (使うドメイン): config/goda-filer/main.go
+#   ファイラのバッファのキー:   nvim/after/ftplugin/goda_filer.lua
+#   浮動ウィンドウ (<C-n>):     nvim/lua/filer_float.lua
+# 遅延読み込みにしない: goda-filer://{spec} の名前 (nvim goda-filer://local:~ やセッションの復元) は
+# プラグインの BufReadCmd が読むので、起動時から読み込んでおく。
 [[plugins]]
 repo = "gw31415/goda-filer.vim"
 depends = "goda.vim"
-on_func = ["goda_filer#open", "goda_filer#open_file"]
 lua_start = '''
 vim.g['goda_filer#config_dir'] = vim.fn.expand '~/.config/mise/config/goda-filer'
 
--- 保存の前の確認は、小さなローカルの変更 (作成 5 件・移動 1 件・コピー 1 件まで、削除なし) とステージ・外すだけなら出さない。
--- 取り消せない変更 (変更を捨てる) と警告 (push 済みのコミットの書き換え) は goda-filer がいつも聞く。
+-- 保存の確認を省く: 削除が無く、作成 5 件・移動 1 件・コピー 1 件までの小さな変更 (ステージなどの書き換えは何件でも)
 vim.g.goda_filer_confirm = function (plan)
-    local c = plan.counts
-    return not (plan.simple and (c.create or 0) <= 5 and (c.move or 0) <= 1 and (c.copy or 0) <= 1)
+    if not plan.simple then return true end
+    local limit, count = { create = 5, move = 1, copy = 1 }, {}
+    for _, op in ipairs(plan.ops) do
+        count[op.kind] = (count[op.kind] or 0) + 1
+        if limit[op.kind] and count[op.kind] > limit[op.kind] then return true end
+    end
+    return false
 end
 
--- バッファの名前の好み (nvim/lua/filer_route.lua)。goda-filer の既定は goda-filer://spec。
-vim.g.goda_filer_bufname = function (t) return require 'filer_route'.bufname(t) end
-
--- 保存できない編集 (同じ場所に2行など) は、goda-filer に組み込みの言語サーバー (クライアント名 goda-filer) が
--- 診断で出し、ラベルの補完・ホバーもする。ファイラのバッファに自分でつなぐので、ここでの設定は要らない (2026-12-08)。
-
--- ディレクトリは最初は閉じて出る。Git の変更の一覧 (gitstatus:) だけは、読むたびに全部開く (2026-12-08)。
+-- Git の変更の一覧 (gitstatus:) は全部開いた状態で出す
 vim.api.nvim_create_autocmd('User', {
     pattern = 'GodaFilerRead',
     callback = function (a)
@@ -48,42 +31,29 @@ vim.api.nvim_create_autocmd('User', {
     end,
 })
 
--- 作業ディレクトリを浮動ウィンドウで開く・閉じる (fyler の <c-n> と同じ)
-vim.keymap.set('n', '<c-n>', function () require 'filer_float'.toggle() end, { desc = 'Toggle goda-filer' })
+vim.keymap.set('n', '<C-n>', function () require 'filer_float'.toggle() end, { desc = 'goda-filer: 浮動ウィンドウ' })
 
-local group = vim.api.nvim_create_augroup('goda_filer_explorer', {})
-
--- rclone の archive が読むアーカイブの拡張子 (rclone の backend/archive の zip と squashfs。v1.76.0)。
--- rclone が形式を足したらここに足す。
+-- netrw・zipPlugin の代わり (どちらも lib.toml で止めてある): ディレクトリとアーカイブを goda-filer で開く。
+-- アーカイブは rclone の archive で読む (読むだけ)。読める形式は zip と squashfs。
+local group = vim.api.nvim_create_augroup('goda_filer_hijack', {})
 local archive_exts = { 'zip', 'sqfs' }
 
-local function is_archive(path)
-    local ext = path:lower():match('%.(%w+)$')
-    return ext ~= nil and vim.tbl_contains(archive_exts, ext)
-end
-
--- goda-filer で開き直すバッファ名 path の spec。ディレクトリは local:、ローカルのアーカイブは
--- rclone の archive で、アーカイブそのものを根にする (:archive,remote='/path/x.zip':。' は '' と書く)。
--- 読むだけで、中身は書き換えられない (rclone の archive が読むだけのため)。
-local function hijack_spec(path)
+local function spec_of(path)
     if path == '' then return nil end
+    path = vim.fn.fnamemodify(path, ':p')
     if vim.fn.isdirectory(path) == 1 then return 'local:' .. path end
-    if is_archive(path) and vim.fn.filereadable(path) == 1 then
-        return "rclone::archive,remote='" .. (vim.fn.fnamemodify(path, ':p'):gsub("'", "''")) .. "':"
+    local ext = (path:match '%.(%w+)$' or ''):lower()
+    if vim.tbl_contains(archive_exts, ext) and vim.fn.filereadable(path) == 1 then
+        return "rclone::archive,remote='" .. path:gsub("'", "''") .. "':"
     end
-    return nil
 end
 
--- ディレクトリかアーカイブのバッファ buf を、そのウィンドウで goda-filer に開き直す。
--- replace で buf そのものにファイラを読む (既に開いていれば goda-filer が buf を消す)。
--- 別のバッファに開いてから buf を消すと、ウィンドウの # が消えたバッファを指し、:e dir の前の
--- バッファに <C-^> で戻れなくなる (2026-12-08 Ama。goda-filer.vim の docs/details.md「ディレクトリのバッファから開く」)。
-local function open_directory(buf)
-    local spec = vim.bo[buf].buftype == '' and hijack_spec(vim.api.nvim_buf_get_name(buf))
+-- buf をそのウィンドウのまま goda-filer に読み替える (replace で <C-^> の戻り先が残る)
+local function hijack(buf)
+    local spec = vim.bo[buf].buftype == '' and spec_of(vim.api.nvim_buf_get_name(buf))
     if not spec then return end
     vim.schedule(function ()
-        if not vim.api.nvim_buf_is_valid(buf) then return end
-        local win = vim.fn.bufwinid(buf)
+        local win = vim.api.nvim_buf_is_valid(buf) and vim.fn.bufwinid(buf) or -1
         if win == -1 then return end
         vim.api.nvim_win_call(win, function () vim.fn['goda_filer#open'](spec, { replace = buf }) end)
     end)
@@ -91,66 +61,37 @@ end
 
 vim.api.nvim_create_autocmd('BufEnter', {
     group = group,
-    callback = function (args)
-        -- 起動中のものは下の VimEnter で扱う
-        if vim.v.vim_did_enter == 1 then open_directory(args.buf) end
+    callback = function (a)
+        if vim.v.vim_did_enter == 1 then hijack(a.buf) end
     end,
 })
 
--- 起動引数のディレクトリは VimEnter で開く。ただし :restart は元の引数 (ディレクトリ) の
--- まま新しい Nvim を起こし、UI が付いた後でセッションを復元する。ここで開くと
--- (schedule 済みの) open が復元の後に走り、今のバッファがディレクトリに置き換わる。
--- 再起動時はディレクトリバッファを消すだけにする。
--- 引数が gitstatus:// などの名前のとき (nvim gitstatus://) も、再起動時は消す。残すとセッションが
--- 同じ名前のバッファを作れず (:file が E95 で黙って失敗し)、名前の無い空のバッファになる。
+-- 起動引数 (nvim . や nvim x.zip)。:restart ではセッションがファイラを戻すので、引数のバッファは消すだけ
+-- (残すと同じ名前のバッファをセッションが作れない)。
 vim.api.nvim_create_autocmd('VimEnter', {
     group = group,
     once = true,
     callback = function ()
         local buf = vim.api.nvim_get_current_buf()
         local name = vim.api.nvim_buf_get_name(buf)
-        local routed = require 'filer_route'.handles(name)
-        if not (routed or hijack_spec(name)) then return end
         if vim.v.startreason == 'restart' then
-            vim.api.nvim_buf_delete(buf, { force = true })
-        elseif not routed then
-            open_directory(buf)
+            if spec_of(name) or vim.startswith(name, 'goda-filer://') then
+                vim.api.nvim_buf_delete(buf, { force = true })
+            end
+        else
+            hijack(buf)
         end
     end,
 })
 
--- アーカイブは中身 (バイナリ) を読まずに空のまま置き、上の BufEnter・VimEnter で goda-filer に開き直す。
--- goda-filer-file:// のアーカイブ (リモートやアーカイブの中のもの) はローカルに無いので、下の BufReadCmd が読む。
+-- アーカイブの中身 (バイナリ) は読まずに空のまま置き、上の hijack で開き直す
 local archive_patterns = {}
 for _, ext in ipairs(archive_exts) do
-    table.insert(archive_patterns, '*.' .. ext)
-    table.insert(archive_patterns, '*.' .. ext:upper())
+    vim.list_extend(archive_patterns, { '*.' .. ext, '*.' .. ext:upper() })
 end
-vim.api.nvim_create_autocmd('BufReadCmd', {
-    group = group,
-    pattern = archive_patterns,
-    callback = function () end,
-})
-
--- 名前で開く。goda-filer-file://spec はローカルのパスの無いファイル (rclone のリモート) を、gitstatus://~/src/proj は
--- Git の変更の一覧を、そのバッファに読む (nvim/lua/filer_route.lua)。spec は local:~/src・rclone:gdrive:docs のように書く。
--- goda-filer://spec は goda-filer が自分で読むが、goda-filer.vim をまだ読み込んでいない (rsplug の遅延読み込み) ときのためにここでも読む。
--- goda-filer が自分で作ったバッファは自分で読み直すので、ここに来るのは :edit で名前を打ったときと、
--- セッションの復元で読まずに置いたバッファに入ったとき。
-vim.api.nvim_create_autocmd('BufReadCmd', {
-    group = group,
-    pattern = { 'goda-filer://*', 'goda-filer-file://*', 'gitstatus://*' },
-    callback = function (args) require 'filer_route'.read(args.buf) end,
-})
--- :restart (ZR) とセッションの復元で、ウィンドウに出ていたファイラは空のまま戻る (BufReadCmd が走らない) ので読み直す
--- (goda-filer:// は goda-filer が自分で読み直す)。
-vim.api.nvim_create_autocmd('SessionLoadPost', {
-    group = group,
-    callback = function () require 'filer_route'.restore() end,
-})
+vim.api.nvim_create_autocmd('BufReadCmd', { group = group, pattern = archive_patterns, callback = function () end })
 '''
-# rsplug は更新のたびにプラグインの置き場所を変えるので、goda.vim の自動ビルドが
-# 更新に気付かないことがある。置き場所が変わっていたら作り直す (詳細は nvim/lua/workarounds/goda_rsplug.lua)。
+# rsplug は更新のたびに置き場所を変えるので、goda.vim の自動ビルドが更新に気付かないことがある (workarounds/goda_rsplug.lua)
 lua_after = '''
 require 'workarounds.goda_rsplug'.rebuild_if_moved 'filer'
 '''
