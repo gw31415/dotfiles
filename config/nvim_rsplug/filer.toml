@@ -2,6 +2,7 @@
 #   Go 側の設定 (使うドメイン): config/goda-filer/main.go
 #   ファイラのバッファのキー:   nvim/after/ftplugin/goda_filer.lua
 #   浮動ウィンドウ (<C-n>):     nvim/lua/filer_float.lua
+#   netrw の代わり:             nvim/lua/filer_hijack.lua
 # goda_filer#open で読み込む。require 'goda_filer' から読むと goda.vim が読まれないので使わない (rsplug#84)。
 # 読み込む前の goda-filer://{spec} (nvim goda-filer://local:~ やセッションの復元) はまだ開けない (rsplug#85)。
 [[plugins]]
@@ -9,6 +10,29 @@ repo = "gw31415/goda-filer.vim"
 depends = "goda.vim"
 on_func = ["goda_filer#open", "goda_filer#open_file"]
 lua_start = '''
+vim.keymap.set('n', '<C-n>', function () require 'filer_float'.toggle() end, { desc = 'goda-filer: 浮動ウィンドウ' })
+
+-- netrw・zipPlugin の代わり (どちらも lib.toml で止めてある): ディレクトリとアーカイブを goda-filer で開く
+local group = vim.api.nvim_create_augroup('goda_filer_hijack', {})
+vim.api.nvim_create_autocmd('BufEnter', {
+    group = group,
+    callback = function (a)
+        if vim.v.vim_did_enter == 1 then require 'filer_hijack'.open(a.buf) end
+    end,
+})
+vim.api.nvim_create_autocmd('VimEnter', {
+    group = group,
+    once = true,
+    callback = function () require 'filer_hijack'.startup() end,
+})
+-- アーカイブの中身 (バイナリ) は読まずに空のまま置き、上で開き直す
+vim.api.nvim_create_autocmd('BufReadCmd', {
+    group = group,
+    pattern = { '*.zip', '*.ZIP', '*.sqfs', '*.SQFS' },
+    callback = function () end,
+})
+'''
+lua_before = '''
 vim.g['goda_filer#config_dir'] = vim.fn.expand '~/.config/mise/config/goda-filer'
 
 -- 保存の確認を省く: 削除が無く、作成 5 件・移動 1 件・コピー 1 件までの小さな変更 (ステージなどの書き換えは何件でも)
@@ -21,7 +45,8 @@ vim.g.goda_filer_confirm = function (plan)
     end
     return false
 end
-
+'''
+lua_after = '''
 -- Git の変更の一覧 (gitstatus:) は全部開いた状態で出す
 vim.api.nvim_create_autocmd('User', {
     pattern = 'GodaFilerRead',
@@ -32,67 +57,6 @@ vim.api.nvim_create_autocmd('User', {
     end,
 })
 
-vim.keymap.set('n', '<C-n>', function () require 'filer_float'.toggle() end, { desc = 'goda-filer: 浮動ウィンドウ' })
-
--- netrw・zipPlugin の代わり (どちらも lib.toml で止めてある): ディレクトリとアーカイブを goda-filer で開く。
--- アーカイブは rclone の archive で読む (読むだけ)。読める形式は zip と squashfs。
-local group = vim.api.nvim_create_augroup('goda_filer_hijack', {})
-local archive_exts = { 'zip', 'sqfs' }
-
-local function spec_of(path)
-    if path == '' then return nil end
-    path = vim.fn.fnamemodify(path, ':p')
-    if vim.fn.isdirectory(path) == 1 then return 'local:' .. path end
-    local ext = (path:match '%.(%w+)$' or ''):lower()
-    if vim.tbl_contains(archive_exts, ext) and vim.fn.filereadable(path) == 1 then
-        return "rclone::archive,remote='" .. path:gsub("'", "''") .. "':"
-    end
-end
-
--- buf をそのウィンドウのまま goda-filer に読み替える (replace で <C-^> の戻り先が残る)
-local function hijack(buf)
-    local spec = vim.bo[buf].buftype == '' and spec_of(vim.api.nvim_buf_get_name(buf))
-    if not spec then return end
-    vim.schedule(function ()
-        local win = vim.api.nvim_buf_is_valid(buf) and vim.fn.bufwinid(buf) or -1
-        if win == -1 then return end
-        vim.api.nvim_win_call(win, function () vim.fn['goda_filer#open'](spec, { replace = buf }) end)
-    end)
-end
-
-vim.api.nvim_create_autocmd('BufEnter', {
-    group = group,
-    callback = function (a)
-        if vim.v.vim_did_enter == 1 then hijack(a.buf) end
-    end,
-})
-
--- 起動引数 (nvim . や nvim x.zip)。:restart ではセッションがファイラを戻すので、引数のバッファは消すだけ
--- (残すと同じ名前のバッファをセッションが作れない)。
-vim.api.nvim_create_autocmd('VimEnter', {
-    group = group,
-    once = true,
-    callback = function ()
-        local buf = vim.api.nvim_get_current_buf()
-        local name = vim.api.nvim_buf_get_name(buf)
-        if vim.v.startreason == 'restart' then
-            if spec_of(name) or vim.startswith(name, 'goda-filer://') then
-                vim.api.nvim_buf_delete(buf, { force = true })
-            end
-        else
-            hijack(buf)
-        end
-    end,
-})
-
--- アーカイブの中身 (バイナリ) は読まずに空のまま置き、上の hijack で開き直す
-local archive_patterns = {}
-for _, ext in ipairs(archive_exts) do
-    vim.list_extend(archive_patterns, { '*.' .. ext, '*.' .. ext:upper() })
-end
-vim.api.nvim_create_autocmd('BufReadCmd', { group = group, pattern = archive_patterns, callback = function () end })
-'''
-# rsplug は更新のたびに置き場所を変えるので、goda.vim の自動ビルドが更新に気付かないことがある (workarounds/goda_rsplug.lua)
-lua_after = '''
+-- rsplug は更新のたびに置き場所を変えるので、goda.vim の自動ビルドが更新に気付かないことがある (workarounds/goda_rsplug.lua)
 require 'workarounds.goda_rsplug'.rebuild_if_moved 'filer'
 '''
