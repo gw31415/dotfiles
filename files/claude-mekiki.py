@@ -21,6 +21,9 @@ BIN = "$HOME/.local/share/mise/installs/github-sahenjp-mekiki/latest/mekiki"
 
 
 def install():
+    # 本体が無いのに hook だけ足すと、Bash を使うたびに hook がエラーになる。
+    if not os.path.exists(os.path.expandvars(BIN)):
+        return "skipped (mekiki が入っていない。mise install のあとでもう一度)"
     try:
         with open(SETTINGS) as f:
             cfg = json.load(f)
