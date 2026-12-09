@@ -38,6 +38,12 @@ class WorkTest(unittest.TestCase):
     def test_idle(self):
         self.assertEqual(self.work([row(20, 10, "fish", "-fish", tty="ttys001")]), {})
 
+    def test_login_wrapper(self):
+        login = row(19, 10, "login", "login -fp x /opt/homebrew/bin/fish", tty="ttys001")
+        self.assertEqual(self.work([login, row(20, 19, "fish", "-fish", tty="ttys001")]), {})
+        w = self.work([login, row(20, 19, "fish", "-fish", tty="ttys001"), row(21, 20, "sleep", "sleep 9", tty="ttys001")])
+        self.assertEqual(set(w), {21})
+
     def test_foreground_command(self):
         w = self.work([row(20, 10, "fish", "-fish", tty="ttys001"), row(21, 20, "make", tty="ttys001", pgid=21)])
         self.assertEqual(set(w), {21})

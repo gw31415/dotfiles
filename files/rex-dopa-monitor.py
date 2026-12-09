@@ -59,6 +59,8 @@ CLAUDE_MARK_DIR = os.path.expanduser("~/Library/Caches/rex-dopa-monitor/claude")
 POLL_SECONDS = 2
 WORK_LINGER_SECONDS = 60
 SHELLS = {"sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh", "csh", "nu"}
+# 対話のシェルと同じく、それ自体は作業でなく、下を見るだけのもの (Rex は端末で /usr/bin/login からシェルを始める)。
+TRANSPARENT = {"login"}
 # 開いたまま入力を待つ対話プログラム。これ自体と、その下でシェルを通さずに動くもの (LSP・MCP サーバーなど) は
 # 作業と数えない。足すときは、入力待ちのあいだ何もしないものだけ。
 IGNORE = {
@@ -339,7 +341,7 @@ def work_processes(rows, uid):
                 for k in kids.get(pid, []):
                     visit(k, under, why)
                 return
-        if name in SHELLS and not command_mode(args):
+        if name in TRANSPARENT or (name in SHELLS and not command_mode(args)):
             for k in kids.get(pid, []):
                 visit(k, None, why)
         elif name in IGNORE:
