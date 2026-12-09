@@ -367,7 +367,8 @@ local LOCK = vim.fs.joinpath(vim.fn.stdpath 'cache', 'goda-rebuild.lock')
 local LOG = vim.fs.joinpath(vim.fn.stdpath 'log', 'goda-rebuild.log')
 
 --- 作り直しの印を取る (同時に開いている別の Neovim と重ならないように)。
---- 取った Neovim が死んでいれば取り直す。
+--- 取った Neovim が死んでいれば取り直す。pid がまだ無いのは、取った直後で書く前のこと
+--- (rsplug の新しい世代は開いている Neovim 全部が同時に拾う) なので、古くなければ取られているとみなす。
 ---@return boolean
 local function lock()
     for _ = 1, 2 do
@@ -377,7 +378,12 @@ local function lock()
         end
         local ok, lines = pcall(vim.fn.readfile, LOCK .. '/pid')
         local pid = ok and tonumber(lines[1])
-        if pid and vim.uv.kill(pid, 0) == 0 then return false end
+        if pid then
+            if vim.uv.kill(pid, 0) == 0 then return false end
+        else
+            local stat = vim.uv.fs_stat(LOCK)
+            if stat and os.time() - stat.mtime.sec < 60 then return false end
+        end
         vim.fn.delete(LOCK, 'rf')
     end
     return false
