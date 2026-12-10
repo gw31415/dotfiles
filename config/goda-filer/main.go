@@ -69,7 +69,7 @@ func main() {
 			// 補完は goda-filer の言語サーバーが ghq の backend.Completer に聞く (2026-12-10 Ama)。:e goda-filer://ghq: で開く。
 			// <CR> でリポジトリに入る (ghq:/絶対パス。中はローカルと同じに編集でき、- で木のオーナーに戻る)。
 			// リポジトリの行を local: などに貼って :w で .git ごとコピー (2026-12-10 Ama)。引数は ghq の domain の名前。
-			"ghq": ghq.Opener("ghq"),
+			"ghq": ghq.Opener("local"),
 		},
 		// A delete of a local file goes to the trash (leave it out for
 		// deletes for good).
