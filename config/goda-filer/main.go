@@ -14,9 +14,11 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"os"
 	"strings"
 
 	"github.com/Shougo/goda.vim/host"
+	"github.com/rclone/rclone/fs"
 
 	ghq "github.com/gw31415/goda-filer-ghq"
 	"github.com/gw31415/goda-filer.vim/backend"
@@ -86,8 +88,21 @@ func main() {
 	// このバイナリはマウント役にもなる (goda-filer.vim の docs/mount.md)。nvim/after/ftplugin/goda_filer.lua の gx が
 	// ローカルのパスの無い項目 (rclone・ssh・アーカイブ・gittree の中) をマウントして OS のアプリで開く (2026-12-08 Ama)。
 	// Mac は NFS (macFUSE は要らない)、OCI は FUSE (fuse3)。
+	rclonePasswordCommand()
 	mount.Run(opts.Backends, opts.Trashes...) // マウント役として起動されたときは戻らない
 	host.Main(godafiler.Plugin(opts))
+}
+
+// rclonePasswordCommand は暗号化した rclone.conf を開けるようにする。rclone のコマンドは RCLONE_PASSWORD_COMMAND を
+// --password-command のフラグとして読むが、ライブラリはフラグを持たないのでここで移す (rclonefs が RCLONE_CONFIG を読むのと同じ)。
+// パスワードを聞く (AskPassword) と端末ではなく Neovim との通信を読んでしまうので、聞かずに失敗させる。
+// Mac は config.macos.toml の [env] と files/zshenv がキーチェーンから読むコマンドを渡す (2026-12-10 Ama)。
+func rclonePasswordCommand() {
+	ci := fs.GetConfig(context.Background())
+	ci.AskPassword = false
+	if c := os.Getenv("RCLONE_PASSWORD_COMMAND"); c != "" {
+		_ = ci.PasswordCommand.Set(c)
+	}
 }
 
 // archiveReadOnly: rclone の archive (zip など) は書き込めないが、rclone はそれを知らせないので、

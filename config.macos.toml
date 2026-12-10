@@ -38,6 +38,9 @@ _.path = ["/opt/homebrew/bin"]
 # Secure Enclave の SSH 鍵 (sc_auth create-ctk-identity -k p-256-ne) を sk 鍵として使う。
 # OpenSSH は ~/.ssh/config の SecurityKeyProvider でも読むが、tssh はこの環境変数しか見ない。
 SSH_SK_PROVIDER = "/usr/lib/ssh-keychain.dylib"
+# 暗号化した rclone.conf のパスワードをキーチェーン (サービス名 rclone-config) から読む。rclone のコマンドも
+# goda-filer に組み込んだ rclone も使う。ng.app から開く Neovim 用に files/zshenv にも同じものを書く。
+RCLONE_PASSWORD_COMMAND = "security find-generic-password -s rclone-config -w"
 
 [dotfiles]
 "~/.config/ghostty" = { source = "config/ghostty", mode = "symlink" }

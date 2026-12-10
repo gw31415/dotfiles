@@ -19,3 +19,5 @@ path=(
 )
 typeset -U path
 export PATH
+# The password of the encrypted rclone.conf, from the Keychain (same as RCLONE_PASSWORD_COMMAND in config.macos.toml).
+export RCLONE_PASSWORD_COMMAND="security find-generic-password -s rclone-config -w"
