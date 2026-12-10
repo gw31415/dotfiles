@@ -60,6 +60,15 @@ Mac・OCI の Claude Code の起動時（files/claude-job-failures.py の Sessio
 | gw31415/ng | release-macos.yml（3 時間ごと・main への push・手動。Shougo/ng へのリベースと nightly） | rebase、build、sign、publish、check |
 | gw31415/amacSKK | release.yml（手動。mtgto/macSKK の最新リリースへのリベースとリリース） | rebase、build、sign、publish、cask、tap |
 
+## 点検
+
+仕組みが動くかは dotfiles の手動ワークフローで確かめる（OCI で）。`-f fail=true` でイシュー「定期ジョブの失敗: job-failure-selftest / boom」が開き、15 分以内にエージェントのコメントが付く。`-f fail=false` でそれが閉じる。
+
+```sh
+gh workflow run job-failure-selftest.yml -R gw31415/dotfiles -f fail=true
+gh workflow run job-failure-selftest.yml -R gw31415/dotfiles -f fail=false
+```
+
 ## 決まり
 
 - エージェント（dispatch の claude -p）は clone の中だけで動き、push しない。push はスクリプトがブランチ job-failure/<番号> にだけする。main を動かすのは Ama か、Ama と話しているセッション。

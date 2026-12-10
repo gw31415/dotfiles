@@ -64,11 +64,16 @@ jobs:
           excerpt() {
             # 失敗したジョブのログから、エラーらしい行と最後の行を拾う (時刻を外し、長さを抑える)。
             local id=$1 log
-            log=$(gh api "repos/${REPO}/actions/jobs/${id}/logs" 2>/dev/null | sed -E 's/^[0-9T:.-]+Z //') || return 0
+            # gh api はエスケープシーケンスを含む応答を出さないので curl で取る (-L の先へ Authorization は渡らない)。
+            log=$(curl -fsSL -H "Authorization: Bearer ${GH_TOKEN}" "${GITHUB_API_URL}/repos/${REPO}/actions/jobs/${id}/logs" \
+              | sed -E -e 's/\x1b\[[0-9;]*[A-Za-z]//g' -e 's/^[0-9T:.-]+Z //') || return 0
+            # 後片付けの行を避け、最後の ##[error] までの 30 行を出す。
+            local end
+            end=$(printf '%s\n' "${log}" | grep -n -F '##[error]' | tail -n 1 | cut -d: -f1) || true
             {
-              printf '%s\n' "${log}" | grep -E -i 'error|conflict|fatal|could not|failed|panic' | grep -v -E '^hint:' | tail -n 20
+              printf '%s\n' "${log}" | grep -E -i 'error|conflict|fatal|could not|failed|panic' | grep -v -E '^hint:' | tail -n 20 || true
               echo '…'
-              printf '%s\n' "${log}" | tail -n 30
+              printf '%s\n' "${log}" | head -n "${end:-1000000}" | tail -n 30
             } | cut -c1-300 | head -c 6000
           }
 
@@ -106,7 +111,7 @@ jobs:
                     echo "<details><summary>ログの抜粋 (job ${id})</summary>"
                     echo
                     echo '```'
-                    excerpt "${id}"
+                    excerpt "${id}" || true
                     echo '```'
                     echo
                     echo "</details>"
