@@ -53,6 +53,9 @@ RCLONE_PASSWORD_COMMAND = "security find-generic-password -s rclone-config -w"
 # amacSKK の設定とローマ字表 (kana-rule.conf は files/kana-rule.conf へのリンク。goda-skk・goda-anymotion も同じファイルを読む)。
 # amacSKK はサンドボックスの例外で ~/.config を読めるので、シンボリックリンクでよい。
 "~/.config/amacskk" = { source = "config/amacskk", mode = "symlink" }
+# Chrome の External Extensions。ファイル名の拡張機能をウェブストアから入れる (Mac では初回だけ Chrome が有効にするかを聞く)。
+# ファイルを消すと外れる。いまは Playwright Extension (下の tasks.chrome-mcp が使う) だけ。
+"~/Library/Application Support/Google/Chrome/External Extensions" = { source = "config/chrome-external-extensions", mode = "symlink" }
 
 # Brewfile 相当。Homebrew 本体を shell task から呼び出さず、
 # mise が宣言状態を検査して必要な package だけを導入する。
@@ -505,7 +508,7 @@ killall amacSKK 2>/dev/null || true
 '''
 
 # ふだんの Chrome (ログイン済みの Default プロファイル) を MCP で操作する (Playwright MCP の拡張機能モード)。
-# Chrome に Playwright Extension (Chrome ウェブストアの mmlmfjhmonkocbjadbfplnigmagldckm) が要る。
+# Chrome に Playwright Extension (Chrome ウェブストアの mmlmfjhmonkocbjadbfplnigmagldckm) が要る。上の [dotfiles] の External Extensions で入れる。
 # ★ 拡張のアイコンで出る PLAYWRIGHT_MCP_EXTENSION_TOKEN を ~/.config/playwright-mcp/extension-token (0600) に手で置く。
 #   無いと、つなぐたびに Chrome で承認が要る。拡張の Manage clients で作り直せるので控えない。
 # 待ち受けは Mac の tailnet のアドレスの :8931 だけ (/mcp)。tailnet の中からは認証なしで届く。
