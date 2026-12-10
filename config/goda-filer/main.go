@@ -60,7 +60,7 @@ func main() {
 			"mounts": mount.ListOpener(),
 			// ghq: は ghq の置き方 (~/ghq/host/owner/name) のリポジトリの木。行を足して owner/name と書き :w で clone、
 			// 行を消して :w でゴミ箱へ、<CR> で local: に開く。新しい行は GitHub から補完する (gh のトークン。
-			// レートリミットの中で聞く)。補完は下の ghq.Plugin() の言語サーバー (2026-12-10 Ama)。:e goda-filer://ghq: で開く。
+			// レートリミットの中で聞く)。補完は goda-filer の言語サーバーが ghq の backend.Completer に聞く (2026-12-10 Ama)。:e goda-filer://ghq: で開く。
 			"ghq": ghq.Opener("local"),
 		},
 		// A delete of a local file goes to the trash (leave it out for
@@ -78,7 +78,7 @@ func main() {
 	// ローカルのパスの無い項目 (rclone・ssh・アーカイブ・gittree の中) をマウントして OS のアプリで開く (2026-12-08 Ama)。
 	// Mac は NFS (macFUSE は要らない)、OCI は FUSE (fuse3)。
 	mount.Run(opts.Backends, opts.Trashes...) // マウント役として起動されたときは戻らない
-	host.Main(godafiler.Plugin(opts), ghq.Plugin())
+	host.Main(godafiler.Plugin(opts))
 }
 
 // archiveReadOnly: rclone の archive (zip など) は書き込めないが、rclone はそれを知らせないので、
