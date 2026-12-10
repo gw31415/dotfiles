@@ -24,6 +24,8 @@ gw31415/herdr-dopa-monitor の Rex 版。Rex にはプラグインの仕組み�
     を読む zsh -c。claude の子で、自分のセッションを作る) とその下。
   - 親が終わって launchd に引き取られたジョブ (親が 1、プロセスグループの長がもういない)。nohup・disown の残り。
   - Cowork の VM (Virtualization.framework の VirtualMachine)。
+  - このうち親の終わったジョブと claude の Bash の下は、CPU を STALE_SECONDS (30 分) 使っていなければ止まっている
+    とみなして数えない (出力を待ったまま固まったパイプの tail などで、いつまでも持ち続けないため)。
 - Claude Code の応答中: files/claude-awake-hook.py が UserPromptSubmit で書く印 (CLAUDE_MARK_DIR) と、
   その記録 (transcript) の末尾を読み、Stop hook が全部終わったしるし (stop_hook_summary) の後に会話が
   続いていなければ応答は終わった、と判断する。印を書いた時より後にまだ何も書かれていなければ応答中。
@@ -53,10 +55,15 @@ DOPA_SOCK = os.environ.get("DOPA_SOCK", "/var/run/dopa/control.sock")
 REMOTE_LABEL_PREFIX = ("claude-", "mcp-")
 LINGER_SECONDS = 300
 RECONCILE_SECONDS = 120
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 ACK_FILE = os.path.expanduser("~/Library/Caches/rex-dopa-monitor/working")
 CLAUDE_MARK_DIR = os.path.expanduser("~/Library/Caches/rex-dopa-monitor/claude")
 POLL_SECONDS = 2
+# 残ったジョブ (STALE_KINDS の理由で数えたもの) は、CPU をこれだけ使わなければ止まっているとみなして数えない。
+# CPU を使い直せば次の見回りでまた数える。
+STALE_SECONDS = 30 * 60
+STALE_KINDS = ("orphan:", "claude:")
+LOG_FILE = os.path.expanduser("~/Library/Logs/rex-dopa-monitor.log")
 WORK_LINGER_SECONDS = 60
 SHELLS = {"sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh", "csh", "nu"}
 # 対話のシェルと同じく、それ自体は作業でなく、下を見るだけのもの (Rex は端末で /usr/bin/login からシェルを始める)。
@@ -74,7 +81,13 @@ SNAPSHOT = "/.claude/shell-snapshots/"
 
 
 def log(*args):
-    print(time.strftime("%Y-%m-%d %H:%M:%S"), *args, flush=True)
+    """LOG_FILE に足す。毎回開き直すので、消されても次の行で作り直す。"""
+    line = " ".join([time.strftime("%Y-%m-%d %H:%M:%S")] + [str(a) for a in args]) + "\n"
+    try:
+        with open(LOG_FILE, "a") as f:
+            f.write(line)
+    except OSError:
+        print(line, end="", flush=True)
 
 
 class Dopa:
@@ -375,6 +388,39 @@ def work_processes(rows, uid):
     return work
 
 
+def cpu_times():
+    """{pid: ps の time (CPU を使った時間の文字列)}。比べるだけなので文字列のまま。"""
+    out = subprocess.run(["ps", "-A", "-o", "pid=,time="], capture_output=True, text=True, timeout=20).stdout
+    cpu = {}
+    for line in out.splitlines():
+        f = line.split()
+        if len(f) == 2:
+            cpu[int(f[0])] = f[1]
+    return cpu
+
+
+def drop_stale(procs, cpu, track, now):
+    """残ったジョブのうち、STALE_SECONDS の間 CPU を使っていないものを除く。
+
+    track は {pid: (CPU の時間, 最後に変わった時刻, 止まったと記録済みか)} で、呼ぶたびに書き換える。
+    初めて見たときを変わった時刻とする。返り値は (残す procs, 今回はじめて止まったとみなした {pid: 理由})。"""
+    kept, newly = {}, {}
+    for pid, why in procs.items():
+        c = cpu.get(pid)
+        old = track.get(pid)
+        if old is None or old[0] != c:
+            old = track[pid] = (c, now, False)
+        if why.startswith(STALE_KINDS) and now - old[1] >= STALE_SECONDS:
+            if not old[2]:
+                newly[pid] = why
+                track[pid] = (old[0], old[1], True)
+            continue
+        kept[pid] = why
+    for pid in [p for p in track if p not in procs]:
+        del track[pid]
+    return kept, newly
+
+
 def transcript_working(path, size0):
     """記録の size0 より後を読み、まだ応答中か。印より後に会話が何も無ければ応答中 (始まったところ)。"""
     try:
@@ -436,10 +482,16 @@ def claude_sessions(rows):
 def proc_loop(mon):
     """POLL_SECONDS ごとにプロセスと Claude Code の応答を読む。印が書かれたらすぐ読む (hook が ack を待つので)。"""
     uid = os.getuid()
+    track = {}
     while True:
         try:
             rows = ps_rows()
-            mon.set_procs(work_processes(rows, uid), claude_sessions(rows))
+            procs, stale = drop_stale(work_processes(rows, uid), cpu_times(), track, time.monotonic())
+            if stale:
+                by = {r[0]: r for r in rows}
+                log("stale (CPU を", STALE_SECONDS // 60, "分使っていないので数えない):",
+                    [f"{pid} {by[pid][6][:80]}" for pid in sorted(stale) if pid in by])
+            mon.set_procs(procs, claude_sessions(rows))
         except Exception as e:
             log("process scan failed:", e)
         try:

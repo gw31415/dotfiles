@@ -30,7 +30,7 @@ lean SleepGuard.lean   # 何も出ずに終われば全部通っている
 | `Step.gate` / `gateFail` | rex_exec と hook のゲート: ack ファイルに自分の id があり、1 行目の pid の monitor が生きているのを見てから進む。10 秒で見えなければ rex_exec は exit 125、hook は exit 2 でプロンプトを止める |
 | `Step.spawn` / `exitProc` / `mainDone` / `finish` | 印のある作業が子を残す / プロセスが終わる / 本体が終わる / 残りが 0 になって印が消える (Claude は Stop hook の後の `stop_hook_summary`) |
 | `Step.userStart` | 人が端末で打つ。キー入力は macOS のアイドルの時計を戻す |
-| `Step.procSpawn` / `procExit` | 生きているプロセスか、走っている作業からプロセスが生まれる / 終わる |
+| `Step.procSpawn` / `procExit` | 生きているプロセスか、走っている作業からプロセスが生まれる / 終わる。残ったジョブと claude の Bash の下が CPU を 30 分使わず固まったとみなされて数えられなくなるのも、作業の集合から抜けるので `procExit` (`drop_stale`) |
 | `Step.inputExpire` | 入力からの時間が過ぎる (見えていないプロセスがあると過ぎない、と置く。2 秒 < 1 分) |
 | `Step.sleep` / `wake` | dopa を持たず入力の直後でもないときだけ寝られる / 起きる |
 | `handle` | `wake.go` の `awaken` (probe = `rex whoami` 6 秒、wake = iwd-homectl の `wake-mac`、2 秒おきに 45 秒まで probe) |
@@ -44,14 +44,16 @@ lean SleepGuard.lean   # 何も出ずに終われば全部通っている
 3. **rex-dopa-monitor が生きている**。落ちると dopa は外れ、launchd が起こし直すまでは持たない。hook とゲートは通る時点の monitor の生死しか見ない (落ちている間は Claude のプロンプトが止まるので気づける)。
 4. Rex は記録を出した sh が生きている間は記録を持つ。**Rex サーバーが落ちる**と記録は消えるが、残ったプロセスは孤児として見回りが拾う。
 5. 作業でないと置いたもの: 対話シェル (fish・zsh などで `-c` もスクリプトも無いもの)、`login`、`IGNORE` に書いた対話のプログラム (nvim・less・man・top・lazygit・hunk・claude など) 自身。**これらが入力なしで長い仕事をしても数えない**。その中からシェルを通して走らせたもの (nvim の `:make`・`:terminal`、Claude の Bash) は数える。
-6. Claude デスクトップの Code のセッションも `~/.claude/settings.json` の hook を読む (transcript に entrypoint claude-desktop として同じ形で残ることから。デスクトップで実際に走らせての確認はまだ)。transcript の書式 (`stop_hook_summary`・`[Request interrupted by user`) は Claude Code の版が変わると崩れうる。
-7. Cowork の VM のプロセス名は `com.apple.Virtualization.VirtualMachine` (実物はまだ見ていない)。
-8. 寝ている Mac は 6 秒以内に `rex whoami` に答えない。
+6. 固まったとみなしたもの: 残ったジョブ (親の終わったもの) と claude の Bash の下は、CPU を 30 分 (STALE_SECONDS) 使っていなければ何もしていないとみなす。CPU を使い直すと、印も入力もない所から作業が始まるのと同じで、次の見回り (2 秒) で数え直す。Rex の端末で手で動かしたものと Cowork の VM には当てない。
+7. Claude デスクトップの Code のセッションも `~/.claude/settings.json` の hook を読む (transcript に entrypoint claude-desktop として同じ形で残ることから。デスクトップで実際に走らせての確認はまだ)。transcript の書式 (`stop_hook_summary`・`[Request interrupted by user`) は Claude Code の版が変わると崩れうる。
+8. Cowork の VM のプロセス名は `com.apple.Virtualization.VirtualMachine` (実物はまだ見ていない)。
+9. 寝ている Mac は 6 秒以内に `rex whoami` に答えない。
 
 ## まだ残る道 (この仕組みでは防がない)
 
 - **`setsid`・二重 fork・`launchctl`・`open`・`brew services`** で端末とプロセスの木から抜け、親が launchd になっても自分のプロセスグループの先頭が生きているもの。
 - 入力も印もない所から見回りの隙 (2 秒) に生まれて、その隙に終わるもの。
+- `nohup sh -c 'sleep 3600; …'` のように、残ったジョブや claude の Bash が 30 分より長く CPU を使わずに時間を待つもの (30 分で数えなくなり、その間に寝ると待ちが延びる)。
 - Claude デスクトップの remote-tools-device の呼び出し (アプリ自身の電源の扱いに任せる)。relay の `rex` 系以外の道具 (`http_request`・`ssh_exec` など) と、OCI から直接 `rex -S mac` を打つもの。
 - 強制スリープ、電源断。
 

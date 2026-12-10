@@ -133,6 +133,50 @@ class WorkTest(unittest.TestCase):
         self.assertTrue(rdm.command_mode("fish --command ls"))
 
 
+class StaleTest(unittest.TestCase):
+    S = rdm.STALE_SECONDS
+
+    def test_stuck_orphan_dropped_once(self):
+        # 2026-12-10: 固まった nvim の出力を待つ tail が親の終わったジョブとして残り、dopa を 12 時間持った
+        track = {}
+        procs = {10: "orphan:tail"}
+        kept, new = rdm.drop_stale(procs, {10: "0:00.00"}, track, 0)
+        self.assertEqual(kept, procs)
+        kept, new = rdm.drop_stale(procs, {10: "0:00.00"}, track, self.S - 1)
+        self.assertEqual(kept, procs)
+        kept, new = rdm.drop_stale(procs, {10: "0:00.00"}, track, self.S)
+        self.assertEqual((kept, new), ({}, {10: "orphan:tail"}))
+        kept, new = rdm.drop_stale(procs, {10: "0:00.00"}, track, self.S + 2)
+        self.assertEqual((kept, new), ({}, {}))  # 記録は一度だけ
+
+    def test_busy_job_kept(self):
+        track = {}
+        for t in range(0, self.S * 2, 60):
+            kept, _ = rdm.drop_stale({10: "orphan:make"}, {10: f"0:{t:05d}"}, track, t)
+        self.assertEqual(kept, {10: "orphan:make"})
+
+    def test_resumes_when_cpu_moves(self):
+        track = {}
+        rdm.drop_stale({10: "claude:bash"}, {10: "0:01.00"}, track, 0)
+        kept, _ = rdm.drop_stale({10: "claude:bash"}, {10: "0:01.00"}, track, self.S)
+        self.assertEqual(kept, {})
+        kept, _ = rdm.drop_stale({10: "claude:bash"}, {10: "0:01.05"}, track, self.S + 2)
+        self.assertEqual(kept, {10: "claude:bash"})
+
+    def test_rex_and_vm_never_stale(self):
+        track = {}
+        procs = {10: "rex:sleep", 11: "cowork-vm"}
+        rdm.drop_stale(procs, {10: "0:00.00", 11: "0:00.00"}, track, 0)
+        kept, _ = rdm.drop_stale(procs, {10: "0:00.00", 11: "0:00.00"}, track, self.S * 10)
+        self.assertEqual(kept, procs)
+
+    def test_forgets_gone_pids(self):
+        track = {}
+        rdm.drop_stale({10: "orphan:x"}, {10: "0:00.00"}, track, 0)
+        rdm.drop_stale({}, {}, track, 1)
+        self.assertEqual(track, {})
+
+
 class TranscriptTest(unittest.TestCase):
     def write(self, entries):
         f = tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False)
