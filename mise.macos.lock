@@ -45,6 +45,17 @@ checksum_source = "mise-versions"
 url = "https://github.com/gw31415/wakepi/releases/download/v0.7.1/WakepiScreenlock.app.zip"
 url_api = "https://api.github.com/repos/gw31415/wakepi/releases/assets/841826322"
 
+[[tools."github:haru-036/file-view"]]
+version = "0.1.0"
+backend = "github:haru-036/file-view"
+specifiers = ["0.1.0"]
+unsupported_platforms = ["linux-arm64"]
+
+[tools."github:haru-036/file-view"."platforms.macos-arm64"]
+checksum = "sha256:6cfc107774c0967e28a35c9698d64852616131fcddec8cec97e5ec10599bf2da"
+url = "https://github.com/haru-036/file-view/releases/download/v0.1.0/FileView-0.1.0-macos-arm64.zip"
+url_api = "https://api.github.com/repos/haru-036/file-view/releases/assets/859588084"
+
 [[tools."github:ttkb-oss/dedup"]]
 version = "0.0.6"
 backend = "github:ttkb-oss/dedup"
