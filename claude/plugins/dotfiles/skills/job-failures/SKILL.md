@@ -59,6 +59,7 @@ Mac・OCI の Claude Code の起動時（files/claude-job-failures.py の Sessio
 |---|---|---|
 | gw31415/ng | release-macos.yml（3 時間ごと・main への push・手動。Shougo/ng へのリベースと nightly） | rebase、build、sign、publish、check |
 | gw31415/amacSKK | release.yml（6 時間ごとと手動。mtgto/macSKK の最新リリースへのリベースと、中身が変わったときだけのリリース） | rebase、build、sign、publish、cask、tap |
+| gw31415/dotfiles | OCI の disk-tidy（1 時間ごと、oci/disk-tidy/run。GitHub Actions ではなく OCI のタイマーが自分でイシューを開閉する） | ディスクの空き（使用 90% 以上で開き、下回れば閉じる） |
 
 ## 点検
 

@@ -212,6 +212,21 @@ description = "Every 5 minutes: Rex sessions that Claude left behind"
 on_calendar = "*-*-* *:00/5:00"
 unit = "rex-reap"
 
+# OCI のディスクを 1 時間ごとに片付け、使用が 90% 以上ならイシューで知らせる (oci/disk-tidy/run の先頭)。
+# 道具の一時フォルダ (~/.cache/pkg/tmp-*) と mise の使われていない版を消す。2026-12-10 に一杯になり relay が止まった。
+[bootstrap.linux.systemd.units.disk-tidy]
+description = "Tidy the disk and report when it fills up"
+exec_start = "/bin/bash {{ env.HOME }}/.config/mise/oci/disk-tidy/run"
+environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
+working_directory = "{{ env.HOME }}"
+start = false
+wanted_by = []
+
+[bootstrap.linux.systemd.units.disk-tidy-timer]
+description = "Every hour: tidy the disk"
+on_calendar = "*-*-* *:43:00"
+unit = "disk-tidy"
+
 # Tunnel rex-oci のレプリカ (config.toml の tasks."mcp-bridge:tunnel")。~/.config/mcp-bridge/ の tunnel.json・tunnel.yml は手で置く。
 # cloudflared は /usr/local/bin (apt)。
 [bootstrap.linux.systemd.units.mcp-bridge-tunnel]

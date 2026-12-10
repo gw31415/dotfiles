@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# OCI のディスクを 1 時間ごとに片付け、空きが減ったら job-failure のイシューで知らせる。
+# config.oci.toml の disk-tidy (タイマー) から呼ぶ。dotfiles:job-failures スキル。
+#
+# 2026-12-10 にディスクが一杯になり tailnet-relay が起動できなくなった。埋めていたのは、
+# 誰も片付けないまま増えたもの (道具の一時フォルダ、mise の古い版、キャッシュ) だった。
+#
+# - ~/.cache/pkg/tmp-*: 何かの道具が rg を取り出すたびに残す一時フォルダ (1 つ 6M、多い日は 1 日 270 個)。
+#   1 日より古いものを消す。中身は取り出し直されるので消してよい。
+# - mise prune: どの設定からも使われていない mise のツールの版を消す。
+# - 使用が LIMIT% 以上なら、dotfiles にイシュー「定期ジョブの失敗: oci disk-tidy / ディスクの空き」を開き
+#   (開いていればコメントを足し)、このジョブも失敗にする。下回ればイシューを閉じる。
+#   dotfiles は public なので、イシューには使用率だけを書き、フォルダ名は書かない。
+#
+# 何が場所を取っているかは OCI で: sudo du -xh --max-depth=3 / 2>/dev/null | sort -h | tail -20
+# 手で動かす: systemctl --user start dev.mise.disk-tidy / journalctl --user -u dev.mise.disk-tidy
+set -uo pipefail
+
+limit=${LIMIT:-90}
+repo=gw31415/dotfiles
+title="定期ジョブの失敗: oci disk-tidy / ディスクの空き"
+
+before=$(df --output=pcent / | tail -1 | tr -dc 0-9)
+find "$HOME/.cache/pkg" -mindepth 1 -maxdepth 1 -name 'tmp-*' -type d -mtime +0 -exec rm -rf {} + 2>/dev/null
+mise prune -y >/dev/null 2>&1 || echo "disk-tidy: mise prune が失敗した"
+use=$(df --output=pcent / | tail -1 | tr -dc 0-9)
+avail=$(df -h --output=avail / | tail -1 | tr -d ' ')
+echo "disk-tidy: 使用 ${before}% → ${use}% (空き ${avail})"
+
+num=$(gh issue list -R "$repo" --label job-failure --state open --limit 50 --json number,title \
+  --jq ".[] | select(.title == \"$title\") | .number" | head -1)
+
+if [ "$use" -ge "$limit" ]; then
+  body="OCI (oci-ama-private-work) のディスクの使用が ${use}% (空き ${avail}) で、${limit}% 以上のまま。
+一時フォルダと mise の古い版は消したうえでこの値。何が場所を取っているかは OCI で:
+\`sudo du -xh --max-depth=3 / 2>/dev/null | sort -h | tail -20\`
+(oci/disk-tidy/run、$(date -u +%FT%TZ))"
+  if [ -n "$num" ]; then
+    gh issue comment -R "$repo" "$num" --body "$body" >/dev/null
+  else
+    gh issue create -R "$repo" --label job-failure --title "$title" --body "$body" >/dev/null
+  fi
+  echo "disk-tidy: ${limit}% 以上なのでイシューで知らせた"
+  exit 1
+fi
+
+if [ -n "$num" ]; then
+  gh issue close -R "$repo" "$num" --comment "使用が ${use}% (空き ${avail}) に下がった。" >/dev/null
+  echo "disk-tidy: イシュー #${num} を閉じた"
+fi
