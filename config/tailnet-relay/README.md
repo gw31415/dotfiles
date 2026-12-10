@@ -31,6 +31,11 @@ claude.ai のように tailnet に入っていないクライアントから、t
 - `-wake mac=iwd-homectl:wake-mac`: `rex`・`rex_exec`・`rex_file_read`・`rex_file_write` は、mac に届ける前に `rex whoami` で確かめる (6 秒)。答えなければ iwd-homectl の `wake-mac` (Pi が USB でキーを押す) を送り、45 秒まで待つ。それでも答えなければ何もせずにエラーを返す。
 - 漏れが無いことの証明 (Lean 4) と、証明の外に置いた前提は [`proof/`](proof/README.md)。
 
+## 後始末 (セッションを残さない)
+
+- `rex_exec` は、コマンドが終われば自分の端末 (セッションか、`session` を渡したときはタブ) を閉じる。閉じられなかったとき (呼び出しが取り消された、終わった直後に Mac が寝た) と、待ちきれずに返ったときは、relay の中の見張り (`reapWhenDone`) が終わりを待ち、出力を `/tmp/rex_exec-<label>.log` に残してから閉じる。Mac が寝て届かない間は、消えたと決めつけずに待ち続ける (12 時間まで)。
+- 見張りは relay の中にしか無いので、relay の再起動で消える。その取りこぼしと、`rex new` で開いたまま会話が消し忘れたものは、各 Rex ホストで 5 分ごとに動く rex-reap (`files/rex-reap.py`、OCI は systemd の timer、Mac は launchd の agent) が消す。ラベルが `claude-` のセッションのうち、どのペインも終わったものは 2 分、プロンプトのまま変わらないものは 60 分で消し、動いているものと `claude-` 以外には触らない。
+
 ## 道具
 
 | 名前 | すること |

@@ -467,6 +467,18 @@ throttle_interval = 30
 stdout_path = "~/Library/Logs/rex-dopa-monitor.err.log"
 stderr_path = "~/Library/Logs/rex-dopa-monitor.err.log"
 
+# Claude が開いた Rex のセッション (ラベルが claude-) の取りこぼしを 5 分ごとに消す (files/rex-reap.py の先頭)。
+# OCI は config.oci.toml の同じ名前の unit。寝ている間は動かず、起きたときに取り戻す。記録は ~/Library/Logs/rex-reap.log。
+[bootstrap.macos.launchd.agents.rex-reap]
+program = "/bin/bash"
+args = ["-c", "exec python3 \"$HOME/.config/mise/files/rex-reap.py\""]
+environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/bin:/bin" }
+working_directory = "~"
+run_at_load = true
+start_interval = 300
+stdout_path = "~/Library/Logs/rex-reap.log"
+stderr_path = "~/Library/Logs/rex-reap.log"
+
 # amacSKK (macSKK の EGDP 対応のフォーク github.com/gw31415/amacSKK) は [bootstrap.hooks.post-packages] で cask gw31415/tap/amacskk として入れる。
 # リリースはフォークの Actions (release.yml、手動起動) が upstream の最新リリースに追従して作り、
 # amacSKK の release.yml は 6 時間ごとに本流の新しいリリースへ追従してリリースする。入力メニューは追従待ち・新しいビルド・Actions の失敗を知らせる。

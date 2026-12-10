@@ -189,7 +189,7 @@ func (r *relay) rexExec(ctx context.Context, a args) ([]content, error) {
 				reap()
 				return text(clip(result) + fmt.Sprintf("\n[%d process(es) it started are still running; the terminal stays open and keeps the host awake until they end, then it is closed and its output saved to %s on %s (read it with rex_file_read)]", n, log, server)), nil
 			}
-			r.rexRun(ctx, server, "", t.remove()...)
+			r.removeOrReap(ctx, t, marker, label)
 			return text(clip(result)), nil
 		}
 		if !time.Now().Before(deadline) {
@@ -342,7 +342,8 @@ func reapLog(label string) string {
 }
 
 // reapFor bounds how long the relay watches a session that rex_exec returned
-// from early; one still running after that is left to the rex-cleanup skill.
+// from early; one still running after that, and every one a restart of the
+// relay dropped, is left to rex-reap (files/rex-reap.py on each Rex host).
 const reapFor = 12 * time.Hour
 
 // reapWhenDone removes a session or tab that rex_exec stopped waiting for as
@@ -362,7 +363,11 @@ func (r *relay) reapWhenDone(t execTerm, marker, logPath string) {
 		case err != nil && ctx.Err() != nil:
 			return
 		case err == nil && code != 0:
-			return // the terminal is gone: someone already removed it
+			// capture also fails when the host cannot be reached (a Mac that went
+			// to sleep once the work ended), so stop only when it is really gone.
+			if r.termGone(ctx, t) {
+				return
+			}
 		case err == nil:
 			result, ok := exitResult(out, marker)
 			if !ok {
@@ -370,11 +375,12 @@ func (r *relay) reapWhenDone(t execTerm, marker, logPath string) {
 			}
 			if ok {
 				if err := r.saveOnHost(ctx, t.server, logPath, result); err != nil {
-					fmt.Fprintf(os.Stderr, "rex_exec: keeping %s on %s, its output could not be saved: %v\n", t.label, t.server, err)
+					fmt.Fprintf(os.Stderr, "rex_exec: keeping %s on %s for now, its output could not be saved: %v\n", t.label, t.server, err)
+					break
+				}
+				if code, _, err := r.rexRun(ctx, t.server, "", t.remove()...); err == nil && code == 0 || r.termGone(ctx, t) {
 					return
 				}
-				r.rexRun(ctx, t.server, "", t.remove()...)
-				return
 			}
 		}
 		select {
@@ -383,6 +389,62 @@ func (r *relay) reapWhenDone(t execTerm, marker, logPath string) {
 		case <-time.After(5 * time.Second):
 		}
 	}
+}
+
+// removeOrReap removes the terminal of a command that has ended. When that
+// does not get through (the call was cancelled, or a Mac went to sleep as soon
+// as the work ended), the reaper keeps trying instead of leaving it behind.
+func (r *relay) removeOrReap(ctx context.Context, t execTerm, marker, label string) {
+	if code, _, err := r.rexRun(ctx, t.server, "", t.remove()...); err == nil && code == 0 {
+		return
+	}
+	go r.reapWhenDone(t, marker, reapLog(label))
+}
+
+// termGone reports whether the session (or, for a tab, the tab) no longer
+// exists. It is false whenever the host does not answer.
+func (r *relay) termGone(ctx context.Context, t execTerm) bool {
+	code, out, err := r.rexRun(ctx, t.server, "", "ls", "--json")
+	if err != nil || code != 0 {
+		return false
+	}
+	var ls struct {
+		Sessions []struct {
+			ID    string `json:"session_id"`
+			Label string `json:"label"`
+		} `json:"sessions"`
+	}
+	if json.Unmarshal([]byte(out), &ls) != nil {
+		return false
+	}
+	found := false
+	for _, s := range ls.Sessions {
+		if s.ID == t.session || s.Label == t.session {
+			found = true
+		}
+	}
+	if !found || t.window == "" {
+		return !found
+	}
+	code, out, err = r.rexRun(ctx, t.server, "", "session", "inspect", t.session, "--json")
+	if err != nil || code != 0 {
+		return false
+	}
+	var si struct {
+		Windows []struct {
+			ID    string `json:"window_id"`
+			Label string `json:"label"`
+		} `json:"windows"`
+	}
+	if json.Unmarshal([]byte(out), &si) != nil {
+		return false
+	}
+	for _, w := range si.Windows {
+		if w.ID == t.window || w.Label == t.window {
+			return false
+		}
+	}
+	return true
 }
 
 // exitedWithout reports a terminal whose command ended without printing the

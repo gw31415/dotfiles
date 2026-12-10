@@ -195,6 +195,23 @@ description = "Every 15 minutes: job-failure issues"
 on_calendar = "*-*-* *:07,22,37,52:00 Asia/Tokyo"
 unit = "job-failure-dispatch"
 
+# Claude が開いた Rex のセッション (ラベルが claude-) の取りこぼしを 5 分ごとに消す (files/rex-reap.py の先頭)。
+# コマンドが終わったものは 2 分、プロンプトのまま変わらないものは 60 分で消し、動いているものと claude- 以外には触らない。
+# rex_exec の後始末は tailnet-relay の中の見張りなので、relay の再起動や Mac のスリープで抜けたものをここで拾う。
+# Mac は config.macos.toml の同じ名前の agent。記録は journalctl --user -u dev.mise.rex-reap。
+[bootstrap.linux.systemd.units.rex-reap]
+description = "Remove Rex sessions that Claude left behind"
+exec_start = "/usr/bin/python3 {{ env.HOME }}/.config/mise/files/rex-reap.py"
+environment = { PATH = "/usr/local/bin:/usr/bin:/bin" }
+working_directory = "{{ env.HOME }}"
+start = false
+wanted_by = []
+
+[bootstrap.linux.systemd.units.rex-reap-timer]
+description = "Every 5 minutes: Rex sessions that Claude left behind"
+on_calendar = "*-*-* *:00/5:00"
+unit = "rex-reap"
+
 # Tunnel rex-oci のレプリカ (config.toml の tasks."mcp-bridge:tunnel")。~/.config/mcp-bridge/ の tunnel.json・tunnel.yml は手で置く。
 # cloudflared は /usr/local/bin (apt)。
 [bootstrap.linux.systemd.units.mcp-bridge-tunnel]
