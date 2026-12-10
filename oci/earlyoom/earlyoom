@@ -1,2 +1,5 @@
 # 2026-12-03: メモリ枯渇でのハング対策
-EARLYOOM_ARGS="-m 5 -s 10 -r 3600 --avoid '^(init|systemd|systemd-.*|sshd|tailscaled|cloudflared)$' --prefer '^(rustc|cc1|cc1plus|ld|lld|mold|clang|mbx|cargo|ffmpeg|java)$'"
+# 2026-12-10: -m 5 だと強制終了 (SIGKILL) は空き 2.5% からで、SIGTERM を無視した
+#   nvim が空き 3〜4% のまま居座ってサーバーが固まった。-m 10,5 で空き 10% で
+#   SIGTERM、5% で SIGKILL を送る。
+EARLYOOM_ARGS="-m 10,5 -s 10 -r 3600 --avoid '^(init|systemd|systemd-.*|sshd|tailscaled|cloudflared)$' --prefer '^(rustc|cc1|cc1plus|ld|lld|mold|clang|mbx|cargo|ffmpeg|java)$'"
