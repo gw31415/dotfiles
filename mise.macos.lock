@@ -73,3 +73,12 @@ url_api = "https://api.github.com/repos/ttkb-oss/dedup/releases/assets/134628402
 checksum = "blake3:91b767ab1efc1fa66caabbec815fa813a93cef70780c4714084ee3b69d83d8e5"
 url = "https://github.com/ttkb-oss/dedup/releases/download/release-0.0.6/dedup-0.0.6.tar.xz"
 url_api = "https://api.github.com/repos/ttkb-oss/dedup/releases/assets/134628402"
+
+[[tools."npm:@playwright/mcp"]]
+version = "0.0.86"
+aube = { path = "locks/mise.macos/npm-playwright-mcp/0.0.86", digest = "sha256:833a668722c5306dad6fb5374fd25e1030dffdb6d62103aac502ab69576d7dd7" }
+backend = "npm:@playwright/mcp"
+specifiers = ["0.0.86"]
+
+[tools."npm:@playwright/mcp".provenance]
+repository = "github.com/microsoft/playwright-mcp"

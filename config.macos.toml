@@ -11,6 +11,8 @@
 "github:gw31415/wakepi" = { version = "0.7.1", strip_components = 0 }
 # Tunnel rex-oci のレプリカ (下の launchd agent mcp-bridge-tunnel) が使う。OCI は apt の cloudflared。
 cloudflared = "latest"
+# ふだんの Chrome を操作する MCP サーバー (下の tasks.chrome-mcp)。mekiki で確かめた版に固定する。
+"npm:@playwright/mcp" = "0.0.86"
 
 # FileView (ファイルビューア。公証済みの .app を非公開リポジトリの Release から gh の認証で取る)。
 # mise の展開先から ~/Applications に写す。版を上げると postinstall がまた写す。
@@ -501,3 +503,38 @@ rm -rf "$dest"
 ditto "$app" "$dest"
 killall amacSKK 2>/dev/null || true
 '''
+
+# ふだんの Chrome (ログイン済みの Default プロファイル) を MCP で操作する (Playwright MCP の拡張機能モード)。
+# Chrome に Playwright Extension (Chrome ウェブストアの mmlmfjhmonkocbjadbfplnigmagldckm) が要る。
+# ★ 拡張のアイコンで出る PLAYWRIGHT_MCP_EXTENSION_TOKEN を ~/.config/playwright-mcp/extension-token (0600) に手で置く。
+#   無いと、つなぐたびに Chrome で承認が要る。拡張の Manage clients で作り直せるので控えない。
+# 待ち受けは Mac の tailnet のアドレスの :8931 だけ (/mcp)。tailnet の中からは認証なしで届く。
+# claude.ai からの入口は https://chrome.amas.dev/mcp: OCI の Tunnel tailnet-relay に経路を足して amacbook:8931 へ流し、
+# Access アプリ chrome (self_hosted、managed OAuth) が認証する (Access の JWT は cloudflared が確かめる)。
+# MCP ポータル mcp.amas.dev に上流 mac-chrome として載せている。作り直し方は config/tailnet-relay/README.md の Cloudflare 側。
+# 操作するタブはタブグループ「Claude」にまとまり、接続が切れたグループは灰色で残り、次の接続でそのグループを選べば続きから使える。
+# Mac が寝ている間は答えない。
+[tasks.chrome-mcp]
+description = "Run Playwright MCP attached to the everyday Chrome through the Playwright Extension"
+run = '''
+set -eu
+tok="$HOME/.config/playwright-mcp/extension-token"
+if [ -r "$tok" ]; then PLAYWRIGHT_MCP_EXTENSION_TOKEN="$(cat "$tok")"; export PLAYWRIGHT_MCP_EXTENSION_TOKEN; fi
+ip="$(tailscale ip -4)"
+exec playwright-mcp --extension --browser chrome --background \
+  --session-name Claude \
+  --host "$ip" --port 8931 --allowed-hosts "$ip,chrome.amas.dev" \
+  --output-dir "${XDG_CACHE_HOME:-$HOME/.cache}/playwright-mcp"
+'''
+
+# 上の tasks.chrome-mcp の常駐。tailscale (nix-darwin) の CLI を PATH で渡す。
+[bootstrap.macos.launchd.agents.chrome-mcp]
+program = "/bin/bash"
+args = ["-c", "exec mise run chrome-mcp"]
+environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:{{ env.HOME }}/.local/bin:/opt/homebrew/bin:/run/current-system/sw/bin:/usr/bin:/bin" }
+working_directory = "~"
+run_at_load = true
+keep_alive = true
+throttle_interval = 30
+stdout_path = "~/Library/Logs/chrome-mcp.log"
+stderr_path = "~/Library/Logs/chrome-mcp.log"
