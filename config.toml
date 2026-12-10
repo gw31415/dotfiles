@@ -215,6 +215,9 @@ run = [
     # mekiki の PreToolUse hook を ~/.claude/settings.json に足す (ほかの設定と hook はそのまま)。
     # settings.json は dotfiles の外 (権限の設定などを含む) なので、足すのはこの hook だけ。MCP には登録しない。
     "python3 ~/.config/mise/files/claude-mekiki.py --install",
+    # 開いている定期ジョブの失敗 (job-failure イシュー) を Claude Code の起動時に知らせる SessionStart hook を足す
+    # (dotfiles:job-failures スキル)。
+    "python3 ~/.config/mise/files/claude-job-failures.py --install",
 ]
 
 # gw31415/myhugejisyo の最新 Release から UTF-8 の SKK 辞書を ~/.skk へ置く。

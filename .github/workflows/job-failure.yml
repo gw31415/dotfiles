@@ -1,0 +1,120 @@
+# 定期ジョブの失敗を記録する共通のフック (dotfiles:job-failures スキル)。
+#
+# 各 repo のワークフローの最後に、ほかの全部のジョブを needs にしたジョブを 1 つ足して呼ぶ:
+#
+#   report:
+#     needs: [rebase, build]          # 見張るジョブを全部
+#     if: always()
+#     permissions: { issues: write, actions: read }
+#     uses: gw31415/dotfiles/.github/workflows/job-failure.yml@main
+#     with: { results: "${{ toJSON(needs) }}" }
+#
+# 失敗したジョブごとに、その repo にラベル job-failure のイシューを 1 つ開く (同じジョブがまた失敗したら、
+# 新しく開かずに回数と最後の実行を書き換える)。同じジョブが次に成功したら、そのイシューを閉じる。
+# スキップや取り消しでは何もしない (前のジョブが失敗して飛ばされたものを、直ったと見なさないため)。
+# 開いているイシューは OCI の job-failure-dispatch がエージェントに調べさせ (oci/job-failure/dispatch)、
+# Mac と OCI の Claude Code は起動時に一覧を受け取る (files/claude-job-failures.py)。
+name: job-failure
+
+on:
+  workflow_call:
+    inputs:
+      results:
+        description: 'toJSON(needs) of the calling job'
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      actions: read
+    steps:
+      - name: Open, update or close the job-failure issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULTS: ${{ inputs.results }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          WORKFLOW: ${{ github.workflow }}
+          EVENT: ${{ github.event_name }}
+          SHA: ${{ github.sha }}
+          SERVER: ${{ github.server_url }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          run_url="${SERVER}/${REPO}/actions/runs/${RUN_ID}"
+          when=$(TZ=Asia/Tokyo date '+%Y-%m-%d %H:%M JST')
+          gh label create job-failure -R "${REPO}" --color B60205 \
+            --description '定期ジョブの失敗 (gw31415/dotfiles の job-failure.yml が開閉する)' 2>/dev/null || true
+          gh api "repos/${REPO}/actions/runs/${RUN_ID}/attempts/${RUN_ATTEMPT}/jobs?per_page=100" >jobs.json
+
+          # 呼び出し側のジョブ名 (needs のキー) に当たる API のジョブ。再利用ワークフローは "sign / sign" の形。
+          api_jobs() { jq -c --arg k "$1" '[.jobs[] | select(.name == $k or (.name | startswith($k + " / ")))]' jobs.json; }
+
+          find_issue() {
+            gh issue list -R "${REPO}" --label job-failure --state open --limit 100 --json number,title \
+              | jq -r --arg t "$1" '[.[] | select(.title == $t)][0].number // empty'
+          }
+
+          excerpt() {
+            # 失敗したジョブのログから、エラーらしい行と最後の行を拾う (時刻を外し、長さを抑える)。
+            local id=$1 log
+            log=$(gh api "repos/${REPO}/actions/jobs/${id}/logs" 2>/dev/null | sed -E 's/^[0-9T:.-]+Z //') || return 0
+            {
+              printf '%s\n' "${log}" | grep -E -i 'error|conflict|fatal|could not|failed|panic' | grep -v -E '^hint:' | tail -n 20
+              echo '…'
+              printf '%s\n' "${log}" | tail -n 30
+            } | cut -c1-300 | head -c 6000
+          }
+
+          for job in $(jq -r 'keys[]' <<<"${RESULTS}"); do
+            result=$(jq -r --arg j "${job}" '.[$j].result' <<<"${RESULTS}")
+            title="定期ジョブの失敗: ${WORKFLOW} / ${job}"
+            number=$(find_issue "${title}")
+            case "${result}" in
+              success)
+                if [[ -n "${number}" ]]; then
+                  gh issue close "${number}" -R "${REPO}" --comment "${when} の実行 ${run_url} (${EVENT}) で成功したので閉じます。"
+                fi
+                ;;
+              failure)
+                jobs=$(api_jobs "${job}")
+                steps=$(jq -r '[.[].steps[]? | select(.conclusion == "failure") | .name] | join(", ")' <<<"${jobs}")
+                if [[ -n "${number}" ]]; then
+                  # 2 回目以降は本文の回数と最後の実行だけを書き換える (3 時間ごとの定期実行でコメントが積もらないように)。
+                  body=$(gh issue view "${number}" -R "${REPO}" --json body --jq .body)
+                  count=$(sed -n -E 's/.*<!-- count: ([0-9]+) -->.*/\1/p' <<<"${body}" | head -n1)
+                  count=$(( ${count:-1} + 1 ))
+                  body=$(sed -E "s|^- 失敗した回数: .*|- 失敗した回数: ${count} <!-- count: ${count} --> (最後: ${when}、[実行](${run_url})、${EVENT})|" <<<"${body}")
+                  gh issue edit "${number}" -R "${REPO}" --body "${body}" >/dev/null
+                  continue
+                fi
+                {
+                  echo "<!-- job-failure: {\"workflow\": \"${WORKFLOW}\", \"job\": \"${job}\", \"run_id\": ${RUN_ID}} -->"
+                  echo "**${WORKFLOW} / ${job}** が失敗しました。"
+                  echo
+                  echo "- 最初の失敗: ${when}、[実行](${run_url})、${EVENT}、コミット ${SHA:0:12}"
+                  echo "- 失敗したステップ: ${steps:-(不明)}"
+                  echo "- 失敗した回数: 1 <!-- count: 1 --> (最後: ${when}、[実行](${run_url})、${EVENT})"
+                  echo
+                  for id in $(jq -r '.[] | select(.conclusion == "failure") | .id' <<<"${jobs}"); do
+                    echo "<details><summary>ログの抜粋 (job ${id})</summary>"
+                    echo
+                    echo '```'
+                    excerpt "${id}"
+                    echo '```'
+                    echo
+                    echo "</details>"
+                    echo
+                  done
+                  echo "同じジョブが次に成功すると自動で閉じます。OCI のエージェント (job-failure-dispatch) が原因を調べ、結果をここにコメントします。仕組みは gw31415/dotfiles の dotfiles:job-failures スキル。"
+                } >body.md
+                gh issue create -R "${REPO}" --label job-failure --title "${title}" --body-file body.md
+                ;;
+            esac
+          done

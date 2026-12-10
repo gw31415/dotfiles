@@ -178,6 +178,23 @@ description = "Every 30 minutes: air conditioner setting"
 on_calendar = "*-*-* *:00,30:00 Asia/Tokyo"
 unit = "home-adjust"
 
+# 定期ジョブの失敗 (各 repo の job-failure イシュー、.github/workflows/job-failure.yml) を OCI の Claude Code に
+# 調べさせ、結果をイシューにコメントする (oci/job-failure/dispatch、dotfiles:job-failures スキル)。
+# GitHub から OCI へ届く道 (鍵を足さないもの) が無いので、15 分ごとに GitHub の検索 1 回で見に行く。
+# gh と Claude Code のログインを使う (作り直すときは両方ログインし直す)。
+[bootstrap.linux.systemd.units.job-failure-dispatch]
+description = "Have Claude Code look into new job-failure issues"
+exec_start = "/bin/bash {{ env.HOME }}/.config/mise/oci/job-failure/dispatch"
+environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
+working_directory = "{{ env.HOME }}"
+start = false
+wanted_by = []
+
+[bootstrap.linux.systemd.units.job-failure-dispatch-timer]
+description = "Every 15 minutes: job-failure issues"
+on_calendar = "*-*-* *:07,22,37,52:00 Asia/Tokyo"
+unit = "job-failure-dispatch"
+
 # Tunnel rex-oci のレプリカ (config.toml の tasks."mcp-bridge:tunnel")。~/.config/mcp-bridge/ の tunnel.json・tunnel.yml は手で置く。
 # cloudflared は /usr/local/bin (apt)。
 [bootstrap.linux.systemd.units.mcp-bridge-tunnel]
