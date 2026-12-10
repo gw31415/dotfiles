@@ -66,6 +66,18 @@ mcp.amas.dev のコネクタ（Cloudflare の MCP ポータル）の上流のう
 - relay は OCI だけで動く。OCI が落ちている間はどのマシンにも届かないので、Ama に伝える。
 - 自分で作った Rex のセッションと一時ファイルは消す。Ama のセッションには触らない。残ったセッションの調べ方と消し方は `rex-cleanup` スキル。
 
+## OCI の opencode を呼ぶ（Fable など）
+
+Ama が「opencode の Fable で」と道具を名指ししたら、OCI の opencode を非対話で呼ぶ。Claude Code のサブエージェントなど別の道具で代えない。opencode は OCI にだけある。
+
+```sh
+cd <作業の repo> && opencode run -m anthropic/claude-fable-5-2 '<依頼>'
+```
+
+- claude.ai からは `rex_exec`（server `oci`）で。45 秒を越えるもの（レビューなど）は、作業のセッションを開いて `rex_exec` に `session` を渡すか、出力をファイルに書かせて後から `rex_file_read` で読む。
+- 既定のモデルは `~/.config/opencode/opencode.json` のもの。Fable は `-m` で選ぶ。返事の頭に `> build · claude-fable-5-2` と出るのが確かめ。
+- 外に出られずに止まったら、先に `env | grep -i proxy` を見る。`socks5://tsnet:…` が入っていれば、OCI の Rex サーバーが relay の子として起きている（opencode は Bun で、SOCKS5 を扱えない）。relay は `--autostart=false` で rex を呼ぶので普通は起きない（config/tailnet-relay/README.md）。起きていたら直し方を探し、プロキシを外す・別の道具で代えるで済ませない。
+
 ## Rex で実行する（mac・oci）
 
 `rex -S <ラベル>` で相手の Rex サーバーにつなぐ。ラベルは `mac` と `oci`。認証は Tailscale の本人確認だけで、鍵やパスワードは要らない。Rex の細かい使い方は `rex` スキルにある。
