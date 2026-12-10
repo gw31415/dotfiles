@@ -13,13 +13,13 @@
 cloudflared = "latest"
 
 # FileView (ファイルビューア。公証済みの .app を非公開リポジトリの Release から gh の認証で取る)。
-# zip は AppleDouble (._*) を普通のファイルとして含み、mise の展開ではそれが残って署名が壊れるので、
-# dot_clean -m で拡張属性に戻してから ~/Applications に写す。版を上げると postinstall がまた写す。
+# mise の展開先から ~/Applications に写す。版を上げると postinstall がまた写す。
+# Release の zip は `ditto -c -k --norsrc --noextattr --noqtn --keepParent` で作る (AppleDouble の ._* が
+# 入ると mise の展開で普通のファイルとして残り、署名が壊れる)。
 [tools."github:haru-036/file-view"]
 version = "0.1.0"
 strip_components = 0
 postinstall = '''
-dot_clean -m "$MISE_TOOL_INSTALL_PATH/FileView.app"
 rm -rf ~/Applications/FileView.app
 ditto "$MISE_TOOL_INSTALL_PATH/FileView.app" ~/Applications/FileView.app
 '''
