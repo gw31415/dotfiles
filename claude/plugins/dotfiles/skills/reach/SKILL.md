@@ -55,7 +55,7 @@ mcp.amas.dev のコネクタ（Cloudflare の MCP ポータル）の上流のう
 | `resolve`・`ping`・`http_request`・`tcp_check` | tailnet | 名前解決・疎通・HTTP・ポート |
 
 - 呼び出しが 1 回で済むとき（エアコンをつけるだけ、ファイルを 1 つ読むだけ、など）は、上の表の道具をじかに呼ぶ。1 回のために Code Mode を使わない。
-- 呼び出しが 2 回以上になるとき（いくつかを並べて呼ぶ、結果を見て次を呼ぶ、同じ道具を繰り返す）は、直接の道具を続けて呼ばず、Code Mode の execute 1 回にまとめる。互いに依存しなければ `Promise.all` で並行に、依存するなら順に（「電気を全部消して Mac もスリープ」なら照明 2 つと Mac を 1 回で）。1 回のつもりが途中で 2 回目が要ると分かったら、そこから先を execute にまとめる。同時に走るのは 4 本まで。
+- 呼び出しが 2 回以上になるとき（いくつかを並べて呼ぶ、結果を見て次を呼ぶ、同じ道具を繰り返す）は、直接の道具を続けて呼ばず、Code Mode の execute 1 回にまとめる。1 つの返事の中で直接の道具を 2 つ以上同時に呼ぶ（並行の呼び出し）のも 2 回に数える。ログを読む・ファイルを 2 つ読むなど同時に出したくなったら、直接の道具を並べず execute の中の `Promise.all` にする。互いに依存しなければ `Promise.all` で並行に、依存するなら順に（「電気を全部消して Mac もスリープ」なら照明 2 つと Mac を 1 回で）。1 回のつもりが途中で 2 回目が要ると分かったら、そこから先を execute にまとめる。同時に走るのは 4 本まで。
 - Code Mode の道具は `portal_codemode_search` と `portal_codemode_execute`。遅延読み込みの一覧にしか無いことが多いので、ToolSearch で `portal_codemode` を探して読み込む。「Amas MCP Codemode」のコネクタはこの 2 つだけを、「Amas mcp」は表の道具をそのまま出す（ポータルの `code_mode` によって変わる。`mcp-portal` スキル）。
 - 片方の形しか見えないときは、見える方で呼ぶ。直接の道具が無ければ 1 回でも execute で、Code Mode の道具が無ければ直接の道具を順に呼ぶ。
 - execute の中での名前は、ハイフンが `_` になる（`tailnet-relay_rex_exec` → `codemode.tailnet_relay_rex_exec({server: "oci", command: "…"})`、`ssh_exec` → `codemode.tailnet_relay_ssh_exec({host: "iwd-homectl", command: "…"})`）。名前と引数に迷ったら search の `codemode.tools()` で確かめる。
