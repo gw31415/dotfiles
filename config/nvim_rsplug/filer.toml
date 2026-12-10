@@ -61,3 +61,11 @@ vim.api.nvim_create_autocmd('User', {
 -- rsplug は更新のたびに置き場所を変えるので、goda.vim の自動ビルドが更新に気付かないことがある (workarounds/goda_rsplug.lua)
 require 'workarounds.goda_rsplug'.rebuild_if_moved 'filer'
 '''
+
+# goda-filer-ghq: ghq: のバックエンド (Go 側は config/goda-filer/main.go) と、ghq: の新しい行を補完する言語サーバーに
+# バッファをつなぐ Lua。goda-filer.vim と一緒に読み込む (つなぐのは User GodaFilerRead のとき)。
+[[plugins]]
+repo = "gw31415/goda-filer-ghq"
+depends = "goda-filer.vim"
+on_func = ["goda_filer#open", "goda_filer#open_file"]
+on_event = ["BufReadCmd goda-filer://*", "SessionLoadPost"]

@@ -4,6 +4,7 @@ go 1.26.0
 
 require (
 	github.com/Shougo/goda.vim v0.17.0
+	github.com/gw31415/goda-filer-ghq v0.0.0-00010101000000-000000000000
 	github.com/gw31415/goda-filer.vim v0.0.0-20261209192939-7ace6134a465
 	github.com/rclone/rclone v1.76.0
 )
@@ -140,3 +141,5 @@ require (
 // 名目の版だけを stub/ (go.mod だけ) に向ける。コードは goda.vim の go.work が入っている goda-filer.vim から取る。
 // goda-filer.vim が公開されて版を持てば、stub/ とこの行は要らない。
 replace github.com/gw31415/goda-filer.vim v0.0.0-00010101000000-000000000000 => ./stub
+
+replace github.com/gw31415/goda-filer-ghq v0.0.0-00010101000000-000000000000 => ./stub-ghq

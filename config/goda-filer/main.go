@@ -7,6 +7,7 @@
 // goda-filer.vim のコードは、goda.vim のビルドが go.work に書く、入っている goda-filer.vim から来る
 // (rsplug が置き場所を変えても追いかける)。go.mod の版は名目だけで、stub/ がその go.mod を立てる
 // (goda-filer.vim は非公開で版が無く、go は名目の版の go.mod も読もうとするため)。
+// ghq: の goda-filer-ghq (非公開) も同じで、stub-ghq/ が名目の go.mod を立てる。
 package main
 
 import (
@@ -17,6 +18,7 @@ import (
 
 	"github.com/Shougo/goda.vim/host"
 
+	ghq "github.com/gw31415/goda-filer-ghq"
 	"github.com/gw31415/goda-filer.vim/backend"
 	"github.com/gw31415/goda-filer.vim/godafiler"
 	"github.com/gw31415/goda-filer.vim/plugins"
@@ -56,6 +58,10 @@ func main() {
 			// mounts: は gx がマウントしたもの (どの Neovim のものも) の一覧。行を消して :w で外し、<CR> でマウントした元の spec へ
 			// (goda-filer.vim の docs/mount.md。2026-12-08 Ama)。:e goda-filer://mounts: で開く。
 			"mounts": mount.ListOpener(),
+			// ghq: は ghq の置き方 (~/ghq/host/owner/name) のリポジトリの木。行を足して owner/name と書き :w で clone、
+			// 行を消して :w でゴミ箱へ、<CR> で local: に開く。新しい行は GitHub から補完する (gh のトークン。
+			// レートリミットの中で聞く)。補完は下の ghq.Plugin() の言語サーバー (2026-12-10 Ama)。:e goda-filer://ghq: で開く。
+			"ghq": ghq.Opener("local"),
 		},
 		// A delete of a local file goes to the trash (leave it out for
 		// deletes for good).
@@ -72,7 +78,7 @@ func main() {
 	// ローカルのパスの無い項目 (rclone・ssh・アーカイブ・gittree の中) をマウントして OS のアプリで開く (2026-12-08 Ama)。
 	// Mac は NFS (macFUSE は要らない)、OCI は FUSE (fuse3)。
 	mount.Run(opts.Backends, opts.Trashes...) // マウント役として起動されたときは戻らない
-	host.Main(godafiler.Plugin(opts))
+	host.Main(godafiler.Plugin(opts), ghq.Plugin())
 }
 
 // archiveReadOnly: rclone の archive (zip など) は書き込めないが、rclone はそれを知らせないので、
