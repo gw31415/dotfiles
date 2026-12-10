@@ -1,7 +1,7 @@
 #!/bin/sh
 # Pi Zero (ARMv6) 向けの homectl の CLI (aircon・lamp など家電ごと) をまとめてビルドする。
 #
-#   mise run pi:homectl [homectl のリポジトリ]     # 既定は ~/src/homectl
+#   mise run pi:homectl [homectl のリポジトリ]     # 既定は ~/ghq/github.com/gw31415/homectl
 #   → <repo>/dist/linux-armv6/homectl-* (どれも 1 バイナリ)
 #   mise run pi:apply --data homectl_dist=<repo>/dist/linux-armv6
 #
@@ -11,7 +11,7 @@
 # Pi には何も足さない (mupdf-tools などの apt は要らない)。
 set -eu
 
-REPO=${1:-$HOME/src/homectl}
+REPO=${1:-$HOME/ghq/github.com/gw31415/homectl}
 MUPDF_VERSION=1.26.10
 MUPDF_SHA256=1653f35bd8fbd970f05523efdc7f86e41e9728e2564a3295296e03cf59a51437
 ZIG_VERSION=0.14.1

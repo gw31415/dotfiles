@@ -68,7 +68,7 @@ ssh -F ~/.ssh/config iwd-homectl wake-mac      # 成功すると wake-mac: sent
 
 上の 2 つ (起こすと画面が消える、疎通 OK の間はロックされない) は Pi ではなく、Mac の常駐アプリ `WakepiScreenlock.app` (メニューバーのアイコン ⏳/✅/⚠️) がしている。Pi は USB のもう 1 つの口 (ベンダー HID) で 5 秒ごとに疎通の状態 (OCI への `tailscale ping`) と起こした回数を Mac に送り、アプリがそれを見て決める。
 
-- ソースは gw31415/wakepi (Pi のプログラム `wakepi` と mac/ のアプリ。Mac の ~/src/wakepi)。家電の CLI は gw31415/homectl。
+- ソースは gw31415/wakepi (Pi のプログラム `wakepi` と mac/ のアプリ。Mac の ~/ghq/github.com/gw31415/wakepi)。家電の CLI は gw31415/homectl。
 - Mac には dotfiles の config.macos.toml (tools の `github:gw31415/wakepi` と launchd agent `wakepi-screenlock`) で入る。Pi 側は pi/deploy.py。
 - 様子がおかしいときは Mac で `tail ~/Library/Logs/wakepi-screenlock.log` (状態の移り変わり・画面を消した/戻した記録) と `ioreg -p IOUSB -l -w0 | grep 'wakepi keyboard'` (USB で見えているか) を見る。Pi を挿し直すと、キーボードになるまで約 35 秒、疎通 OK まで約 2 分かかる。
 
