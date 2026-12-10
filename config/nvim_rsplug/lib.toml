@@ -10,6 +10,8 @@ vim.g.loaded_python3_provider = 0
 ----------------------------
 
 vim.g.loaded_netrwPlugin = true
+-- Neovim 0.13 からの本体のディレクトリの一覧 (nvim.dir)。:edit dir のバッファを nowrite にして goda-filer の乗っ取りを邪魔する
+vim.g.loaded_nvim_dir_plugin = true
 -- zip は goda-filer で開く (filer.toml)
 vim.g.loaded_zipPlugin = true
 vim.g.loaded_remote_plugins = true

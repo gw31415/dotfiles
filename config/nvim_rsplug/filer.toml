@@ -13,7 +13,7 @@ on_event = ["BufReadCmd goda-filer://*", "SessionLoadPost"]
 lua_start = '''
 vim.keymap.set('n', '<C-n>', function () require 'filer_float'.toggle() end, { desc = 'goda-filer: 浮動ウィンドウ' })
 
--- netrw・zipPlugin の代わり (どちらも lib.toml で止めてある): ディレクトリとアーカイブを goda-filer で開く
+-- netrw・nvim.dir・zipPlugin の代わり (どれも lib.toml で止めてある): ディレクトリとアーカイブを goda-filer で開く
 local group = vim.api.nvim_create_augroup('goda_filer_hijack', {})
 vim.api.nvim_create_autocmd('BufEnter', {
     group = group,

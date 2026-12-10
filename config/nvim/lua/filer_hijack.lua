@@ -1,4 +1,4 @@
--- netrw・zipPlugin の代わりに、ディレクトリとアーカイブを goda-filer で開く (登録は nvim_rsplug/filer.toml)。
+-- netrw・nvim.dir (Neovim 0.13〜)・zipPlugin の代わりに、ディレクトリとアーカイブを goda-filer で開く (登録は nvim_rsplug/filer.toml)。
 -- アーカイブは rclone の archive で読む (読むだけ)。読める形式は zip と squashfs。
 local M = {}
 
