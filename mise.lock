@@ -1529,7 +1529,6 @@ specifiers = ["latest"]
 
 [tools."aqua:github/copilot-language-server-release"."platforms.linux-arm64"]
 checksum = "sha256:f5643476f39cdb355cc4ab1d9a057fde058ddbd7f478358c1ccc0caa2c52ddf1"
-checksum_source = "mise-versions"
 url = "https://github.com/github/copilot-language-server-release/releases/download/1.579.0/copilot-language-server-linux-arm64-1.579.0.zip"
 url_api = "https://api.github.com/repos/github/copilot-language-server-release/releases/assets/853478250"
 
@@ -1702,7 +1701,6 @@ specifiers = ["latest"]
 
 [tools.claude."platforms.linux-arm64"]
 checksum = "sha256:87d2cbe7ece05e26f073f87d0cd3ff19457cc9b5b11ef244fb50933f57b46fce"
-checksum_source = "mise-versions"
 url = "https://github.com/anthropics/claude-code/releases/download/v2.1.340/claude-linux-arm64.tar.gz"
 url_api = "https://api.github.com/repos/anthropics/claude-code/releases/assets/852097223"
 
@@ -2882,8 +2880,8 @@ specifiers = ["latest"]
 repository = "github.com/redhat-developer/yaml-language-server"
 
 [[tools.opencode]]
-version = "2.4.5"
-aube = { path = "locks/opencode/2.4.5~009061c2", digest = "sha256:ebf070cab132c572aeaea99ce815a645ec42461180261abb9c258c98c137a936" }
+version = "2.5.0"
+aube = { path = "locks/opencode/2.5.0~009061c2", digest = "sha256:c055807b699fcefef7b8609e65977c627be1142a29fe30ba024a31603035dbb3" }
 backend = "npm:@opencode/cli"
 specifiers = ["latest"]
 
