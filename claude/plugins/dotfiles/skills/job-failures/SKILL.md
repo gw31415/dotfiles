@@ -5,7 +5,7 @@ description: gw31415 の定期ジョブ（GitHub Actions の定期リベース�
 
 # 定期ジョブの失敗を一か所に記録して、エージェントに渡す
 
-定期ジョブ（ng の 3 時間ごとの本流へのリベースと nightly、amacSKK の手動リリースのリベースなど）が失敗したら、どの repo のものも同じ形で記録され、エージェントが調べる。
+定期ジョブ（ng の 3 時間ごとの本流へのリベースと nightly、amacSKK の 6 時間ごとの本流のリリースへのリベースとリリースなど）が失敗したら、どの repo のものも同じ形で記録され、エージェントが調べる。
 
 ```
 ワークフローの失敗
@@ -58,7 +58,7 @@ Mac・OCI の Claude Code の起動時（files/claude-job-failures.py の Sessio
 | repo | ワークフロー | 見張るジョブ |
 |---|---|---|
 | gw31415/ng | release-macos.yml（3 時間ごと・main への push・手動。Shougo/ng へのリベースと nightly） | rebase、build、sign、publish、check |
-| gw31415/amacSKK | release.yml（手動。mtgto/macSKK の最新リリースへのリベースとリリース） | rebase、build、sign、publish、cask、tap |
+| gw31415/amacSKK | release.yml（6 時間ごとと手動。mtgto/macSKK の最新リリースへのリベースと、中身が変わったときだけのリリース） | rebase、build、sign、publish、cask、tap |
 
 ## 点検
 
