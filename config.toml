@@ -99,6 +99,11 @@ hunkdiff = "latest"
 "github:gw31415/rsplug.nvim" = { version = "latest", bin = "rsplug" }
 usage = "latest"
 "go:github.com/rhysd/vim-startuptime" = "latest"
+# rclone の CLI。goda-filer に組み込んだ rclone (config/goda-filer/go.mod) と版を揃える。
+# リモートの設定 ~/.config/rclone/rclone.conf は OAuth のトークンを含むので Git に入れず、控えもしない
+# (作り直したら rclone config reconnect <リモート>: でログインし直す)。今あるリモートは
+# gdrive (drive)・dropbox・onedrive で、goda-filer では :e goda-filer://rclone:gdrive: のように開く。
+rclone = "1.76.0"
 # Cloudflare の CLI (DNS・D1・R2・KV・Workers)。`cf r2 objects put` が 1.0 系にしかないためベータに固定する。
 "npm:cf" = "1.0.0"
 

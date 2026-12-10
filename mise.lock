@@ -2918,6 +2918,22 @@ checksum = "blake3:6d25ec2cf9fd558f5901175c0508bbdab3543e08d119a1d6468fec7de3c40
 url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261208/cpython-3.15.3+20261208-aarch64-apple-darwin-install_only_stripped.tar.gz"
 provenance = "github-attestations"
 
+[[tools.rclone]]
+version = "1.76.0"
+backend = "aqua:rclone/rclone"
+specifiers = ["1.76.0"]
+
+[tools.rclone."platforms.linux-arm64"]
+checksum = "sha256:ee169016675e23a69d77240565133ff7dbc9b33d16fa8f7053d4af39f1eaeb78"
+url = "https://github.com/rclone/rclone/releases/download/v1.76.0/rclone-v1.76.0-linux-arm64.zip"
+url_api = "https://api.github.com/repos/rclone/rclone/releases/assets/717754279"
+
+[tools.rclone."platforms.macos-arm64"]
+checksum = "sha256:e72dc90b70f4947a7b72b61bde4a4fbba5777b2874fb448951ffdde67ebd0ab7"
+checksum_source = "mise-versions"
+url = "https://github.com/rclone/rclone/releases/download/v1.76.0/rclone-v1.76.0-osx-arm64.zip"
+url_api = "https://api.github.com/repos/rclone/rclone/releases/assets/717771561"
+
 [[tools.ripgrep]]
 version = "16.0.0"
 backend = "aqua:BurntSushi/ripgrep"

@@ -31,11 +31,15 @@ import (
 	"github.com/gw31415/goda-filer.vim/plugins/trash"
 
 	// rclone backends: the remotes of the types imported here.
+	// リモートは ~/.config/rclone/rclone.conf (Git に入れない。config.toml の rclone のコメント)。
 	_ "github.com/rclone/rclone/backend/alias"
 	_ "github.com/rclone/rclone/backend/archive" // rclone::archive:/path/x.zip (読むだけ)
+	_ "github.com/rclone/rclone/backend/box"
 	_ "github.com/rclone/rclone/backend/crypt"
-	_ "github.com/rclone/rclone/backend/drive"
+	_ "github.com/rclone/rclone/backend/drive"   // rclone:gdrive: (Google Drive)
+	_ "github.com/rclone/rclone/backend/dropbox" // rclone:dropbox:
 	_ "github.com/rclone/rclone/backend/local"
+	_ "github.com/rclone/rclone/backend/onedrive" // rclone:onedrive:
 	_ "github.com/rclone/rclone/backend/s3"
 	_ "github.com/rclone/rclone/backend/sftp"
 	_ "github.com/rclone/rclone/backend/webdav"
