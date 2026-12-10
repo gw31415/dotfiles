@@ -522,9 +522,13 @@ description = "Run Playwright MCP attached to the everyday Chrome through the Pl
 run = '''
 set -eu
 tok="$HOME/.config/playwright-mcp/extension-token"
-if [ -r "$tok" ]; then PLAYWRIGHT_MCP_EXTENSION_TOKEN="$(cat "$tok")"; export PLAYWRIGHT_MCP_EXTENSION_TOKEN; fi
+# 拡張が見せる「PLAYWRIGHT_MCP_EXTENSION_TOKEN=…」の行をそのまま貼っても、値だけでも読めるようにする。
+if [ -r "$tok" ]; then PLAYWRIGHT_MCP_EXTENSION_TOKEN="$(sed 's/^PLAYWRIGHT_MCP_EXTENSION_TOKEN=//' "$tok" | tr -d '[:space:]')"; export PLAYWRIGHT_MCP_EXTENSION_TOKEN; fi
 ip="$(tailscale ip -4)"
+# --executable-path を渡すのは、Chrome のプロファイルに拡張があるかの確かめを飛ばすため。macOS の
+# 「ほかのアプリのデータ」の保護 (TCC) が launchd から ~/Library/Application Support/Google/Chrome を読ませない。
 exec playwright-mcp --extension --browser chrome --background \
+  --executable-path "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
   --session-name Claude \
   --host "$ip" --port 8931 --allowed-hosts "$ip,chrome.amas.dev" \
   --output-dir "${XDG_CACHE_HOME:-$HOME/.cache}/playwright-mcp"
