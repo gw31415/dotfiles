@@ -19,7 +19,7 @@ claude.ai のように tailnet に入っていないクライアントから、t
 
 ## Rex と raspi-zerow
 
-- `rex`: 引数をそのまま `rex -S <server> …` に渡す。CLI を API に訳し直さない。rex の接続は `HTTPS_PROXY` (tsnet の SOCKS5 ループバック) で relay ノードから出る。Rex サーバーは Tailscale のログインで相手を確かめ (`allow_tailnet_members: false` なら同じログインのノードだけ)、relay ノードは Ama のログインなので通る。ホストのラベルは rex の hosts (`rex hosts`) のもの。
+- `rex`: 引数をそのまま `rex -S <server> …` に渡す。CLI を API に訳し直さない。rex の接続は `HTTPS_PROXY` (tsnet の SOCKS5 ループバック) で relay ノードから出る。Rex サーバーは Tailscale のログインで相手を確かめ (`allow_tailnet_members: false` なら同じログインのノードだけ)、relay ノードは Ama のログインなので通る。ホストのラベルは rex の hosts (`rex hosts`) のもの。rex は必ず `--autostart=false` で呼ぶ。付けないと、OCI の Rex サーバーが止まっていたときに rex がそれを relay の子として起こし、そのサーバーの全セッション (rex_exec も Ama のセッションも) に SOCKS5 の `HTTPS_PROXY` が漏れて、SOCKS5 を扱えない Bun (opencode) が外に出られなくなる。止まっているサーバーは、tailnet 越しの接続で login-server がきれいな環境で起こす。
 - `ssh_exec`: 鍵を使わず (鍵の管理をしない方針)、Tailscale の身元で入れる SSH にだけ繋ぐ。raspi-zerow では本体ではなく、AI 専用のノード `iwd-homectl` (config/tailnet-gate、tsnet の SSH で許可リストのコマンドだけ動かす) に繋ぐ。
 
 ## Mac のスリープ (作業中は寝ない、寝ていたらリクエストの時に気づく)

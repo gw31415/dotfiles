@@ -64,13 +64,21 @@ func (r *relay) rexLabels(ctx context.Context) map[string]string {
 }
 
 // rexCmd prepares the rex CLI with its connections routed through the relay node.
+//
+// --autostart=false: the CLI otherwise starts a missing local Rex server on
+// the relay's host (OCI) as its own child, and that server, with every
+// session and command it runs afterwards, inherits the SOCKS5 HTTPS_PROXY
+// below. Programs that cannot use SOCKS5 (Bun: opencode) then cannot reach
+// the internet from rex_exec, nor from Ama's own sessions on OCI. The relay
+// reaches every server over the tailnet, where the host's login server
+// starts a missing server in a clean environment.
 func (r *relay) rexCmd(ctx context.Context, argv ...string) (*exec.Cmd, error) {
 	addr, cred, _, err := r.ts.Loopback()
 	if err != nil {
 		return nil, fmt.Errorf("tsnet proxy: %w", err)
 	}
 	proxy := (&url.URL{Scheme: "socks5", User: url.UserPassword("tsnet", cred), Host: addr}).String()
-	cmd := exec.CommandContext(ctx, r.rexBin, argv...)
+	cmd := exec.CommandContext(ctx, r.rexBin, append([]string{"--autostart=false"}, argv...)...)
 	cmd.Env = append(os.Environ(), "HTTPS_PROXY="+proxy, "HTTP_PROXY="+proxy, "NO_PROXY=", "REX_SERVER=")
 	return cmd, nil
 }
