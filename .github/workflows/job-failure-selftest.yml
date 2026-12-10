@@ -1,0 +1,35 @@
+# job-failure.yml の点検 (dotfiles:job-failures スキル)。手で走らせる:
+#   gh workflow run job-failure-selftest.yml -R gw31415/dotfiles -f fail=true   # イシューが開く
+#   gh workflow run job-failure-selftest.yml -R gw31415/dotfiles -f fail=false  # そのイシューが閉じる
+name: job-failure-selftest
+
+on:
+  workflow_dispatch:
+    inputs:
+      fail:
+        description: 'わざと失敗させる'
+        type: boolean
+        default: true
+
+permissions: {}
+
+jobs:
+  boom:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail on purpose
+        env:
+          FAIL: ${{ inputs.fail }}
+        run: |
+          if [ "${FAIL}" = true ]; then
+            echo "error: job-failure の点検のための意図した失敗です (直すものはありません)"
+            exit 1
+          fi
+          echo ok
+
+  report:
+    needs: [boom]
+    if: always()
+    permissions: { issues: write, actions: read }
+    uses: ./.github/workflows/job-failure.yml
+    with: { results: "${{ toJSON(needs) }}" }
