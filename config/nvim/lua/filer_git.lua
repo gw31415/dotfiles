@@ -76,6 +76,8 @@ end
 -- どちらもそのウィンドウのルートのディレクトリを基準にする (カーソルの項目ではない。2026-12-07 Ama):
 -- local: からはルートを含む作業ツリーの一覧を、gitstatus: からはその一覧のルート (作業ツリーの根か、その下の
 -- 開いたディレクトリ) を開く。カーソルは同じファイルの行に置く (一覧に無ければ先頭)。
+-- ghq: で入ったリポジトリ (ghq:/絶対パス。中身はローカルのバックエンド) も local: と同じに扱い、gitstatus: から
+-- 戻るときは来た spec に戻る (ウィンドウに覚える。2026-12-10 Ama が「ghq に戻れない」)。
 function M.toggle()
     local filer = require 'goda_filer'
     local buf = vim.api.nvim_get_current_buf()
@@ -91,10 +93,13 @@ function M.toggle()
         path = e and git_path(e)
         local root = git_path { spec = st.spec }
         if not root then return end
-        target = 'local:' .. root
-    elseif vim.startswith(st.spec, 'local:') then
+        local from = vim.w.filer_git_from
+        local real = function(p) return vim.uv.fs_realpath(p) or p end
+        target = from and real(from.dir) == real(root) and from.spec or 'local:' .. root
+    elseif st.backend == 'local' and st.local_path then
         path = e and e.local_path
-        target = 'gitstatus:' .. st.spec:sub(#'local:' + 1)
+        target = 'gitstatus:' .. st.local_path
+        vim.w.filer_git_from = { dir = st.local_path, spec = st.spec }
     else
         return vim.notify('gs は local:・gitstatus:・gittree:・gitdiff: のファイラで使う', vim.log.levels.WARN)
     end

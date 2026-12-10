@@ -59,9 +59,11 @@ func main() {
 			// (goda-filer.vim の docs/mount.md。2026-12-08 Ama)。:e goda-filer://mounts: で開く。
 			"mounts": mount.ListOpener(),
 			// ghq: は ghq の置き方 (~/ghq/host/owner/name) のリポジトリの木。行を足して owner/name と書き :w で clone、
-			// 行を消して :w でゴミ箱へ、<CR> で local: に開く。新しい行は GitHub から補完する (gh のトークン。
-			// レートリミットの中で聞く)。補完は goda-filer の言語サーバーが ghq の backend.Completer に聞く (2026-12-10 Ama)。:e goda-filer://ghq: で開く。
-			"ghq": ghq.Opener("local"),
+			// 行を消して :w でゴミ箱へ。新しい行は GitHub から補完する (gh のトークン。レートリミットの中で聞く)。
+			// 補完は goda-filer の言語サーバーが ghq の backend.Completer に聞く (2026-12-10 Ama)。:e goda-filer://ghq: で開く。
+			// <CR> でリポジトリに入る (ghq:/絶対パス。中はローカルと同じに編集でき、- で木のオーナーに戻る)。
+			// リポジトリの行を local: などに貼って :w で .git ごとコピー (2026-12-10 Ama)。引数は ghq の domain の名前。
+			"ghq": ghq.Opener("ghq"),
 		},
 		// A delete of a local file goes to the trash (leave it out for
 		// deletes for good).
@@ -70,7 +72,10 @@ func main() {
 		// コミットのブランチ・タグ) はバックエンドが自分で付け、git.New() より先に効く。
 		// 保存できない編集 (同じ場所に2行など) の診断・補完・ホバーは goda-filer に組み込みの言語サーバーが出す
 		// (設定は要らない。2026-12-08 Ama が LSP にまとめた)。
-		Markers: []plugins.Marker{git.New()},
+		// ghq.Marker() は ghq: の木のリポジトリに Git の状態 (ブランチ、±変更 ?未追跡 ↑どのリモートにも無いコミット
+		// $stash など。ここにしか無いものがあれば警告色) を付ける。消してよいかが見て分かる (2026-12-10 Ama)。
+		// git.New() は入ったリポジトリのファイルに付けるので、その前に置く。
+		Markers: []plugins.Marker{ghq.Marker(), git.New()},
 	}
 	// gitlog: (コミットの一覧)・gittree: (その版のツリー全体)・gitdiff: (変わったファイルだけ)
 	maps.Copy(opts.Backends, gitlog.Domains{Log: "gitlog", Tree: "gittree", Changes: "gitdiff"}.Openers())

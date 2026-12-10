@@ -62,8 +62,8 @@ vim.api.nvim_create_autocmd('User', {
 require 'workarounds.goda_rsplug'.rebuild_if_moved 'filer'
 '''
 
-# goda-filer-ghq: ghq: のバックエンド (Go 側は config/goda-filer/main.go) と、ghq: の新しい行を補完する言語サーバーに
-# バッファをつなぐ Lua。goda-filer.vim と一緒に読み込む (つなぐのは User GodaFilerRead のとき)。
+# goda-filer-ghq: ghq: のバックエンド (Go のモジュールだけ。使うのは config/goda-filer/main.go)。goda.vim のビルドの
+# go.work に入るよう、goda-filer.vim と一緒に読み込む。補完は goda-filer の言語サーバーがする。
 [[plugins]]
 repo = "gw31415/goda-filer-ghq"
 depends = "goda-filer.vim"
