@@ -68,8 +68,10 @@ func main() {
 			// 行を消して :w でゴミ箱へ。新しい行は GitHub から補完する (gh のトークン。レートリミットの中で聞く)。
 			// 補完は goda-filer の言語サーバーが ghq の backend.Completer に聞く (2026-12-10 Ama)。:e goda-filer://ghq: で開く。
 			// <CR> でリポジトリに入る (ghq:/絶対パス。中はローカルと同じに編集でき、- で木のオーナーに戻る)。
-			// リポジトリの行を local: などに貼って :w で .git ごとコピー (2026-12-10 Ama)。引数は ghq の domain の名前。
-			"ghq": ghq.Opener("local"),
+			// リポジトリの行を local: などに貼って :w で .git ごとコピー (2026-12-10 Ama)。
+			// リポジトリを開くと clone のファイルがその場に入れ子で出て、ほかの行と一緒に編集・保存できる。
+			// 中身はローカルのファイルのドメインから出す (名前は渡さず、ghq がどれかを見つける。2026-12-11)。
+			"ghq": ghq.Opener(),
 		},
 		// A delete of a local file goes to the trash (leave it out for
 		// deletes for good).
