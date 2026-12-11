@@ -1,0 +1,13 @@
+[Unit]
+Description=Overlay view of ynotes RO mount hiding JuiceFS virtual files (.accesslog/.stats/.config/.trash)
+After=network.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=/usr/bin/bash -c 'for i in $(seq 1 60); do /usr/bin/mountpoint -q /home/ubuntu/ynotes-ro && exit 0; sleep 2; done; echo juicefs-ynotes-ro-mount-did-not-appear; exit 1'
+ExecStart=/usr/bin/mount -t overlay overlay -o ro,lowerdir=/home/ubuntu/ynotes-ro,upperdir=/home/ubuntu/ynotes-ovl/upper,workdir=/home/ubuntu/ynotes-ovl/work /home/ubuntu/ynotes-view
+ExecStop=/usr/bin/umount /home/ubuntu/ynotes-view
+
+[Install]
+WantedBy=multi-user.target

@@ -97,6 +97,32 @@
 #    - Pi 側の tinyproxy は pi/deploy.py。Tailscale の policy で OCI から raspi-zerow の tcp:8888 に届くこと。
 #    - どちらから出たか: sudo tail /var/log/squid/access.log (FIRSTUP_PARENT = Pi、HIER_DIRECT = 直接)
 #
+# 13. ynotes の検索システム (JuiceFS の read-only マウント + overlay の view + tgrep):
+#    対象は R2 のバケット myfiles にある JuiceFS ボリューム juice-ynotes (メタデータは SQLite)。
+#    書き込みでは開かず、read-only で常時マウントし、tgrep (下の [tools]) で検索する。
+#    - fuse.conf: allow_other のマウントと overlay に user_allow_other が要る:
+#        grep -q '^user_allow_other' /etc/fuse.conf || echo user_allow_other | sudo tee -a /etc/fuse.conf
+#    - JuiceFS 1.4.2 は公式 release (juicedata/juicefs の tarball) から ~/.local/bin/juicefs へ入れる。
+#    - ★ 秘密鍵 ~/juicefs/juice_ynotes.key は machine-secrets の控え (oci_juicefs_ynotes_key) から
+#      `mise run secrets:restore` で戻る。
+#    - ★ R2 の認証情報 ~/juicefs/r2.env (0600) は、読み取りだけのトークンを再発行して
+#      ACCESS_KEY / SECRET_KEY (と AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY) を書く。値は置かない。
+#    - メタデータ DB の正本 (~/juicefs/juice_ynotes.db) は R2 の juice-ynotes-backup/ に控えがあり、
+#      戻し方はその中の RESTORE-juice-ynotes.md。マウントには正本でなくコピーを渡す
+#      (~/juicefs/juice_ynotes-ro.db。正本を開かずに SQLite の backup API で作る)。
+#      JuiceFS は --read-only でもセッション記録で DB に書くため (DSN の mode=ro は無視されて効かない)。
+#    - read-only マウントは user unit (下の [bootstrap.linux.systemd.units.juicefs-ynotes-ro]) で、
+#      `mise bootstrap` で入る。マウント先は ~/ynotes-ro。
+#    - view は system unit。JuiceFS の仮想ファイル (.accesslog は読み続けると終わらない) を
+#      overlay で隠した ~/ynotes-view を検索対象にする:
+#        mkdir -p ~/ynotes-ro ~/ynotes-view ~/ynotes-ovl/upper ~/ynotes-ovl/work
+#        for f in .accesslog .stats .config .trash; do sudo mknod ~/ynotes-ovl/upper/$f c 0 0; done
+#        sudo install -m644 oci/systemd/ynotes-view.service /etc/systemd/system/
+#        sudo systemctl daemon-reload && sudo systemctl enable --now ynotes-view
+#    - 索引の作り直し (マウントと view が上がった状態で。索引は対象のパスを記録するので検索も同じパスで):
+#        tgrep index --index-path ~/tgrep-ynotes-index ~/ynotes-view
+#      検索は tgrep --index-path ~/tgrep-ynotes-index '検索語' ~/ynotes-view。
+#
 # ─── 置かないもの ─────────────────────────────────────────────────────
 # 秘密の値と、非公開ソフトウェア (Rex 等のクローズドベータ) の入手方法
 # (配布 URL・apt ソース・鍵・インストール手順)。設定だけは置いてよい。
@@ -111,6 +137,10 @@ GNCARDS_DATA = "{{ env.HOME }}/.local/share/goodnotes-cards/data"
 # GitHub の認証を gh に任せる (版に依存しない shim を呼ぶ)。gh auth setup-git は実行しない。
 "~/.gitconfig" = { source = "oci/git/gitconfig", mode = "symlink" }
 "~/.config/opencode/opencode.json" = { source = "oci/opencode/opencode.json", mode = "symlink" }
+
+[tools]
+# ynotes の検索 (手順 13)。trigram の索引で grep を速くする (microsoft/tgrep)。
+"aqua:microsoft/tgrep" = "1.3.0"
 
 # ログインシェル。fish は mise (aqua) 管理のため、版に依存しない latest の symlink を指す。
 # mise は path の存在を確かめずに chsh するので、先に `mise bootstrap tools` を済ませ、
@@ -246,6 +276,19 @@ restart = "always"
 # ★ ~/.config/tailnet-relay/tunnel-token (`cf tunnels token get <tunnel tailnet-relay の id>`) を手で置く。
 # ★ 初回だけ tailnet へのログインが要る: ~/.config/tailnet-relay/authkey を置くか、journal のログイン URL を開く。
 #   ノードの状態は ~/.local/share/tailnet-relay/。
+# ynotes の read-only マウント (手順 13)。メタデータはコピー DB を使い、正本は開かない
+# (JuiceFS は --read-only でも DB に書くため)。認証情報は ~/juicefs/r2.env (秘密) を
+# EnvironmentFile で読む。
+[bootstrap.linux.systemd.units.juicefs-ynotes-ro]
+description = "JuiceFS juice-ynotes read-only mount (copy DB) at ~/ynotes-ro"
+after = ["network-online.target"]
+wants = ["network-online.target"]
+environment_file = ["{{ env.HOME }}/juicefs/r2.env"]
+exec_start = "{{ env.HOME }}/.local/bin/juicefs mount --read-only --backup-meta 0 -o allow_other sqlite3://{{ env.HOME }}/juicefs/juice_ynotes-ro.db {{ env.HOME }}/ynotes-ro"
+exec_stop = "{{ env.HOME }}/.local/bin/juicefs umount {{ env.HOME }}/ynotes-ro"
+type = "simple"
+restart = "on-failure"
+restart_sec = "5"
 [tasks.tailnet-relay]
 description = "Build and run the MCP server that reaches into the tailnet"
 dir = "{{ env.HOME }}/.config/mise/config/tailnet-relay"
