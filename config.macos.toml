@@ -58,6 +58,10 @@ RCLONE_VFS_READ_AHEAD = "1M"
 # ログインシェルは Homebrew の fish。ng.app の ng-launcher は `/bin/zsh -lc` で nvim を起動するため、
 # その PATH (mise shims 等) を ~/.zshenv で渡す。OCI には zsh が無い。
 "~/.zshenv" = { source = "files/zshenv", mode = "symlink" }
+# 対話 zsh 用 (~/.zshrc)。SSH/tmux の異常切断で端末のマウス追跡モード等が残り、
+# プロンプトにゴミ文字列 (35;101;83M 等) が入る症状への対策として、プロンプト表示の
+# たびに端末モードをリセットする precmd フックを置く。
+"~/.zshrc" = { source = "files/zshrc", mode = "symlink" }
 # amacSKK の設定とローマ字表 (kana-rule.conf は files/kana-rule.conf へのリンク。goda-skk・goda-anymotion も同じファイルを読む)。
 # amacSKK はサンドボックスの例外で ~/.config を読めるので、シンボリックリンクでよい。
 "~/.config/amacskk" = { source = "config/amacskk", mode = "symlink" }

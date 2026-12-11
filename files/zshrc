@@ -1,0 +1,11 @@
+# Interactive zsh (~/.zshrc). The login shell is fish; this covers the
+# interactive zsh sessions on the Mac. After an abnormal SSH/tmux
+# disconnect, the program that was running can leave the terminal's mouse
+# tracking / focus reporting modes on, and mouse input then lands in the
+# prompt as garbage sequences (e.g. "35;101;83M"). Reset the terminal
+# modes every time a prompt is shown so the shell recovers on its own.
+_reset_terminal_modes() {
+  [[ -t 1 ]] && printf '\e[?1000l\e[?1002l\e[?1003l\e[?1004l\e[?1006l\e[?1l\e[=0u'
+}
+autoload -Uz add-zsh-hook
+add-zsh-hook precmd _reset_terminal_modes

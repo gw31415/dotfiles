@@ -9,3 +9,9 @@ Host iwd-homectl
   BatchMode yes
   ConnectTimeout 10
   RequestTTY no
+
+# 切断そのものの予防 (異常切断で端末モードが残る症状への対策)。
+# 生存確認を送り、応答が無ければ切る。
+Host *
+  ServerAliveInterval 60
+  ServerAliveCountMax 3
