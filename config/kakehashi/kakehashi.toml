@@ -156,6 +156,21 @@ languages = ["dockerfile"]
 cmd = ["vim-language-server", "--stdio"]
 languages = ["vim", "viml"]
 
+# Vim help (Neovim の filetype help)。vimdoc-language-server は dotfiles の post-tools の hook で入れる。
+# 段落は手で折り返す (日本語の行をつなぐと語の間に空白が入る) ので、整形で段落を詰め直さない
+# (reflow = "never"。goda-filer の scripts/format.sh の --reflow never と同じ)。
+[languageServers.vimdoc]
+cmd = ["vimdoc-language-server"]
+languages = ["help"]
+
+[languageServers.vimdoc.initializationOptions]
+reflow = "never"
+
+# Markdown の lint・整形。設定は各リポジトリの .rumdl.toml (無ければ rumdl の既定)。
+[languageServers.rumdl]
+cmd = ["rumdl", "server"]
+languages = ["markdown"]
+
 # Lua は emmylua_ls に一本化 (設定・フォーマットは各リポジトリ直下の .emmyrc.lua / .luafmt.toml)。
 # workspaceMarkers は既定 (".git") 維持: 設定ファイルはリポジトリ直下に置く運用のため
 # root が .git と一致し、他サーバと設定を揃えられる。
@@ -198,6 +213,12 @@ base = "markdown"
 
 [languages.mstdn]
 base = "markdown"
+
+# Vim help (filetype help) は Tree-sitter の vimdoc の文法で読む。これが無いと help の文書は
+# パーサが見つからず、下流のサーバ (vimdoc-language-server) にも渡らない。vimdoc の文法は
+# kakehashi が自動では入れないので、dotfiles の post-tools の hook で入れる。
+[languages.help]
+base = "vimdoc"
 
 # --- プロジェクト別上書きの例 (各リポジトリの ./kakehashi.toml へ) -----------
 #

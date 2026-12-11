@@ -74,6 +74,9 @@ tree-sitter = "latest"
 "npm:@tailwindcss/language-server" = "latest"
 # laser.nvim の `:` 補完 (kakehashi 経由の vimls) に使う
 "npm:vim-language-server" = "latest"
+# Markdown の lint・整形 (rumdl check / rumdl fmt。設定は各リポジトリの .rumdl.toml)。
+# Neovim からは kakehashi 経由の LSP (rumdl server。kakehashi.toml)。
+rumdl = "latest"
 "aqua:astral-sh/ruff" = "latest"
 "aqua:biomejs/biome" = "latest"
 "aqua:tamasfe/taplo" = "latest"
@@ -216,6 +219,14 @@ run = [
     # launchd から起動した Neovim、PATH だけを引き継ぐアプリのシェル) で go を呼ぶと ~/go ができる。
     # go 自身の設定ファイル (go env -w) にも書いておけば、環境変数が無くても ~/.go を使う。
     'mise exec -- go env -w GOPATH="$HOME/.go"',
+    # Vim help の整形・診断 vimdoc-language-server (Neovim からは kakehashi 経由の LSP。kakehashi.toml)。
+    # 配布は crates.io だけで (ビルド済みのバイナリも、たどれる公開の Git も無い)、cargo.binstall_only のため
+    # [tools] の cargo: では入らない。ここで crates.io からビルドして ~/.cargo/bin に置く
+    # (新しい版が出ていれば入れ直す)。取得やビルドの失敗で bootstrap は止めない。
+    "mise exec -- cargo install --locked vimdoc-language-server || echo 'warning: vimdoc-language-server の導入に失敗 (後で mise exec -- cargo install --locked vimdoc-language-server)' >&2",
+    # help を読む Tree-sitter の文法 vimdoc。kakehashi.toml の languages.help の base にしか出てこず、
+    # kakehashi は base の文法を自動では入れないので、ここで入れる (無いと help が vimdoc-language-server に渡らない)。
+    "mise exec -- kakehashi language install vimdoc || echo 'warning: kakehashi の vimdoc の文法の導入に失敗 (後で kakehashi language install vimdoc)' >&2",
     # 辞書は 140 MB あり git に置けないので Release から取得する。取得失敗で bootstrap は止めない。
     "mise run jisyo || echo 'warning: myhugejisyo の取得に失敗 (後で mise run jisyo)' >&2",
     # mekiki の PreToolUse hook を ~/.claude/settings.json に足す (ほかの設定と hook はそのまま)。
