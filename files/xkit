@@ -1,0 +1,2 @@
+#!/bin/sh
+exec python3 "$HOME/custom-skills/muse-xkit/scripts/xkit.py" "$@"

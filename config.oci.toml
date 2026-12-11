@@ -123,6 +123,12 @@
 #        tgrep index --index-path ~/tgrep-ynotes-index ~/ynotes-view
 #      検索は tgrep --index-path ~/tgrep-ynotes-index '検索語' ~/ynotes-view。
 #
+# 14. xkit (X の読み取り専用ツール。API キー・cookie は要らない):
+#    本体は Jonnyhlkw/muse-xkit を ~/custom-skills/muse-xkit に clone する:
+#      git clone https://github.com/Jonnyhlkw/muse-xkit.git ~/custom-skills/muse-xkit
+#    実行は ~/.local/bin/xkit から (files/xkit の symlink で、[dotfiles] で入る)。
+#    通道の死活は `xkit status` で見る。
+#
 # ─── 置かないもの ─────────────────────────────────────────────────────
 # 秘密の値と、非公開ソフトウェア (Rex 等のクローズドベータ) の入手方法
 # (配布 URL・apt ソース・鍵・インストール手順)。設定だけは置いてよい。
@@ -137,6 +143,8 @@ GNCARDS_DATA = "{{ env.HOME }}/.local/share/goodnotes-cards/data"
 # GitHub の認証を gh に任せる (版に依存しない shim を呼ぶ)。gh auth setup-git は実行しない。
 "~/.gitconfig" = { source = "oci/git/gitconfig", mode = "symlink" }
 "~/.config/opencode/opencode.json" = { source = "oci/opencode/opencode.json", mode = "symlink" }
+# xkit のラッパー (手順 14)。
+"~/.local/bin/xkit" = { source = "files/xkit", mode = "symlink" }
 
 [tools]
 # ynotes の検索 (手順 13)。trigram の索引で grep を速くする (microsoft/tgrep)。
