@@ -36,7 +36,7 @@ upstream にできるのは、URL で届く MCP サーバーで、OAuth なら�
    ```
 2. **そのサーバー専用の Access アプリ (type `mcp`) とポリシーを作る。** 無いとポータルに足しても誰にも見えない。
    ```sh
-   cf zero-trust access applications create --body '{"type":"mcp","name":"<名前>","destinations":[{"type":"via_mcp_server_portal","mcp_server_id":"<id>"}],"session_duration":"336h","policies":[{"id":"<再利用ポリシーの id>","precedence":1}]}'
+   cf zero-trust access applications create --body '{"type":"mcp","name":"<名前>","destinations":[{"type":"via_mcp_server_portal","mcp_server_id":"<id>"}],"session_duration":"336h","allowed_idps":["8a69cfbf-7194-4d14-83ed-2e7fc468c5c8"],"policies":[{"id":"<再利用ポリシーの id>","precedence":1}]}'
    ```
    再利用ポリシーの id は既存のサーバー (tailnet-relay など) の Access アプリから `cf zero-trust access applications get` で取る。`session_duration` は 336h (14 日) にする。省くと既定の 24h になり、毎日つなぎ直しが要る。
 3. ポータルに足す。`cf mcp portals update` は PUT なので、先に `cf mcp portals read` で今の内容を取り、ファイルに残してから、`name`、`hostname`、`description`、`code_mode`、`secure_web_gateway`、既存の `servers` を全部入れた本体で送る。抜けた項目は消える。`code_mode` は今の値のまま送る。
@@ -47,7 +47,8 @@ upstream にできるのは、URL で届く MCP サーバーで、OAuth なら�
 
 - ポータルの Access アプリ (type `mcp_portal`、mcp.amas.dev) は `oauth_configuration.grant` を `session_duration: 2160h` (リフレッシュトークン 90 日)・`access_token_lifetime: 15m` にしてある。これが無いと 24h ごとに claude.ai のコネクタが切れる。`dynamic_client_registration.allowed_uris` に `https://claude.ai/api/mcp/auth_callback` と `https://claude.com/api/mcp/auth_callback` が要る。
 - サーバーごとの Access アプリ (type `mcp`) はどれも `session_duration: 336h`。
-- `cf zero-trust access applications update` は PUT なので、`get` の結果を全部入れて送り、これらの値を落とさない。
+- Access アプリはどれも `allowed_idps` を Cloudflare のログイン (`8a69cfbf-7194-4d14-83ed-2e7fc468c5c8`) だけにしてある (2026-12-12)。ワンタイム PIN のログインは消した (2026-12-12、Ama の了承)。新しく作るアプリにも `allowed_idps` を付ける。省くと、あとでログイン方法が増えたときにそれも受け付けてしまう。
+- `cf zero-trust access applications update` は PUT なので、`get` の結果をファイルに残してから全部入れて送り、これらの値を落とさない。
 
 ## DCR が無く CIMD だけのとき
 
