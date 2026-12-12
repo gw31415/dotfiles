@@ -24,13 +24,16 @@ def install():
     if not isinstance(sandbox, dict):
         print("claude-sandbox: sandbox がオブジェクトでないので触らない", file=sys.stderr)
         return 1
-    if sandbox.get("allowNewRepositories") is True:
-        print("claude-sandbox: already installed")
+    if "allowNewRepositories" in sandbox:
+        # 手で false にしたものは上書きしない。
+        print("claude-sandbox: already set")
         return 0
     sandbox["allowNewRepositories"] = True
     os.makedirs(os.path.dirname(SETTINGS), exist_ok=True)
     tmp = SETTINGS + ".tmp"
-    with open(tmp, "w") as f:
+    # settings.json には env などの秘密も入るので、一時ファイルも最初から 0600 で作る。
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
         json.dump(cfg, f, ensure_ascii=False, indent=2)
         f.write("\n")
     os.chmod(tmp, 0o600)

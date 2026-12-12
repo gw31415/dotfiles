@@ -10,8 +10,8 @@ Host iwd-homectl
   ConnectTimeout 10
   RequestTTY no
 
-# 切断そのものの予防 (異常切断で端末モードが残る症状への対策)。
-# 生存確認を送り、応答が無ければ切る。
+# 切れた接続を早く見つける (OCI から外への ssh。60 秒ごとに生存確認を送り、
+# 3 回応答が無ければ切る)。切断を防ぐものではない。
 Host *
   ServerAliveInterval 60
   ServerAliveCountMax 3

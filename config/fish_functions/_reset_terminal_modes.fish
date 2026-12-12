@@ -6,6 +6,6 @@
 # The handler is attached at startup by config/fish/conf.d/65-terminal-modes.fish.
 function _reset_terminal_modes --on-event fish_prompt --description 'Reset terminal mouse/keyboard modes on prompt'
     if isatty stdout
-        printf '\e[?1000l\e[?1002l\e[?1003l\e[?1004l\e[?1006l\e[?1l\e[=0u'
+        printf '\e[?1000l\e[?1002l\e[?1003l\e[?1004l\e[?1006l\e[?1015l\e[?1005l\e[?1l\e[=0u'
     end
 end

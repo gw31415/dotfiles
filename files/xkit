@@ -1,2 +1,5 @@
 #!/bin/sh
+# dotfiles で宣言していないスクリプトを勝手に起動させない (xkit は既定で SearXNG の起動スクリプトを探して実行する)。
+export XKIT_SEARXNG_AUTOSTART=0
+unset XKIT_SEARXNG_START_CMD
 exec python3 "$HOME/custom-skills/muse-xkit/scripts/xkit.py" "$@"
