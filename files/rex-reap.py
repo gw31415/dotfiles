@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
-"""Claude が開いた Rex のセッションの取りこぼしを消す (Mac と OCI で 5 分ごと)。
+"""Claude やエージェントが開いた Rex のセッションの取りこぼしを消す (Mac と OCI で 5 分ごと)。
 
 Claude が作るセッションはラベルが claude- で始まる (reach スキルの決まり)。rex_exec のセッションは
 tailnet-relay が終わりを見て閉じ、rex new で開いたものは開いた会話が kill する。それでも、relay の再起動で
-見張りが消えた・Mac が寝て kill が届かなかった・会話が消し忘れた、というものが残るので、ここで拾う。
+見張りが消えた・Mac が寝て kill が届かなかった・会話が消し忘れた・git 等のページャが前に出たまま止まった、
+というものが残るので、ここで拾う。
 
-消すのは claude- のセッションのうち、
+ラベルが user- で始まるセッション (user-session など) には一切触らない。対象にするのは claude- で
+始まるセッションと、claude- 以外のラベルでもペインにページャ (hunk・less・more・most) が前に出ている
+セッション (rin- や blog- など。ページャが無ければ従来どおり claude- のみ対象)。そのうち消すのは、
 - どのペインもコマンドが終わっている (last_exit がある) まま 2 分たったもの。relay が先に出力を残して
   閉じる間をあける。
-- どのペインも終わっているかシェルのプロンプトで、画面もペインの組も 60 分変わらないもの。
-動いているもの (シェルのプロンプト以外が前に出ているペインが 1 つでもある) と、ラベルが claude- で
-始まらないもの (user-session など) には触らない。消す前に画面を /tmp/rex_exec-<ラベル>.log に残す
-(relay が残すのと同じ場所)。
+- どのペインも終わっているかシェルのプロンプトかページャで、画面もペインの組も 60 分変わらないもの。
+動いているもの (シェルのプロンプトやページャ以外が前に出ているペインが 1 つでもある) には触らない。
+消す前に画面を /tmp/rex_exec-<ラベル>.log に残す (relay が残すのと同じ場所)。
 
 状態は ~/.local/state/rex-reap/state.json (どのセッションをいつから同じ状態で見ているか)。
 python3 rex-reap.py [--dry-run]。テストは files/rex_reap_test.py。
@@ -27,7 +29,9 @@ import sys
 import time
 
 PREFIX = "claude-"
+USER_PREFIX = "user-"
 SHELLS = {"fish", "zsh", "bash"}
+PAGERS = {"hunk", "less", "more", "most"}
 ENDED_GRACE = 2 * 60
 IDLE_LIMIT = 60 * 60
 STATE_FILE = os.path.expanduser("~/.local/state/rex-reap/state.json")
@@ -70,7 +74,7 @@ def rex_json(*argv):
 
 
 def block_state(process):
-    """ペインの process の結果を ended・prompt・running に分ける。"""
+    """ペインの process の結果を ended・prompt・pager・running に分ける。"""
     if not isinstance(process, dict):
         return "running"  # 読めないものは動いているとみなす (消さない側に倒す)
     if process.get("last_exit") is not None:
@@ -79,13 +83,15 @@ def block_state(process):
     name = (fg.get("name") or "").lstrip("-")
     if child.get("pid") is not None and fg.get("pid") == child.get("pid") and name in SHELLS:
         return "prompt"
+    if name in PAGERS:
+        return "pager"
     return "running"
 
 
 def decide(states, fingerprint, record, now):
     """1 つのセッションの扱いを決める。(kill するか, 新しい記録 (None なら記録を消す)) を返す。
 
-    states: ペインごとの ended・prompt・running。fingerprint: ペインの組・状態・画面のハッシュ。
+    states: ペインごとの ended・prompt・pager・running。fingerprint: ペインの組・状態・画面のハッシュ。
     record: 前回までの {"fp", "since"} か None。
     """
     if not states or "running" in states:
@@ -94,6 +100,13 @@ def decide(states, fingerprint, record, now):
     if not record or record.get("fp") != fingerprint:
         return False, {"fp": fingerprint, "since": now}
     return now - record["since"] >= limit, record
+
+
+def is_target(label, states):
+    """このセッションを消す判定の対象にするか。"""
+    if label.startswith(USER_PREFIX):
+        return False
+    return label.startswith(PREFIX) or "pager" in states
 
 
 def safe(label):
@@ -146,12 +159,14 @@ def main():
     old, new, now = load_state(), {}, time.time()
     for s in ls.get("sessions", []):
         sid, label = s.get("session_id"), s.get("label") or ""
-        if not sid or not label.startswith(PREFIX):
+        if not sid or label.startswith(USER_PREFIX):
             continue
         scanned = scan_session(sid)
         if scanned is None:
             continue
         states, fp, screens = scanned
+        if not is_target(label, states):
+            continue
         kill, record = decide(states, fp, old.get(sid), now)
         if record:
             new[sid] = record
@@ -162,7 +177,7 @@ def main():
             print(f"rex-reap: (dry-run) {what} {label} {sid} を消す")
             continue
         try:
-            with open(f"/tmp/rex_exec-{safe(label)}.log", "w") as f:
+            with open(f"/tmp/rex_exec-{safe(label) or safe(sid)}.log", "w") as f:
                 f.write("\n".join(screens))
         except OSError as e:
             print(f"rex-reap: {label} の画面を残せないので消さない: {e}")
