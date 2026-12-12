@@ -356,6 +356,9 @@ run = ["""
   # Claude Code の応答中に寝ないための hook を ~/.claude/settings.json に足す (ほかの設定と hook はそのまま)。
   # settings.json は dotfiles の外 (権限の設定などを含む) なので、足すのはこの hook だけ。
   "python3 ~/.config/mise/files/claude-awake-hook.py --install",
+  # Claude Code の macOS サンドボックスでプロジェクト内への Git リポジトリのクローン・作成を
+  # 許可する設定 (sandbox.allowNewRepositories、2.1.346 以降) を ~/.claude/settings.json に足す。
+  "python3 ~/.config/mise/files/claude-sandbox.py --install",
 ]
 
 ########################################
