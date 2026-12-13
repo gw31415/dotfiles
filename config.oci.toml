@@ -149,6 +149,9 @@ GNCARDS_DATA = "{{ env.HOME }}/.local/share/goodnotes-cards/data"
 [tools]
 # ynotes の検索 (手順 13)。trigram の索引で grep を速くする (microsoft/tgrep)。
 "aqua:microsoft/tgrep" = "1.3.0"
+# OpenAI の Codex CLI (レジストリの codex = aqua:openai/codex)。コーダーの比較用。
+# ログインは手で (★ 認証のやり直し、手順 7)。
+codex = "latest"
 
 # ログインシェル。fish は mise (aqua) 管理のため、版に依存しない latest の symlink を指す。
 # mise は path の存在を確かめずに chsh するので、先に `mise bootstrap tools` を済ませ、

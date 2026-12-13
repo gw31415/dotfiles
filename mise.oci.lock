@@ -18,3 +18,19 @@ checksum = "sha256:86e91a3d59d5c38af2ea49a2739dd4c06d1d7b119552732b2e37992adf8ee
 checksum_source = "mise-versions"
 url = "https://github.com/microsoft/tgrep/releases/download/v1.3.0/tgrep-v1.3.0-aarch64-apple-darwin.tar.gz"
 url_api = "https://api.github.com/repos/microsoft/tgrep/releases/assets/820415283"
+
+[[tools.codex]]
+version = "0.177.3"
+backend = "aqua:openai/codex"
+specifiers = ["latest"]
+
+[tools.codex."platforms.linux-arm64"]
+checksum = "sha256:a2cc80cb84f729216d0c52304acb358cde6f0899b15306bbc81e995ecee55002"
+url = "https://github.com/openai/codex/releases/download/rust-v0.177.3/codex-package-aarch64-unknown-linux-musl.tar.gz"
+url_api = "https://api.github.com/repos/openai/codex/releases/assets/867711032"
+
+[tools.codex."platforms.macos-arm64"]
+checksum = "sha256:5cd7fc4752b7f9043fcbbf006ebe3bc733c7171ee5cdbf116fd43df1949b9736"
+checksum_source = "mise-versions"
+url = "https://github.com/openai/codex/releases/download/rust-v0.177.3/codex-package-aarch64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/openai/codex/releases/assets/867707702"

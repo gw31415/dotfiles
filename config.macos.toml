@@ -109,6 +109,8 @@ MOS_NO_UPDATE_CHECK = "1"
 "brew-cask:affinity" = "latest"
 "brew-cask:anki" = "latest"
 "brew-cask:blackhole-2ch" = "latest"
+# ChatGPT のデスクトップアプリ (OpenAI 公式。Codex のアプリも兼ねる)。ログインは手で。
+"brew-cask:chatgpt" = "latest"
 "brew-cask:claude" = "latest"
 "brew-cask:dimble" = "latest"
 "brew-cask:discord" = "latest"
