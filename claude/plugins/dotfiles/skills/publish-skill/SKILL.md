@@ -5,7 +5,7 @@ description: gw31415 のスキルを作る・保存する・直す・移す・cl
 
 # スキルは dotfiles の目録で配る
 
-使うスキルは、自作も他人のものも、dotfiles の `.claude-plugin/marketplace.json`（マーケットプレイス名 dotfiles）に全部書く。push すれば claude.ai（Web・デスクトップ・モバイル）と、同じアカウントでログインした Claude Code（Mac・OCI）に同期されるので、どの環境の Claude にも同じ一覧が届く。zip のアップロードや `propose_skills` のカード、ローカルへの手置きは使わない。
+使うスキルは、自作も他人のものも、dotfiles の `.claude-plugin/marketplace.json`（マーケットプレイス名 dotfiles）に全部書く。公開、クライアントへの導入、更新確認はそれぞれ別の操作。zip のアップロードや `propose_skills` のカード、ローカルへの手置きは使わない。
 
 ## 置き場所
 
@@ -30,18 +30,7 @@ description: gw31415 のスキルを作る・保存する・直す・移す・cl
 1. スキルを上の表の場所に置く。SKILL.md の frontmatter は `name`（フォルダ名と同じ）と `description`（いつ使うかを 1〜2 文、1024 文字以内）。
 2. 新しいプラグインなら `<場所>/.claude-plugin/plugin.json`（`{"name", "description"}`）を作り、目録の `plugins` に `{"name", "source": "./<場所>", "description"}` を足す。
 3. 他のリポジトリのスキルは、目録に `{"name": "<そのプラグインの名前>", "source": {"source": "github", "repo": "<owner>/<repo>"}, "description"}` を足す。相手に `.claude-plugin/plugin.json` が無く `skills/` だけのときは `"strict": false, "skills": "./skills"` も付ける。
-4. `mise run skills:check` で確かめ、main に直接コミットして push する（dotfiles は PR にしない）。mise の無いクラウドのセッションでは、repo のルートで `sh claude/skills-check.sh` を実行する（中身は同じ）。
-5. claude.ai の反映: Customize → Plugins の dotfiles で「Check for updates」。これは Ama の操作で、Claude から押す手段は無いので、push したら https://claude.ai/customize/plugins を渡す。新しいプラグインはそこから「インストール」する（既存プラグインへのスキル追加なら不要）。マーケットプレイスが未追加なら Add → Add marketplace に `gw31415/dotfiles`。
-6. Claude Code は起動時に同期する（v2.1.273 以降、claude.ai アカウントでログインしていること）。`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` を設定すると同期が止まるので付けない。動いている会話では `/reload-plugins`。
-7. 同じスキルの古い版（アカウントの zip スキル、別に追加したマーケットプレイス、`~/.claude/skills/` の手置き）が残っていれば、新しい方が見えたのを確かめてから消す。二重に読み込まれるため。
-8. 確認: `mise run skills:check` の警告が消えたか（OCI で Claude Code を一度起動した後）。`claude -p '使えるスキルの名前を列挙して' </dev/null` で `<plugin>:<skill>` が出るか。
-
-## Claude 以外のエージェント
-
-Codex など `~/.agents/skills` を読むエージェントにも要るスキルは、同じフォルダを `config.toml` の `[dotfiles]` で `~/.agents/skills/<skill>` にリンクする（rex がこの形）。`~/.claude/skills/` にはリンクしない。反映は `git pull` のあと `mise bootstrap dotfiles apply <リンク先のパス>` と対象を絞って実行する（Mac では全体の apply が macSKK のコピーで止まることがある）。
-
-## やらないこと
-
-- zip をアップロードしない（更新が止まり、履歴も残らない）。Ama が明示したときだけ使う。
-- 他人のリポジトリのスキルを dotfiles に写さない。
-- 別のマーケットプレイスを claude.ai に足して済ませない。目録に書く。
+4. 対象 checkout のルートで `sh claude/skills-check.sh` を実行する。常設 checkout は `mise run skills:check` でもよい。外部プラグインの版と導入先の状態は未検証として扱う。
+5. `sh claude/skills-check.sh claude <plugin>` が示すコマンドで、レビュー済みのプラグインを Claude Code のセッションにだけ読み込める。更新時は新しいセッションで名前と内容を確認する。既存の個人設定・別配布のプラグインは触らない。
+6. Codex は同じスキルディレクトリを参照する。`sh claude/skills-check.sh codex <skill>` で先に確認し、明示的に依頼されたときだけ常設 checkout で `--apply` を追加する。既存の別リンク・同名のディレクトリは利用者のものとして止める。
+7. リモート公開やアカウント変更は別依頼を待つ。Web の更新は利用者が配布元と導入先でそれぞれ確認する。CI の成功や push だけで配布済みとは判断しない。

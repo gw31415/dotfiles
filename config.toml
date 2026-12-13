@@ -394,12 +394,8 @@ run = '"$HOME/.config/mise/pi/with-agent.sh" uvx --from pyinfra==3.11.3 pyinfra 
 description = "Build the homectl CLIs for the Pi (printer with MuPDF statically linked)"
 run = "{{ env.HOME }}/.config/mise/pi/build-homectl.sh"
 
-# スキルの目録 (.claude-plugin/marketplace.json) と実態のずれを調べる。
-# 目録の相対パスの先にプラグインとスキルがあるか、目録に無いプラグインが repo に無いか、
-# claude.ai から同期されたプラグイン (~/.claude/plugins/synced) と目録の差、~/.claude/skills への手置きを見る。
-# claude.ai 側の「インストール」と zip のスキルの削除は画面でしかできないので、ここで気づけるようにする。
 [tasks."skills:check"]
-description = "Check the skill catalog (.claude-plugin/marketplace.json) against the repo and what Claude Code has synced"
+description = "Check the local skill catalog offline"
 dir = "{{ env.HOME }}/.config/mise"
 run = "sh claude/skills-check.sh"
 

@@ -63,3 +63,21 @@ python3 -B tests/bootstrap.py
 ```
 
 Python 3.11 以上と Git を使う。Linux での疑似 Mac テストは実機の受け入れとは分ける。
+
+## 共有スキル
+
+```sh
+sh claude/skills-check.sh                  # ローカル全件。外部は external
+sh claude/skills-check.sh claude dev       # このプラグインを読む起動コマンドを表示
+sh claude/skills-check.sh codex rex        # リンク計画、または現在の一致
+sh claude/skills-check.sh codex rex --apply
+python3 -B tests/skills.py
+```
+
+Python 3.11 以上。常設 checkout では `mise run skills:check` も同じ検査。作業用 worktree では必ず上の sh を使う。正本は目録の各ローカルプラグインの skills/名前/SKILL.md とその隣の参照資料。GitHub の外部プラグインは目録に残し取得しない。既存環境の mise 宣言による rex と motionscript のリンクも同じ参照先ならそのまま使える。
+
+[Codex](https://developers.openai.com/codex/skills/) の個人用 ~/.agents/skills に常設 checkout から選択したディレクトリだけをリンクする。既存の別リンクや実体は変更しない。[Claude Code](https://code.claude.com/docs/en/plugins) は表示された `--plugin-dir` でレビュー済みのプラグインをセッションに読み込む。導入済みの同名プラグインとの重複を先に確認。個人用 ~/.claude/skills には書かない。
+
+更新時は `git rev-parse HEAD` と差分、上の検査、クライアント再起動後の名前と変更内容を照合する。オフライン検査では外部版、クライアントのキャッシュ、Web への配布は未確認。公開・更新・アカウント操作は別途判断する。
+
+並行作業は [引き継ぎ手順](restore/agents.md) を使う。

@@ -1,6 +1,6 @@
 {
   "name": "dotfiles",
-  "description": "gw31415 の Claude 用スキルの目録（claude.ai と Claude Code に同期する）。自作も他人のものも、使うスキルはここに全部書く",
+  "description": "共有スキルのローカルプラグインと外部プラグインの目録",
   "owner": {
     "name": "gw31415"
   },
