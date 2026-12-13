@@ -36,3 +36,4 @@ self-improve スキル（`claude/plugins/dotfiles/skills/self-improve`）が、A
 - 2026-12-08 dotfiles:rex-cleanup — 削る — description（毎回読み込まれるので短くした。過去の会話の見直し）
 - 2026-12-10 dotfiles:reach — 1 つの返事で直接の道具を並行に呼ぶのも 2 回に数え、execute にまとめると書き足した（ポータルのログで並行の直接呼び出しが多かった）
 - 2026-12-13 dotfiles:reach — Mac の画面ロックやタブの hidden で mac-chrome が描画しないときも、まず wake-mac で起こしてやり直すと書いた（ロックに見えて解除を頼んでしまった。Ama の指摘）
+- 2026-12-13 dev:git-workflow-by-stage — CI の赤を「関係ない」として残したりマージしたりせず、原因を直すか理由を伝えて聞くと書いた（落ちたテストを無関係としてマージした。Ama の指摘）
