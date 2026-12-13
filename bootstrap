@@ -1,0 +1,57 @@
+#!/bin/sh
+# 復元の最初の段階は macOS 標準の sh だけで動く。
+set -eu
+umask 077
+unset CDPATH
+fail() { printf '%s\n' "$*" >&2; exit 2; }
+usage='usage: /bin/sh bootstrap [plan|check|apply] [profile|python|base|tools|fish|editor|desktop]'
+[ "$#" -le 2 ] || fail "$usage"
+action=${1-plan}
+phase=${2-profile}
+case $action in plan|check|apply) ;; *) fail "$usage" ;; esac
+case $phase in profile|python|base|tools|fish|editor|desktop) ;; *) fail "$usage" ;; esac
+case ${HOME-} in /|''|[!/]*) fail 'absolute HOME required' ;; esac
+root=$(cd -P "$(dirname "$0")" && pwd -P)
+cd -P "$HOME"
+[ "$root" = "$PWD/.config/mise" ] && [ ! -L .config ] && [ ! -L .config/mise ] ||
+    fail 'use a dedicated checkout at ~/.config/mise (no symlink)'
+[ "${XDG_CONFIG_HOME:-$HOME/.config}" = "$HOME/.config" ] &&
+    [ -z "${MISE_ENV-}" ] && [ -z "${MISE_CONFIG_DIR-}" ] ||
+    fail 'start with a clean environment (see README)'
+[ "$(uname -s)/$(uname -m)" = Darwin/arm64 ] || fail 'macOS arm64 required'
+for file in config.toml config.macos.toml mise.lock mise.macos.lock; do
+    [ -s "$root/$file" ] && [ ! -L "$root/$file" ] || fail "missing or linked: $file"
+done
+
+profile=$root/miserc.local.toml
+selection='env = ["macos"]'
+if [ -L "$profile" ]; then
+    fail "conflict: $profile"
+elif [ -e "$profile" ]; then
+    [ -f "$profile" ] && printf '%s\n' "$selection" | cmp -s - "$profile" || fail "conflict: $profile"
+    echo "ok $profile"
+else
+    echo "create $profile ($selection)"
+    case $action/$phase in
+        apply/profile) (set -C; printf '%s\n' "$selection" >"$profile") ;;
+        plan/profile) exit 0 ;;
+        *) fail 'run apply profile first' ;;
+    esac
+fi
+[ "$phase" != profile ] || exit 0
+
+# 親シェルの mise 環境・shims・作業ディレクトリに依存しない。
+PATH="/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH
+[ -x "/opt/homebrew/bin/mise" ] || fail 'install Homebrew mise first'
+run_clean() { env -i HOME="$HOME" PATH="$PATH" LC_ALL=C "$@"; }
+if [ "$phase" = python ]; then
+    echo 'mise install --locked python'
+    if [ "$action" = apply ]; then run_clean mise install --locked python; fi
+fi
+if ! prefix=$(run_clean MISE_OFFLINE=1 mise where python); then
+    if [ "$action/$phase" = plan/python ]; then exit 0; fi
+    fail 'run apply python first'
+fi
+[ -x "$prefix/bin/python3" ] || fail "missing python3 in $prefix/bin"
+run_clean "$prefix/bin/python3" -IB "$root/restore/mac.py" "$action" "$phase"
