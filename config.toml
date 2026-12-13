@@ -144,11 +144,6 @@ imagemagick = "latest"
 # conda backend は prebuilt 配布が conda-forge にしか無いこの2点のみ。
 "conda:poppler" = "latest"
 "conda:librsvg" = "latest"
-# MotionScript (mos): JS/TS/JSX/TSX で書いた動画をレンダリングする単一バイナリの CLI (Node・FFmpeg 不要)。
-# aqua レジストリに無いため github バックエンド。更新は mise に任せる (`mos upgrade` は使わない)。
-# エージェント用のスキルは oci/plugins/oci/skills/motionscript/ に置いてある (`mos skill` の出力にコメントを 1 行足したもの。
-# mos を上げたら `mos skill -o <そこ>` で再生成する)。Linux では文字の描画に system の pango が要る (OCI への入れ方は config.oci.toml の手順 2)。
-"github:egoist/motionscript" = { version = "latest", bin = "mos" }
 
 # --- linux-arm64 向けの配布が無いもの (macOS と x64 Linux のみ) ---
 "cargo:https://github.com/itsjunetime/tdf" = { version = "latest", os = [
@@ -181,9 +176,6 @@ matching = "luafmt"
 [env]
 EDITOR = "nvim"               # aqua:neovim の shim が提供
 GOPATH = "{{ env.HOME }}/.go"
-# mos は毎日バックグラウンドで更新を調べ「mos upgrade」を案内するが、mise が入れたバイナリを `mos upgrade` が
-# 管理外で置き換えるので止める。更新は mise に任せる (`mise run update`)。
-MOS_NO_UPDATE_CHECK = "1"
 
 [wrappers]
 ssh = "tssh"
@@ -214,10 +206,9 @@ ssh = "tssh"
 # その他 CLI
 "~/.config/fd/ignore" = { source = "config/fd/ignore", mode = "symlink" }
 "~/.config/freeze" = { source = "config/freeze", mode = "symlink" }
-# Claude 以外のエージェント (Codex など) が ~/.agents/skills から読む CLI 用スキル (Rex の rex、MotionScript の mos)。
+# Claude 以外のエージェント (Codex など) が ~/.agents/skills から読む Rex の CLI 用スキル。
 # Claude には目録 (.claude-plugin/marketplace.json) の oci プラグインとして届くので ~/.claude/skills には置かない。
 "~/.agents/skills/rex" = { source = "oci/plugins/oci/skills/rex", mode = "symlink" }
-"~/.agents/skills/motionscript" = { source = "oci/plugins/oci/skills/motionscript", mode = "symlink" }
 
 # [tools] を導入した後だけ必要な pez 操作は native bootstrap hook に置く。
 [bootstrap.hooks.post-tools]

@@ -18,6 +18,22 @@ checksum = "sha256:898c3fbb9660b56c1badc03e9cb978e9c503c206dc9ce611126da681de726
 url = "https://github.com/cloudflare/cloudflared/releases/download/2026.12.0/cloudflared-darwin-arm64.tgz"
 url_api = "https://api.github.com/repos/cloudflare/cloudflared/releases/assets/827678870"
 
+[[tools."github:egoist/motionscript"]]
+version = "0.1.2"
+backend = "github:egoist/motionscript"
+specifiers = ["latest"]
+
+[tools."github:egoist/motionscript"."platforms.linux-arm64"]
+checksum = "sha256:96e57e253a6032314e1168e30d16b49d9697a82d774d47ea865b14471c409ddf"
+url = "https://github.com/egoist/motionscript/releases/download/v0.1.2/mos_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/egoist/motionscript/releases/assets/854912716"
+
+[tools."github:egoist/motionscript"."platforms.macos-arm64"]
+checksum = "sha256:87c1078633baec177eb639e344ff76abacdbd942df65e7185eaa64e255d86f43"
+checksum_source = "mise-versions"
+url = "https://github.com/egoist/motionscript/releases/download/v0.1.2/mos_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/egoist/motionscript/releases/assets/854912736"
+
 [[tools."github:gw31415/audiorouter"]]
 version = "0.2.0"
 backend = "github:gw31415/audiorouter"

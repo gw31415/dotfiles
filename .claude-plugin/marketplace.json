@@ -41,6 +41,11 @@
       "description": "部屋の Raspberry Pi (raspi-zerow) で家電とプリンタを操作し、スリープ中の Mac を起こす"
     },
     {
+      "name": "macos",
+      "source": "./macos/plugins/macos",
+      "description": "Mac にある CLI を使うスキル（MotionScript の mos など）"
+    },
+    {
       "name": "audiveris-native",
       "source": {
         "source": "github",

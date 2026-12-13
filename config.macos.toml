@@ -13,6 +13,11 @@
 cloudflared = "latest"
 # ふだんの Chrome を操作する MCP サーバー (下の tasks.chrome-mcp)。mekiki で確かめた版に固定する。
 "npm:@playwright/mcp" = "0.0.86"
+# MotionScript (mos): JS/TS/JSX/TSX で書いた動画をレンダリングする単一バイナリの CLI (Node・FFmpeg 不要)。
+# Mac だけで使う (OCI には入れない)。aqua レジストリに無いため github バックエンド。更新は mise に任せる (`mos upgrade` は使わない)。
+# エージェント用のスキルは macos/plugins/macos/skills/motionscript/ に置いてある (`mos skill` の出力にコメントを 1 行足したもの。
+# mos を上げたら `mos skill -o <そこ>` で再生成する)。
+"github:egoist/motionscript" = { version = "latest", bin = "mos" }
 
 # FileView (ファイルビューア。公証済みの .app を非公開リポジトリの Release から gh の認証で取る)。
 # mise の展開先から ~/Applications に写す。版を上げると postinstall がまた写す。
@@ -51,6 +56,9 @@ RCLONE_DIR_CACHE_TIME = "1s"
 RCLONE_ATTR_TIMEOUT = "1s"
 RCLONE_POLL_INTERVAL = "0"
 RCLONE_VFS_READ_AHEAD = "1M"
+# mos は毎日バックグラウンドで更新を調べ「mos upgrade」を案内するが、mise が入れたバイナリを `mos upgrade` が
+# 管理外で置き換えるので止める。更新は mise に任せる (`mise run update`)。
+MOS_NO_UPDATE_CHECK = "1"
 
 [dotfiles]
 "~/.config/ghostty" = { source = "config/ghostty", mode = "symlink" }
@@ -68,6 +76,9 @@ RCLONE_VFS_READ_AHEAD = "1M"
 # Chrome の External Extensions。ファイル名の拡張機能をウェブストアから入れる (Mac では初回だけ Chrome が有効にするかを聞く)。
 # ファイルを消すと外れる。いまは Playwright Extension (下の tasks.chrome-mcp が使う) だけ。
 "~/Library/Application Support/Google/Chrome/External Extensions" = { source = "config/chrome-external-extensions", mode = "symlink" }
+# Claude 以外のエージェント (Codex など) が ~/.agents/skills から読む MotionScript の CLI 用スキル。
+# Claude には目録 (.claude-plugin/marketplace.json) の macos プラグインとして届くので ~/.claude/skills には置かない。
+"~/.agents/skills/motionscript" = { source = "macos/plugins/macos/skills/motionscript", mode = "symlink" }
 
 # Brewfile 相当。Homebrew 本体を shell task から呼び出さず、
 # mise が宣言状態を検査して必要な package だけを導入する。

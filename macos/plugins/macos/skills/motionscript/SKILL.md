@@ -2,7 +2,7 @@
 name: motionscript
 description: Create, preview, and render programmatic videos in TypeScript/JSX using the MotionScript (`mos`) single-binary CLI. Use when writing, editing, debugging, or rendering animations, product demos, launch videos, or motion graphics with `mos`.
 ---
-<!-- 実行場所: oci か mac (どちらにも mise で入っている。claude.ai からは `reach` スキルで oci に入る)。この行だけが手で足したもので、ほかは `mos skill` の出力 (mos 0.1.2) そのまま。本文は mos の版に依存するので手で編集せず、mos を上げたら `mos skill -o oci/plugins/oci/skills/motionscript/SKILL.md` で再生成してこの行を戻す。 -->
+<!-- 実行場所: mac (Mac だけ。claude.ai や oci からは `reach` スキルで mac に入る)。この行だけが手で足したもので、ほかは `mos skill` の出力 (mos 0.1.2) そのまま。本文は mos の版に依存するので手で編集せず、mos を上げたら `mos skill -o macos/plugins/macos/skills/motionscript/SKILL.md` で再生成してこの行を戻す。 -->
 
 # MotionScript (`mos`)
 
