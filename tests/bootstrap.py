@@ -83,6 +83,15 @@ esac''')
         (self.bin / "mise").unlink()
         (self.bin / "mise").symlink_to(mise)
         self.boot("plan", "python")
+        # 仮のインストール先で where を解決させる。ネットワーク取得はしない。
+        python = Path((self.home / "versions/python").read_text())
+        fake = self.home / ".local/share/mise/installs/python" / python.name
+        fake.mkdir(parents=True)
+        (fake / "bin").symlink_to(python / "bin")
+        self.boot("check", "python")
+        self.boot("plan", "tools")
+        self.boot("apply", "base")
+        self.boot("check", "base")
         for profile in ("macos", "oci"):
             self.profile.write_text(f'env = ["{profile}"]\n')
             configs = json.loads(self.command(mise, "config", "ls", "--json"))
@@ -102,6 +111,43 @@ esac''')
         self.boot("apply", ok=False)
         self.assertEqual(self.profile.read_text(), 'env = ["oci"]\n')
         self.assertFalse((self.home / "calls").exists())
+
+    def test_native_entry(self):
+        # prefix も含めて未変更の入口を通す。uname だけを置き換える。
+        shutil.copy2(ROOT / "bootstrap", self.repo / "bootstrap")
+        self.command("./bootstrap")
+        self.command("./bootstrap", "apply", "profile")
+        self.command("./bootstrap", "check", "profile")
+        self.assertEqual(self.profile.read_text(), 'env = ["macos"]\n')
+        self.assertFalse((self.home / "calls").exists())
+
+    def test_conflict_and_failure(self):
+        self.seed()
+        (self.home / ".zshrc").write_text("keep")
+        self.boot("apply", "base", ok=False)
+        self.assertFalse((self.home / ".zshenv").is_symlink())
+        self.assertEqual((self.home / ".zshrc").read_text(), "keep")
+        (self.repo / "config.local.toml").touch()
+        self.boot("apply", "tools", ok=False)
+        self.assertNotIn(" fd ", (self.home / "calls").read_text())
+        (self.repo / "config.local.toml").unlink()
+        self.stub("mise", "exit 42")
+        self.boot("apply", "python", ok=False)
+        self.boot("plan", "python", ok=False)
+
+    @unittest.skipUnless(shutil.which("fish"), "fish required")
+    def test_linux_dot(self):
+        self.stub("uname", "echo Linux")
+        self.stub("mise", 'echo "$*" > "$HOME/calls"')
+        (self.repo / "flake.nix").touch()
+        self.command(shutil.which("fish"), "--no-config", "-c",
+                     "source config/fish_functions/dot.fish; dot")
+        self.assertEqual((self.home / "calls").read_text(), "bootstrap\n")
+        self.command(shutil.which("fish"), "--no-config", "-c",
+                     "source config/fish_functions/dot.fish; "
+                     "source config/fish_functions/dot-sh.fish; dot sh echo hi")
+        self.assertEqual((self.home / "calls").read_text(), "exec -- echo hi\n")
+        self.assertFalse(self.profile.exists())
 
     def test_guard(self):
         self.stub("uname", "echo Linux")

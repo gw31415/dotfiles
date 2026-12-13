@@ -1,6 +1,4 @@
-# mise-first 実装の dot。旧 dot-cli と同じ入口・フラグ・副コマンドを保ち、
-# Home Manager が担当していた user-level apply だけを mise に移す。
-function dot --description 'Apply dotfiles and system configuration'
+function dot --description 'Plan Mac recovery or run Linux mise bootstrap'
     # Mac は引数なしでも全体の bootstrap や hook を実行しない。
     if test (uname) = Darwin
         if not set -q argv[1]
@@ -46,10 +44,9 @@ function dot --description 'Apply dotfiles and system configuration'
         return 1
     end
 
-    if set -q XDG_CONFIG_HOME
-        set -l config_home "$XDG_CONFIG_HOME"
-    else
-        set -l config_home "$HOME/.config"
+    set -l config_home "$HOME/.config"
+    if test -n "$XDG_CONFIG_HOME"
+        set config_home "$XDG_CONFIG_HOME"
     end
     set -l mise_dir (realpath "$config_home/mise" 2>/dev/null)
     set -l repo

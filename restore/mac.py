@@ -103,9 +103,10 @@ def tools(action, names):
 
 if __name__ == "__main__":
     action, phase = sys.argv[1:]
-    if phase == "python":
-        tools("check", ["python"])
-    elif phase == "tools":
+    if ROOT != HOME.resolve() / ".config/mise" or action not in {"plan", "check", "apply"}:
+        sys.exit("use ./bootstrap in the permanent checkout")
+    tools("check", ["python"])
+    if phase == "tools":
         tools(action, TOOLS)
-    else:
+    elif phase != "python":
         deploy(action, phase)
