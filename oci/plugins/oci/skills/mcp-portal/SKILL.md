@@ -45,7 +45,7 @@ upstream にできるのは、URL で届く MCP サーバーで、OAuth なら�
 
 ## 期限の設定 (今の値を保つ)
 
-- ポータルの Access アプリ (type `mcp_portal`、mcp.amas.dev) は `oauth_configuration.grant` を `session_duration: 2160h` (リフレッシュトークン 90 日)・`access_token_lifetime: 15m` にしてある。これが無いと 24h ごとに claude.ai のコネクタが切れる。`dynamic_client_registration.allowed_uris` に `https://claude.ai/api/mcp/auth_callback` と `https://claude.com/api/mcp/auth_callback` が要る。
+- ポータルの Access アプリ (type `mcp_portal`、mcp.amas.dev) は `oauth_configuration.grant` を `session_duration: 2160h` (リフレッシュトークン 90 日)・`access_token_lifetime: 15m` にしてある。これが無いと 24h ごとに claude.ai のコネクタが切れる。`dynamic_client_registration.allowed_uris` に `https://claude.ai/api/mcp/auth_callback` と `https://claude.com/api/mcp/auth_callback` が要る。 ChatGPT (https://chatgpt.com/plugins でカスタム MCP として足す) 用に `https://chatgpt.com/connector/oauth/*` も入れてある (2026-12-14、Ama の了承)。Access は `authorization_response_iss_parameter_supported` を出さないので、ChatGPT はコネクタごとの戻り先 `connector/oauth/<id>` を使う。末尾の `/*` は Access が受け付ける。ChatGPT からは Secure MCP Tunnel ではなく公開の mcp.amas.dev に直接つなぐ。
 - サーバーごとの Access アプリ (type `mcp`) はどれも `session_duration: 336h`。
 - Access アプリはどれも `allowed_idps` を Cloudflare のログイン (`8a69cfbf-7194-4d14-83ed-2e7fc468c5c8`) だけにしてある (2026-12-12)。ワンタイム PIN のログインは消した (2026-12-12、Ama の了承)。新しく作るアプリにも `allowed_idps` を付ける。省くと、あとでログイン方法が増えたときにそれも受け付けてしまう。
 - `cf zero-trust access applications update` は PUT なので、`get` の結果をファイルに残してから全部入れて送り、これらの値を落とさない。
