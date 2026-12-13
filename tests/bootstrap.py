@@ -41,7 +41,8 @@ class Restore(unittest.TestCase):
         self.stub("fish", "exit 99")
         self.stub("mise", '''echo "$*" >> "$HOME/calls"
 case "$1" in
-    install) [ "$2" = --locked ] && touch "$HOME/installed";;
+    install) [ "$2" != --dry-run ] || exit 0
+             [ "$2" = --locked ] && touch "$HOME/installed";;
     where) [ -f "$HOME/installed" ] || exit 1
            cat "$HOME/versions/$2";;
     *) exit 99;;
@@ -71,6 +72,23 @@ esac''')
     def seed(self):
         self.boot("apply", "profile")
         self.boot("apply", "python")
+
+    @unittest.skipUnless(shutil.which("mise"), "mise required")
+    def test_real_mise_offline(self):
+        # 実バイナリの設定解決と dry-run のみ。実ホストの HOME と環境変数は渡さない。
+        import json
+        self.env["MISE_OFFLINE"] = "1"
+        mise = shutil.which("mise")
+        self.boot("apply", "profile")
+        (self.bin / "mise").unlink()
+        (self.bin / "mise").symlink_to(mise)
+        self.boot("plan", "python")
+        for profile in ("macos", "oci"):
+            self.profile.write_text(f'env = ["{profile}"]\n')
+            configs = json.loads(self.command(mise, "config", "ls", "--json"))
+            self.assertEqual({Path(c["path"]).name for c in configs},
+                             {"config.toml", f"config.{profile}.toml"})
+        self.boot("apply", "profile", ok=False)
 
     def test_profile(self):
         self.boot()
@@ -137,6 +155,8 @@ esac''')
             self.boot("check", phase)
         self.assertFalse((self.home / ".config/fish/functions/unmanaged.fish").exists())
         self.assertFalse((self.home / "Library").exists())
+        self.assertFalse((self.home / ".config/fish/completions").is_symlink())
+        self.assertTrue((self.home / ".config/fish/completions/dot.fish").is_symlink())
         fish = shutil.which("fish")
         if fish:
             self.command(fish, "--no-config", "-c",

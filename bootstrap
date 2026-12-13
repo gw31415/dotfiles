@@ -44,13 +44,20 @@ fi
 PATH="/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 export PATH
 [ -x "/opt/homebrew/bin/mise" ] || fail 'install Homebrew mise first'
+# 既存ホームのローカル上書きが選択を変える場合は先に解消する。
+for extra in "$root"/conf.d "$root"/config.local.toml "$root"/config.*.local.toml \
+             "$root"/config.override*.toml "$HOME"/.mise*.toml "$HOME"/mise*.toml; do
+    if [ -e "$extra" ] || [ -L "$extra" ]; then fail "review extra config: $extra"; fi
+done
 run_clean() { env -i HOME="$HOME" PATH="$PATH" LC_ALL=C "$@"; }
 if [ "$phase" = python ]; then
     echo 'mise install --locked python'
-    if [ "$action" = apply ]; then run_clean mise install --locked python; fi
+    case $action in
+        plan) run_clean MISE_OFFLINE=1 mise install --dry-run --locked python; exit 0 ;;
+        apply) run_clean mise install --locked python ;;
+    esac
 fi
 if ! prefix=$(run_clean MISE_OFFLINE=1 mise where python); then
-    if [ "$action/$phase" = plan/python ]; then exit 0; fi
     fail 'run apply python first'
 fi
 [ -x "$prefix/bin/python3" ] || fail "missing python3 in $prefix/bin"

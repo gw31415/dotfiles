@@ -15,8 +15,8 @@ GROUPS = {
     "editor": (".config/nvim", ".config/kakehashi"),
     "desktop": (".config/ghostty", ".config/audiorouter", ".config/amacskk"),
 }
-TOOLS = ("fd", "fzf", "ripgrep", "jq", "bat", "eza", "lazygit", "go", "node",
-         "github:tetzng/pez", "github:gw31415/rsplug.nvim", "aqua:neovim")
+TOOLS = ("fd", "fzf", "ripgrep", "jq", "bat", "gh", "lazygit", "go", "node",
+         "github:atusy/kakehashi", "github:tetzng/pez", "github:gw31415/rsplug.nvim", "aqua:neovim")
 
 
 def read(name):
@@ -31,9 +31,10 @@ def links(phase):
         dest = HOME / rel
         if not src.resolve(strict=True).is_relative_to(ROOT):
             sys.exit(f"outside checkout: {src}")
-        if spec["mode"] == "symlink":
+        # OrbStack 等が生成する補完はホームに残す。OCI の配置方法には影響しない。
+        if spec["mode"] == "symlink" and rel != ".config/fish/completions":
             yield src, dest
-        elif spec["mode"] == "symlink-each":
+        elif spec["mode"] == "symlink-each" or rel == ".config/fish/completions":
             # 作業中のファイルや生成物を取り込まない。
             files = subprocess.check_output(
                 ["git", "-C", ROOT, "ls-files", "-z", "--", spec["source"]], text=True
@@ -87,6 +88,9 @@ def tools(action, names):
         if not artifact.get("url") or not artifact.get("checksum"):
             sys.exit(f"missing locked artifact: {name}")
         print(name, version["version"], flush=True)
+    if action == "plan":
+        subprocess.run(["mise", "install", "--dry-run", "--locked", *names], check=True,
+                       env=dict(os.environ, MISE_OFFLINE="1"))
     if action == "apply":
         subprocess.run(["mise", "install", "--locked", *names], check=True)
     if action != "plan":
