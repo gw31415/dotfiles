@@ -2326,6 +2326,22 @@ checksum = "sha256:4421ee3eab5a22b3b67ffe9b42a303e53359b9951fdf319f8c9587c36baf4
 url = "https://github.com/atusy/kakehashi/releases/download/v1.0.0/kakehashi-v1.0.0-aarch64-apple-darwin.tar.gz"
 url_api = "https://api.github.com/repos/atusy/kakehashi/releases/assets/522202631"
 
+[[tools."github:egoist/motionscript"]]
+version = "0.1.2"
+backend = "github:egoist/motionscript"
+specifiers = ["latest"]
+
+[tools."github:egoist/motionscript"."platforms.linux-arm64"]
+checksum = "sha256:96e57e253a6032314e1168e30d16b49d9697a82d774d47ea865b14471c409ddf"
+url = "https://github.com/egoist/motionscript/releases/download/v0.1.2/mos_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/egoist/motionscript/releases/assets/854912716"
+
+[tools."github:egoist/motionscript"."platforms.macos-arm64"]
+checksum = "sha256:87c1078633baec177eb639e344ff76abacdbd942df65e7185eaa64e255d86f43"
+checksum_source = "mise-versions"
+url = "https://github.com/egoist/motionscript/releases/download/v0.1.2/mos_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/egoist/motionscript/releases/assets/854912736"
+
 [[tools."github:gw31415/rsplug.nvim"]]
 version = "0.5.9"
 backend = "github:gw31415/rsplug.nvim"
