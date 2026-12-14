@@ -1,4 +1,5 @@
 """一時 HOME で実際の mise とローカル Git だけを使う。"""
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -89,6 +90,20 @@ class Restore(unittest.TestCase):
                 base = custom if value == str(custom) else default
                 result = self.command(ROOT / "files/xkit", "two words")
                 self.assertEqual(result.strip(), str(base / "muse-xkit/scripts/xkit.py"))
+
+    def test_ynotes_paths(self):
+        oci = tomllib.loads((ROOT / "config.oci.toml").read_text())
+        unit = oci["bootstrap"]["linux"]["systemd"]["units"]["juicefs-ynotes-ro"]
+        home = "{{ env.HOME }}"
+        mount = f"{home}/.local/share/ynotes/view"
+        self.assertEqual(unit["environment_file"], [f"{home}/.config/ynotes/r2.env"])
+        self.assertIn("--read-only", unit["exec_start"])
+        self.assertIn(f"sqlite3://{home}/.local/state/ynotes/juice_ynotes-ro.db", unit["exec_start"])
+        self.assertTrue(unit["exec_start"].endswith(" " + mount))
+        self.assertTrue(unit["exec_stop"].endswith(" umount " + mount))
+        secrets = json.loads((ROOT / "cloudflare/machine-secrets/secrets.json").read_text())
+        key = secrets["secrets"]["oci_juicefs_ynotes_key"]
+        self.assertEqual(key["path"], "~/.config/ynotes/juice_ynotes.key")
 
     def test_rsplug(self):
         self.adopt()

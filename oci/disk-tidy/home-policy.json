@@ -29,9 +29,10 @@
     "source": "config.oci.toml: OCI 復元手順・JuiceFS・公開スキル",
     "paths": [
       ".config/mise",
-      "juicefs",
-      "ynotes-view",
-      "tgrep-ynotes-index",
+      ".config/ynotes",
+      ".local/state/ynotes",
+      ".local/share/ynotes",
+      ".cache/ynotes",
       ".local/share/muse-xkit",
       ".local/bin/juicefs"
     ]

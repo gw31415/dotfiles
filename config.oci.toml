@@ -120,25 +120,29 @@
 # 13. ynotes の検索システム (JuiceFS の read-only マウント + tgrep):
 #    対象は R2 のバケット myfiles にある JuiceFS ボリューム juice-ynotes (メタデータは SQLite)。
 #    書き込みでは開かず、read-only で常時マウントし、tgrep (下の [tools]) で検索する。
+#    - OCI の標準 XDG パスを使用する。初回はディレクトリを作る:
+#        install -d -m 0700 ~/.config/ynotes ~/.local/state/ynotes ~/.local/share/ynotes/view ~/.cache/ynotes
 #    - JuiceFS 1.4.2 は公式 release (juicedata/juicefs の tarball) から ~/.local/bin/juicefs へ入れる。
-#    - ★ 秘密鍵 ~/juicefs/juice_ynotes.key は machine-secrets の控え (oci_juicefs_ynotes_key) から
+#    - ★ 秘密鍵 ~/.config/ynotes/juice_ynotes.key は machine-secrets の控え (oci_juicefs_ynotes_key) から
 #      `mise run secrets:restore` で戻る。
-#    - ★ R2 の認証情報 ~/juicefs/r2.env (0600) は、読み取りだけのトークンを再発行して
+#    - ★ R2 の認証情報 ~/.config/ynotes/r2.env (0600) は、読み取りだけのトークンを再発行して
 #      ACCESS_KEY / SECRET_KEY (と AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY) を書く。値は置かない。
-#    - メタデータ DB の正本 (~/juicefs/juice_ynotes.db) は R2 の juice-ynotes-backup/ に控えがあり、
+#    - メタデータ DB の正本 (~/.local/state/ynotes/juice_ynotes.db) は R2 の juice-ynotes-backup/ に控えがあり、
 #      戻し方はその中の RESTORE-juice-ynotes.md。マウントには正本でなくコピーを渡す。
 #      JuiceFS は --read-only でもセッション記録で DB に書くため (DSN の mode=ro は無視されて効かない)。
 #      コピーは正本を読み取り専用で開いて SQLite の backup API で作る。正本を変えたときだけ、
 #      マウントを止めて作り直す:
 #        systemctl --user stop dev.mise.juicefs-ynotes-ro
-#        python3 -c "import sqlite3,os;h=os.path.expanduser('~/juicefs/');s=sqlite3.connect('file:'+h+'juice_ynotes.db?mode=ro',uri=True);t=sqlite3.connect(h+'juice_ynotes-ro.db');s.backup(t)"
+#        python3 -c "import sqlite3,os;h=os.path.expanduser('~/.local/state/ynotes/');s=sqlite3.connect('file:'+h+'juice_ynotes.db?mode=ro',uri=True);t=sqlite3.connect(h+'juice_ynotes-ro.db');s.backup(t)"
 #        systemctl --user start dev.mise.juicefs-ynotes-ro
 #    - マウントは user unit (下の [bootstrap.linux.systemd.units.juicefs-ynotes-ro]) で、
-#      `mise bootstrap` で入る。マウント先は ~/ynotes-view。JuiceFS の仮想ファイル
+#      `mise bootstrap` で入る。マウント先は ~/.local/share/ynotes/view。JuiceFS の仮想ファイル
 #      (.accesslog は読み続けると終わらない) は --hide-internal で一覧から隠す。
+#    - 移行時は旧マウントのサービスを停止し、アンマウントを確認してから認証情報と DB を移す。
+#      旧マウントの中身は移動・削除しない。SQLite の各 DB と残存する WAL は同じ場所へ移す。
 #    - 索引の作り直し (マウントが上がった状態で。索引は対象のパスを記録するので検索も同じパスで):
-#        tgrep index --index-path ~/tgrep-ynotes-index ~/ynotes-view
-#      検索は tgrep --index-path ~/tgrep-ynotes-index '検索語' ~/ynotes-view。
+#        tgrep index --index-path ~/.cache/ynotes/tgrep ~/.local/share/ynotes/view
+#      検索は tgrep --index-path ~/.cache/ynotes/tgrep '検索語' ~/.local/share/ynotes/view。
 #
 # 14. xkit (X の読み取り専用ツール。API キー・cookie は要らない):
 #    本体と README・SKILL は XDG_DATA_HOME 配下に置く。初回のみ sh で実行:
@@ -266,15 +270,15 @@ restart = "always"
 # ★ 初回だけ tailnet へのログインが要る: ~/.config/tailnet-relay/authkey を置くか、journal のログイン URL を開く。
 #   ノードの状態は ~/.local/share/tailnet-relay/。
 # ynotes の read-only マウント (手順 13)。メタデータはコピー DB を使い、正本は開かない
-# (JuiceFS は --read-only でも DB に書くため)。認証情報は ~/juicefs/r2.env (秘密) を
+# (JuiceFS は --read-only でも DB に書くため)。認証情報は ~/.config/ynotes/r2.env (秘密) を
 # EnvironmentFile で読む。
 [bootstrap.linux.systemd.units.juicefs-ynotes-ro]
-description = "JuiceFS juice-ynotes read-only mount (copy DB) at ~/ynotes-view"
+description = "JuiceFS juice-ynotes read-only mount (copy DB) at ~/.local/share/ynotes/view"
 after = ["network-online.target"]
 wants = ["network-online.target"]
-environment_file = ["{{ env.HOME }}/juicefs/r2.env"]
-exec_start = "{{ env.HOME }}/.local/bin/juicefs mount --read-only --hide-internal --no-usage-report --backup-meta 0 sqlite3://{{ env.HOME }}/juicefs/juice_ynotes-ro.db {{ env.HOME }}/ynotes-view"
-exec_stop = "{{ env.HOME }}/.local/bin/juicefs umount {{ env.HOME }}/ynotes-view"
+environment_file = ["{{ env.HOME }}/.config/ynotes/r2.env"]
+exec_start = "{{ env.HOME }}/.local/bin/juicefs mount --read-only --hide-internal --no-usage-report --backup-meta 0 sqlite3://{{ env.HOME }}/.local/state/ynotes/juice_ynotes-ro.db {{ env.HOME }}/.local/share/ynotes/view"
+exec_stop = "{{ env.HOME }}/.local/bin/juicefs umount {{ env.HOME }}/.local/share/ynotes/view"
 type = "simple"
 restart = "on-failure"
 restart_sec = "5"
