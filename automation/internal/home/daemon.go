@@ -134,16 +134,22 @@ func piRunner(base []string, dry bool) func(args ...string) ([]byte, bool) {
 var weatherFailed time.Time
 
 func fetchWeather(st *rulesState, home *homePos) *forecast {
+	if home == nil {
+		return nil
+	}
+	// 家の位置を変えたときは、前の地点の予報を使い回さない。
+	lat, lon := fmt.Sprintf("%.2f", home.Lat), fmt.Sprintf("%.2f", home.Lon)
+	place := lat + "," + lon
 	w := st.Weather
+	if w != nil && w.Place != place {
+		w = nil
+	}
 	now := float64(time.Now().Unix())
 	if w != nil && now-w.Fetched < 3600 || time.Since(weatherFailed) < 10*time.Minute {
 		return w
 	}
-	if home == nil {
-		return nil
-	}
 	q := url.Values{
-		"latitude": {fmt.Sprintf("%.2f", home.Lat)}, "longitude": {fmt.Sprintf("%.2f", home.Lon)},
+		"latitude": {lat}, "longitude": {lon},
 		"hourly": {"temperature_2m,global_tilted_irradiance"}, "tilt": {"90"}, "azimuth": {"90"}, // 方位 90 = 西
 		"timezone": {"Asia/Tokyo"}, "forecast_days": {"2"},
 	}
@@ -171,7 +177,7 @@ func fetchWeather(st *rulesState, home *homePos) *forecast {
 		logf("天気を読めない: %v", err)
 		return w
 	}
-	st.Weather = &forecast{now, body.Hourly.Time, body.Hourly.Temp, body.Hourly.West}
+	st.Weather = &forecast{Place: place, Fetched: now, Time: body.Hourly.Time, Temp: body.Hourly.Temp, West: body.Hourly.West}
 	return st.Weather
 }
 
@@ -214,7 +220,7 @@ func runRules(p *Presence, dry bool, v *View, at time.Time) error {
 	} else if t := at.In(jst); t.Hour() == 6 && t.Minute() < 30 {
 		r.morning(cur.State, now)
 	} else {
-		r.adjust(now)
+		r.tick(cur.State, now)
 	}
 	if err := statefile.WriteJSON(expand(rulesStatePath), st); err != nil {
 		return fmt.Errorf("ルールの状態を残せない: %w", err)
@@ -262,7 +268,7 @@ func (h *hub) publish(line []byte) {
 func authorized(users map[string]string, r *http.Request) bool {
 	u, pw, ok := r.BasicAuth()
 	want, known := users[u]
-	return ok && known && subtle.ConstantTimeCompare([]byte(pw), []byte(want)) == 1
+	return ok && known && u != "" && want != "" && subtle.ConstantTimeCompare([]byte(pw), []byte(want)) == 1
 }
 
 func handler(cfg Config, p *Presence, h *hub) http.Handler {
@@ -429,9 +435,25 @@ func nextTick(now time.Time) time.Time {
 	return t
 }
 
-func serve(ctx context.Context) error {
+func loadConfig() (Config, error) {
 	var cfg Config
 	if err := readJSON(configPath, &cfg); err != nil {
+		return Config{}, fmt.Errorf("%s を読めない: %w", configPath, err)
+	}
+	for user, password := range cfg.Users {
+		if user == "" || password == "" {
+			return Config{}, fmt.Errorf("%s の users に空のユーザー名かパスワードがある", configPath)
+		}
+	}
+	if cfg.StateFile == "" {
+		cfg.StateFile = "~/.local/state/home-presence.json"
+	}
+	return cfg, nil
+}
+
+func serve(ctx context.Context) error {
+	cfg, err := loadConfig()
+	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			// まだ設定していないサーバーで unit が起動し直し続けないよう、正常に終わる
 			logf("設定 %s が無いので何もしない", configPath)
@@ -449,9 +471,6 @@ func serve(ctx context.Context) error {
 	}
 	if len(cfg.Watch) == 0 {
 		cfg.Watch = defaultWatch
-	}
-	if cfg.StateFile == "" {
-		cfg.StateFile = "~/.local/state/home-presence.json"
 	}
 	var saved *presenceState
 	s := new(presenceState)
@@ -547,19 +566,34 @@ func serveOn(ctx context.Context, ln net.Listener, cfg Config, saved *presenceSt
 	return errors.Join(serveErr, shutdownErr, rulesErr, statefile.WriteJSON(expand(cfg.StateFile), p.saved()))
 }
 
-func plan(stdout io.Writer) error {
+func planHome() (*homePos, error) {
+	cfg, err := loadConfig()
+	if err != nil {
+		return nil, err
+	}
 	var ps presenceState
-	_ = readJSON("~/.local/state/home-presence.json", &ps)
-	var cfg Config
-	if readJSON(configPath, &cfg) == nil && cfg.StateFile != "" {
-		_ = readJSON(cfg.StateFile, &ps)
+	if cfg.Home == nil {
+		if err := readJSON(cfg.StateFile, &ps); err != nil {
+			return nil, fmt.Errorf("%s を読めない: %w", cfg.StateFile, err)
+		}
+		if ps.Home == nil {
+			return nil, fmt.Errorf("%s に家の位置が無い", cfg.StateFile)
+		}
+	}
+	return NewPresence(cfg.Home, &ps, nil).saved().Home, nil
+}
+
+func plan(stdout io.Writer) error {
+	home, err := planHome()
+	if err != nil {
+		return err
 	}
 	rc, rs, err := loadRules()
 	if err != nil {
 		return err
 	}
-	r := &Rules{c: rc, st: rs, home: ps.Home, log: func(string) {}}
-	r.weather = func() *forecast { return fetchWeather(rs, ps.Home) }
+	r := &Rules{c: rc, st: rs, home: home, log: func(string) {}}
+	r.weather = func() *forecast { return fetchWeather(rs, home) }
 	for _, l := range r.plan(float64(time.Now().Unix())) {
 		fmt.Fprintln(stdout, l)
 	}

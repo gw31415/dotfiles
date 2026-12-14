@@ -183,6 +183,19 @@ func TestMekikiInstall(t *testing.T) {
 	if err := os.Remove(bin); err != nil {
 		t.Fatal(err)
 	}
+	check()
+	latest := filepath.Dir(bin)
+	if err := os.Remove(latest); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("missing", latest); err != nil {
+		t.Fatal(err)
+	}
+	check()
+	if err := os.Mkdir(filepath.Join(filepath.Dir(latest), "missing"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	check()
 	if err := os.Mkdir(bin, 0700); err != nil {
 		t.Fatal(err)
 	}

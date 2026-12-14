@@ -233,27 +233,34 @@ func notify(statePath string, use int, avail uint64, limit int, stdout, stderr i
 
 // findOpen は開いている disk-tidy のイシューの番号を返す (無ければ 0)。
 func findOpen(stderr io.Writer) (int, error) {
-	out := run(stderr, "gh", "issue", "list", "-R", repo, "--label", "job-failure", "--state", "open",
-		"--limit", "50", "--json", "number,title")
-	var issues []struct {
-		Number int    `json:"number"`
-		Title  string `json:"title"`
+	// REST の一覧にはプルリクエストも混ざるので除く。
+	out := run(stderr, "gh", "api", "--paginate", "--slurp",
+		"repos/"+repo+"/issues?labels=job-failure&state=open&per_page=100")
+	var pages [][]struct {
+		Number      int       `json:"number"`
+		Title       string    `json:"title"`
+		PullRequest *struct{} `json:"pull_request"`
 	}
 	if out == nil {
 		return 0, errors.New("イシューを検索できない")
 	}
-	if err := json.Unmarshal(out, &issues); err != nil {
+	if err := json.Unmarshal(out, &pages); err != nil {
 		return 0, fmt.Errorf("イシューの一覧を読めない: %w", err)
 	}
-	if issues == nil {
-		return 0, errors.New("イシューの一覧が null")
+	if len(pages) == 0 {
+		return 0, errors.New("イシューの一覧にページが無い")
 	}
-	for _, i := range issues {
-		if i.Number <= 0 || i.Title == "" {
-			return 0, errors.New("イシューの番号か題が無い")
+	for _, issues := range pages {
+		if issues == nil {
+			return 0, errors.New("イシューの一覧が null")
 		}
-		if i.Title == title {
-			return i.Number, nil
+		for _, i := range issues {
+			if i.Number <= 0 || i.Title == "" {
+				return 0, errors.New("イシューの番号か題が無い")
+			}
+			if i.PullRequest == nil && i.Title == title {
+				return i.Number, nil
+			}
 		}
 	}
 	return 0, nil

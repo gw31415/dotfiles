@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -55,5 +57,62 @@ func TestHTTP(t *testing.T) {
 	var v View
 	if err := json.NewDecoder(resp.Body).Decode(&v); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func writeHomeFile(t *testing.T, path, body string) {
+	t.Helper()
+	path = expand(path)
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestConfigAuth(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	for _, users := range []string{`{"iphone":null}`, `{"iphone":""}`, `{"":"pw"}`} {
+		writeHomeFile(t, configPath, `{"users":`+users+`}`)
+		if _, err := loadConfig(); err == nil {
+			t.Fatal(users)
+		}
+	}
+	writeHomeFile(t, configPath, `{"users":{"iphone":"pw"}}`)
+	cfg, err := loadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := handler(cfg, NewPresence(nil, nil, nil), &hub{})
+	for pw, want := range map[string]int{"": 401, "pw": 200} {
+		req := httptest.NewRequest("GET", "/presence", nil)
+		req.SetBasicAuth("iphone", pw)
+		res := httptest.NewRecorder()
+		h.ServeHTTP(res, req)
+		eq(t, res.Code, want)
+	}
+}
+
+func TestPlanHome(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	writeHomeFile(t, "~/.local/state/home-presence.json", `{"home":{"lat":1}}`)
+	writeHomeFile(t, configPath, `{"state_file":"~/other"}`)
+	if _, err := planHome(); err == nil {
+		t.Fatal("既定の位置を使った")
+	}
+	writeHomeFile(t, "~/other", `{`)
+	if _, err := planHome(); err == nil {
+		t.Fatal("壊れた状態を見逃した")
+	}
+	writeHomeFile(t, "~/other", `{"state":"away","home":{"lat":2}}`)
+	pos, err := planHome()
+	if err != nil || pos.Lat != 2 {
+		t.Fatal(pos, err)
+	}
+	writeHomeFile(t, configPath, `{"state_file":"~/other","home":{"lat":3}}`)
+	pos, err = planHome()
+	if err != nil || pos.Lat != 3 || !pos.Fixed {
+		t.Fatal(pos, err)
 	}
 }

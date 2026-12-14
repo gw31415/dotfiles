@@ -55,13 +55,35 @@ func (r *setRange) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// null を 0 ℃ として読まない。学習した温度にも同じ検査をかける。
+type temperatures map[string]float64
+
+func (m *temperatures) UnmarshalJSON(b []byte) error {
+	var raw map[string]*float64
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	if raw == nil {
+		return fmt.Errorf("温度の表が null")
+	}
+	values := make(temperatures, len(raw))
+	for key, v := range raw {
+		if v == nil {
+			return fmt.Errorf("%q の温度が null", key)
+		}
+		values[key] = *v
+	}
+	*m = values
+	return nil
+}
+
 type RulesConfig struct {
 	A          float64             `json:"a"`
 	B          float64             `json:"b"`
 	FreeGain   float64             `json:"free_gain"`
 	FreeSun    float64             `json:"free_sun"`
-	Goal       map[string]float64  `json:"goal"`
-	GoalOffset map[string]float64  `json:"goal_offset"`
+	Goal       temperatures        `json:"goal"`
+	GoalOffset temperatures        `json:"goal_offset"`
 	SetRange   map[string]setRange `json:"set_range"`
 	Comfort    float64             `json:"comfort"`
 	CeilGain   float64             `json:"ceil_gain"`
@@ -102,12 +124,6 @@ func parseRules(b []byte) (RulesConfig, error) {
 	}
 	if keys == nil {
 		return c, fmt.Errorf("rules.json が null")
-	}
-	if _, ok := keys["goal"]; ok {
-		c.Goal = nil
-	}
-	if _, ok := keys["goal_offset"]; ok {
-		c.GoalOffset = nil
 	}
 	if _, ok := keys["set_range"]; ok {
 		c.SetRange = nil
@@ -173,6 +189,7 @@ func (c *ceilCorr) UnmarshalJSON(b []byte) error {
 }
 
 type forecast struct {
+	Place   string     `json:"place,omitempty"`
 	Fetched float64    `json:"fetched"`
 	Time    []string   `json:"time"`
 	Temp    []*float64 `json:"temperature_2m"`
@@ -196,19 +213,27 @@ func (a *acOwner) UnmarshalJSON(b []byte) error {
 	return json.Unmarshal(b, &a.owner)
 }
 
+type pendingOff struct {
+	Aircon    bool `json:"aircon,omitempty"`
+	Mainlight bool `json:"mainlight,omitempty"`
+	Lamp      bool `json:"lamp,omitempty"`
+}
+
 // rulesState は ~/.local/state/home-rules.json。
 type rulesState struct {
-	Phase    string             `json:"phase,omitempty"`
-	Last     *lastPos           `json:"last,omitempty"`
-	AC       acOwner            `json:"ac,omitzero"` // "rules" (ルールがつけた) / "user" (もうついていた)
-	ACD      *float64           `json:"ac_d,omitempty"`
-	Checked  float64            `json:"checked,omitempty"`
-	Set      *int               `json:"set,omitempty"`
-	SetT     *float64           `json:"set_t,omitempty"`
-	CeilCorr *ceilCorr          `json:"ceil_corr,omitempty"`
-	Ceil     map[string]float64 `json:"ceil,omitempty"`
-	Goal     map[string]float64 `json:"goal,omitempty"`
-	Weather  *forecast          `json:"weather,omitempty"`
+	PendingOff     pendingOff   `json:"pending_off,omitzero"`
+	PendingArrival bool         `json:"pending_arrival,omitempty"`
+	Phase          string       `json:"phase,omitempty"`
+	Last           *lastPos     `json:"last,omitempty"`
+	AC             acOwner      `json:"ac,omitzero"` // "rules" (ルールがつけた) / "user" (もうついていた)
+	ACD            *float64     `json:"ac_d,omitempty"`
+	Checked        float64      `json:"checked,omitempty"`
+	Set            *int         `json:"set,omitempty"`
+	SetT           *float64     `json:"set_t,omitempty"`
+	CeilCorr       *ceilCorr    `json:"ceil_corr,omitempty"`
+	Ceil           temperatures `json:"ceil,omitempty"`
+	Goal           temperatures `json:"goal,omitempty"`
+	Weather        *forecast    `json:"weather,omitempty"`
 }
 
 // acStatus は Pi の aircon status の返事。
@@ -399,45 +424,57 @@ func (r *Rules) ceiling(season string, room *float64, cur, t float64, learn bool
 	return corr
 }
 
-// need はエアコンなしで目標から外れるなら "heat" / "cool" と目標までの差。足りていれば "" と 0。
-func (r *Rules) need(t float64) (string, float64) {
+// need はエアコンなしで目標から外れるなら "heat" / "cool" と目標までの差。足りていれば "" と 0。予報が無ければ ok は false。
+func (r *Rules) need(t float64) (season string, diff float64, ok bool) {
 	f, ok := r.free(t)
 	if !ok {
-		return "", 0
+		return "", 0, false
 	}
 	gh, _ := r.goal("heat", t)
 	gc, _ := r.goal("cool", t)
 	switch {
 	case f < gh-r.c.Comfort:
-		return "heat", gh - f
+		return "heat", gh - f, true
 	case f > gc+r.c.Comfort:
-		return "cool", f - gc
+		return "cool", f - gc, true
 	}
-	return "", 0
+	return "", 0, true
 }
 
 func ptr[T any](v T) *T { return &v }
 
+type startResult int
+
+const (
+	startUnneeded startResult = iota
+	alreadyOn
+	started
+	startFailed
+)
+
 // acOnIfNeeded はエアコンが消えていて、着くころに暖房・冷房が要るならつける。eta は分 (負なら着いた)。
-func (r *Rules) acOnIfNeeded(why string, eta float64) bool {
+func (r *Rules) acOnIfNeeded(why string, eta float64) startResult {
 	at := r.now + math.Max(eta, 0)*60
-	season, diff := r.need(at)
+	season, diff, ok := r.need(at)
+	if !ok {
+		return startFailed
+	}
 	if season == "" {
-		return false
+		return startUnneeded
 	}
 	lead := math.Min(math.Max(diff*r.c.MinPerDeg, r.c.LeadMin), r.c.LeadMax)
 	if eta >= 0 && eta > lead {
-		return false
+		return startUnneeded
 	}
 	s := r.status()
 	if s != nil && s.Power == "on" {
 		r.log(why + ": エアコンはもうついている。触らない")
 		r.st.AC = acOwner{"user", true}
-		return false
+		return alreadyOn
 	}
 	if s == nil || s.Power != "off" {
 		r.log(why + ": エアコンの電源の状態が分からない。触らない")
-		return false
+		return startFailed
 	}
 	ts, _ := r.setpoint(season, at, 0)
 	f, _ := r.free(at)
@@ -448,10 +485,10 @@ func (r *Rules) acOnIfNeeded(why string, eta float64) bool {
 	}
 	r.log(msg)
 	if _, ok := r.run("aircon", "on", "--mode", season, "--temp", strconv.Itoa(ts)); !ok {
-		return false
+		return startFailed
 	}
 	r.st.Set, r.st.SetT = ptr(ts), ptr(r.now)
-	return true
+	return started
 }
 
 // adjust は、ついていれば下のほうが目標になるように設定温度 (と自動のときはモード) を決め直す。
@@ -471,7 +508,7 @@ func (r *Rules) adjust(now float64) {
 	var season string
 	switch mode {
 	case "auto":
-		if season, _ = r.need(now); season == "" {
+		if season, _, _ = r.need(now); season == "" {
 			return // エアコンなしで足りる。自動に任せる
 		}
 	case "heat", "cool":
@@ -545,7 +582,7 @@ func (r *Rules) plan(t0 float64) []string {
 		if !ok {
 			break
 		}
-		need, _ := r.need(t)
+		need, _, _ := r.need(t)
 		season := need
 		if season == "" {
 			season = "heat"
@@ -566,8 +603,43 @@ func (r *Rules) lights(on string) {
 	r.run("lamp", on)
 }
 
+// 出かけたときに消せなかったものだけ残す。帰宅前の起動と停止がぶつからないようにする。
+func (r *Rules) turnOff() {
+	p := &r.st.PendingOff
+	off := func(device string, pending *bool) {
+		if *pending {
+			_, ok := r.run(device, "off")
+			*pending = !ok
+		}
+	}
+	if p.Aircon {
+		off("aircon", &p.Aircon)
+		if !p.Aircon {
+			r.st.AC = acOwner{present: true}
+		}
+	}
+	off("mainlight", &p.Mainlight)
+	off("lamp", &p.Lamp)
+}
+
+func (r *Rules) arriveAC() {
+	r.st.PendingArrival = r.acOnIfNeeded("着いた", -1) == startFailed
+	r.st.AC = acOwner{present: true}
+}
+
+func (r *Rules) tick(state string, now float64) {
+	r.now = now
+	if state == "away" && r.st.Phase == "out" && r.st.PendingOff != (pendingOff{}) {
+		r.turnOff()
+	} else if state == "home" && r.st.Phase == "in" && r.st.PendingArrival {
+		r.arriveAC()
+	} else {
+		r.adjust(now)
+	}
+}
+
 func (r *Rules) morning(state string, now float64) {
-	r.adjust(now)
+	r.tick(state, now)
 	if state != "home" {
 		r.log("朝: 出かけているので照明はつけない")
 		return
@@ -603,15 +675,18 @@ func (r *Rules) handle(v ruleEvent, now float64) {
 	// 近づく速さ (家までの距離の縮み方、m/s。正なら近づいている)
 	var speed *float64
 	if v.Event == "location" && d != nil && lt != nil {
-		if prev := st.Last; prev != nil {
-			if *lt <= prev.T {
-				return // 古い位置
+		prev := st.Last
+		if prev != nil && *lt <= prev.T {
+			// 古い位置は使わない。出入りと保留中の操作は今の在宅状態で判定する。
+			d, lt = nil, nil
+		} else {
+			if prev != nil {
+				if dt := *lt - prev.T; dt >= 30 && dt <= 1800 {
+					speed = ptr((prev.D - *d) / dt)
+				}
 			}
-			if dt := *lt - prev.T; dt >= 30 && dt <= 1800 {
-				speed = ptr((prev.D - *d) / dt)
-			}
+			st.Last = &lastPos{*d, *lt}
 		}
-		st.Last = &lastPos{*d, *lt}
 	}
 
 	if st.Phase == "in" {
@@ -622,10 +697,11 @@ func (r *Rules) handle(v ruleEvent, now float64) {
 				dist = fmt.Sprintf("%.0f", *d)
 			}
 			r.log("出かけた (" + dist + " m): エアコンと照明を消す")
-			if _, ok := r.run("aircon", "off"); ok {
-				st.AC = acOwner{present: true}
-			}
-			r.lights("off")
+			st.PendingArrival = false
+			st.PendingOff = pendingOff{Aircon: true, Mainlight: true, Lamp: true}
+			r.turnOff()
+		} else if st.PendingArrival && v.State == "home" {
+			r.arriveAC()
 		}
 		return
 	}
@@ -640,17 +716,25 @@ func (r *Rules) handle(v ruleEvent, now float64) {
 	arrived := v.State == "home" || (fresh && d != nil && acc <= 100 && *d <= c.ArriveM)
 	if arrived {
 		st.Phase = "in"
+		st.PendingOff = pendingOff{}
 		if r.dark(now) {
 			r.log("着いた: 暗いので照明と Hue をつける")
 			r.lights("on")
 		}
 		if st.AC.owner == "" {
-			r.acOnIfNeeded("着いた", -1)
+			r.arriveAC()
+		} else {
+			st.AC = acOwner{present: true}
 		}
-		st.AC = acOwner{present: true}
 		return
 	}
 
+	if st.PendingOff != (pendingOff{}) && v.State == "away" {
+		r.turnOff()
+		if st.PendingOff.Aircon {
+			return
+		}
+	}
 	if d == nil || v.Event != "location" {
 		return
 	}
@@ -673,7 +757,7 @@ func (r *Rules) handle(v ruleEvent, now float64) {
 		return
 	}
 	st.Checked = now
-	if r.acOnIfNeeded("近づいている", eta) {
+	if r.acOnIfNeeded("近づいている", eta) == started {
 		st.AC, st.ACD = acOwner{"rules", true}, ptr(*d)
 	}
 }

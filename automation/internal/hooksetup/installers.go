@@ -200,8 +200,8 @@ func apply(home, executable, goos string, stderr io.Writer) (bool, error) {
 	meta, err := os.Stat(path)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
-		// リンクだけ残っているときは未導入と区別する。
-		if _, linkErr := os.Lstat(path); !errors.Is(linkErr, os.ErrNotExist) {
+		// latest が壊れたリンクのときや、版の中に実行ファイルが無いときは未導入と区別する。
+		if _, linkErr := os.Lstat(filepath.Dir(path)); !errors.Is(linkErr, os.ErrNotExist) {
 			return false, err
 		}
 		fmt.Fprintln(stderr, "dotops claude-settings: mekiki が無いので PreToolUse の追加を飛ばす")

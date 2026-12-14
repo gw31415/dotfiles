@@ -3,9 +3,11 @@
 package disktidy
 
 import (
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -55,6 +57,10 @@ func TestNotify(t *testing.T) {
 	t.Setenv("PATH", dir)
 	t.Setenv("HOME", dir)
 	script := `#!/bin/sh
+if [ "$1" = api ]; then
+  [ "$2 $3" = "--paginate --slurp" ] || exit 1
+  set -- issue list
+fi
 echo "$2" >> "$HOME/calls"
 case "$2" in
   list) [ "$RESULT" != fail ] || exit 1; echo "$RESULT" ;;
@@ -78,11 +84,11 @@ esac
 			t.Fatal(err)
 		}
 	}
-	for _, bad := range []string{"fail", "[", "null"} {
+	for _, bad := range []string{"fail", "[", "null", "[]", "[null]"} {
 		t.Setenv("RESULT", bad)
 		check(95, 1, "list\n")
 	}
-	t.Setenv("RESULT", "[]")
+	t.Setenv("RESULT", "[[]]")
 	check(40, 0, "list\n")
 	check(40, 0, "")
 	check(95, 1, "create\n")
@@ -92,6 +98,10 @@ esac
 	if err := os.Remove(statePath); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("RESULT", `[{"number":42,"title":"`+title+`"}]`)
+	var first strings.Builder
+	for i := 1; i <= 100; i++ {
+		fmt.Fprintf(&first, `{"number":%d,"title":"ほかの失敗"},`, i)
+	}
+	t.Setenv("RESULT", `[[`+strings.TrimSuffix(first.String(), ",")+`],[{"number":101,"title":"`+title+`"}]]`)
 	check(40, 0, "list\nclose\n")
 }

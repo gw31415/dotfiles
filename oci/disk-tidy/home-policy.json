@@ -54,9 +54,31 @@
   },
   {
     "kind": "declared",
-    "source": "config.oci.toml: job-failure-intake・rex-reap と OCI の設定",
+    "source": "automation/internal/disktidy/tidy.go: ディスク逼迫のイシュー番号と平常を確認した印",
     "paths": [
-      ".local/state/job-failure-intake",
+      ".local/state/disk-tidy.json"
+    ]
+  },
+  {
+    "kind": "declared",
+    "source": "automation/internal/jobfailure/hook.go: Claude に知らせるジョブ失敗のイシュー一覧のキャッシュ",
+    "paths": [
+      ".cache/claude-job-failures.json"
+    ]
+  },
+  {
+    "kind": "declared",
+    "source": "automation/services.sh: neoskkd を起こし直す印と辞書・バイナリの配置用のロック",
+    "paths": [
+      ".local/state/dotfiles/neoskkd-restart",
+      ".local/state/dotfiles/neoskkd-restart.lock",
+      ".local/state/dotfiles/neoskkd-restart.lock.d"
+    ]
+  },
+  {
+    "kind": "declared",
+    "source": "config.oci.toml: rex-reap と OCI の設定",
+    "paths": [
       ".local/state/rex-reap",
       ".local/state/rex",
       ".config/rex"
@@ -123,7 +145,7 @@
   },
   {
     "kind": "disposable",
-    "source": "oci/disk-tidy/run: 取得・ビルドで再生成できるキャッシュ",
+    "source": "automation/internal/disktidy/tidy.go: 取得・ビルドで再生成できるキャッシュ",
     "paths": [
       ".cache/go-build",
       ".cache/pkg",

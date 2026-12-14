@@ -1,9 +1,33 @@
 # services:build と jisyo から呼ぶ。まだ登録していなければ何もしない。
 restart_file="$HOME/.local/state/dotfiles/neoskkd-restart"
 
+# ビルドと取得を済ませてから、印を付けて起こし直すところまでを辞書とバイナリで直列にする。
+with_neoskkd_lock() (
+  lock="$restart_file.lock"
+  mkdir -p "${lock%/*}" || return 1
+  if command -v flock >/dev/null 2>&1; then
+    exec 9>"$lock"
+    flock 9 || return 1
+  else
+    # Mac など。強制終了で残ったときも待ち続けない。
+    tries=0
+    until mkdir "$lock.d" 2>/dev/null; do
+      if [ "$tries" -ge 120 ]; then
+        echo "$lock.d を作れない" >&2
+        return 1
+      fi
+      sleep 1
+      tries=$((tries + 1))
+    done
+    trap 'rmdir "$lock.d"' EXIT
+    trap 'exit 1' HUP INT TERM
+  fi
+  "$@"
+)
+
 # 置き換える前に印を付ける。起こし直せなければ次回、ファイルが同じでもやり直す。
 mark_neoskkd_restart() {
-  mkdir -p "${restart_file%/*}" && touch "$restart_file"
+  touch "$restart_file"
 }
 
 start_service() (

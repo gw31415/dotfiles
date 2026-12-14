@@ -126,14 +126,14 @@ func TestModel(t *testing.T) {
 	x.w = sky(-5, nil)
 	eq(t, sp("heat", at(5, 7, 0)), 28)
 	x.w = sky(8, map[int]float64{15: 300})
-	season, diff := r.need(at(5, 12, 0))
+	season, diff, _ := r.need(at(5, 12, 0))
 	eq(t, season, "heat")
 	near(t, diff, 11.5)
 	x.w = sky(20, nil)
-	season, _ = r.need(at(5, 12, 0))
+	season, _, _ = r.need(at(5, 12, 0))
 	eq(t, season, "")
 	x.w = sky(26, map[int]float64{15: 400})
-	season, _ = r.need(at(5, 15, 0))
+	season, _, _ = r.need(at(5, 15, 0))
 	eq(t, season, "cool")
 }
 
@@ -370,6 +370,7 @@ func TestParseRulesNeedsBothSeasons(t *testing.T) {
 
 func TestRulesInputs(t *testing.T) {
 	for _, raw := range []string{
+		`{"goal":{"heat":null,"cool":26.5}}`, `{"goal_offset":{"0":null}}`,
 		`null`, `{"a":1}`, `{"set_range":{"heat":[null,28],"cool":[22,30]}}`, `{"set_range":{"heat":[18],"cool":[22,30]}}`,
 		`{"set_range":{"heat":[18,28],"cool":[22,30,32]}}`, `{"set_range":{"heat":[28,18],"cool":[22,30]}}`,
 		`{"pi":[]}`, `{"pi":null}`, `{"pi":["  "]}`, `{"goal_offset":{"06":1,"6":0}}`} {
@@ -402,7 +403,7 @@ func TestUnknownPower(t *testing.T) {
 			checked = true
 			return []byte(reply), true
 		}
-		if x.r.acOnIfNeeded("着いた", -1) || !checked {
+		if x.r.acOnIfNeeded("着いた", -1) != startFailed || !checked {
 			t.Fatal(reply)
 		}
 	}
@@ -447,6 +448,7 @@ func TestRunRulesReadFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(`{"phase":"in","goal":{"heat":"?"}}`)
+	check(`{"phase":"in","goal":{"heat":null}}`)
 	write(rulesStatePath, `{"phase":"in"}`)
 	if err := runRules(p, false, &View{Event: "region"}, time.Now()); err != nil {
 		t.Fatal(err)
@@ -496,5 +498,61 @@ func TestPiRunnerExitStatus(t *testing.T) {
 		if b != nil || ok != success {
 			t.Fatalf("%v: %q, %v", success, b, ok)
 		}
+	}
+}
+
+func TestRetryLeave(t *testing.T) {
+	x := newFake(t)
+	x.st.Phase = "in"
+	now := at(4, 12, 0)
+	x.r.run = func(args ...string) ([]byte, bool) {
+		return nil, args[0] == "mainlight"
+	}
+	x.r.handle(ruleEvent{State: "away"}, now)
+	eq(t, x.st.PendingOff, pendingOff{Aircon: true, Lamp: true})
+	x.r.run = x.run
+	x.r.tick("away", now+1800)
+	x.r.handle(ruleEvent{State: "away"}, now+1900)
+	eq(t, x.sent, []string{"aircon off", "lamp off"})
+	x.st.PendingOff = pendingOff{Lamp: true}
+	x.r.handle(ruleEvent{State: "home"}, now+2000)
+	eq(t, x.st.PendingOff, pendingOff{})
+	eq(t, len(x.sent), 3)
+}
+
+func TestRetryArrival(t *testing.T) {
+	for _, fail := range []string{"status", "on"} {
+		x := newFake(t)
+		x.st.Phase = "out"
+		now := at(4, 12, 0)
+		x.r.run = func(args ...string) ([]byte, bool) {
+			if args[1] == fail {
+				return nil, false
+			}
+			return x.run(args...)
+		}
+		x.r.handle(ruleEvent{State: "home"}, now)
+		eq(t, x.st.PendingArrival, true)
+		x.r.run = x.run
+		if fail == "status" {
+			x.r.tick("home", now+1800)
+		} else {
+			x.r.handle(ruleEvent{State: "home"}, now+60)
+		}
+		eq(t, x.st.PendingArrival, false)
+		eq(t, x.ac.Power, "on")
+		x.st.PendingArrival = true
+		x.r.handle(ruleEvent{State: "away"}, now+1900)
+		eq(t, x.st.PendingArrival, false)
+	}
+}
+
+func TestWeatherPlace(t *testing.T) {
+	old := weatherFailed
+	defer func() { weatherFailed = old }()
+	weatherFailed = time.Now()
+	st := &rulesState{Weather: &forecast{Place: "35.00,139.00"}}
+	if fetchWeather(st, &homePos{Lat: 35, Lon: 139}) != st.Weather || fetchWeather(st, &homePos{Lat: 36, Lon: 139}) != nil {
+		t.Fatal("別の地点の予報を使った")
 	}
 }
