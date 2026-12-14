@@ -6,6 +6,9 @@ import importlib.util
 import json
 import os
 import socket
+import subprocess
+import sys
+import time
 import tempfile
 from threading import Barrier, Thread
 import unittest
@@ -120,6 +123,51 @@ class Jobs(unittest.TestCase):
             self.act("operator", 100, "register", base=BASE, checkpoint="baseline")["state"],
             "review",
         )
+
+    def test_cli_recovers_after_abrupt_server_exit(self):
+        with tempfile.TemporaryDirectory() as d:
+            endpoint = str(Path(d) / "agent.sock")
+            tool = [sys.executable, str(SPEC.origin)]
+            command = tool + [
+                "serve", "--socket", endpoint, "--state", d+"/private",
+                "--socket-gid", str(os.getegid()), "--verifier-uid", str(os.geteuid()+10000),
+                "--worker-uid", str(os.geteuid()+10001),
+            ]
+
+            def call(request):
+                return subprocess.run(
+                    tool + ["request", "--socket", endpoint, json.dumps(request)],
+                    capture_output=True, text=True, timeout=3,
+                )
+
+            def ready(proc):
+                for _ in range(50):
+                    attempt = call({"op":"list"})
+                    if attempt.returncode == 0:
+                        return json.loads(attempt.stdout)
+                    if proc.poll() is not None:
+                        break
+                    time.sleep(0.02)
+                self.fail("service did not become ready")
+
+            proc = subprocess.Popen(command)
+            try:
+                ready(proc)
+                self.assertEqual(call({"op":"register", "job":"restart", "base":BASE,
+                                       "checkpoint":"baseline"}).returncode, 0)
+                proc.kill()
+                proc.wait(timeout=3)
+                self.assertTrue(Path(endpoint).exists())
+                proc = subprocess.Popen(command)
+                self.assertEqual(ready(proc)["ok"]["jobs"][0]["id"], "restart")
+                duplicate = subprocess.run(command, capture_output=True, timeout=3)
+                self.assertNotEqual(duplicate.returncode, 0)
+                self.assertEqual(call({"op":"list"}).returncode, 0)
+            finally:
+                if proc.poll() is None:
+                    proc.terminate()
+                    proc.wait(timeout=3)
+            self.assertFalse(Path(endpoint).exists())
 
     def test_roles_cannot_share_uid(self):
         with self.assertRaises(ValueError):
