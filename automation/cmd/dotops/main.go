@@ -10,6 +10,7 @@ import (
 	"github.com/gw31415/dotfiles/automation/internal/awake"
 	"github.com/gw31415/dotfiles/automation/internal/continuation"
 	"github.com/gw31415/dotfiles/automation/internal/dispatch"
+	"github.com/gw31415/dotfiles/automation/internal/homeaudit"
 	"github.com/gw31415/dotfiles/automation/internal/hooksetup"
 	"github.com/gw31415/dotfiles/automation/internal/jobfailure"
 	"github.com/gw31415/dotfiles/automation/internal/researchdispatch"
@@ -33,6 +34,7 @@ func main() {
 		"claude-mekiki":      hooksetup.Mekiki,
 		"claude-sandbox":     hooksetup.Sandbox,
 		"agent-worktree":     noInput(agentworktree.Run),
+		"home-audit":         noInput(homeaudit.Run),
 		"continuation-check": continuation.Run,
 		"outcome-check":      continuation.RunOutcome,
 		"job-failure-hook":   jobfailure.Hook,

@@ -1,0 +1,225 @@
+[
+  {
+    "kind": "container",
+    "source": "OCI ホーム監査の対象コンテナ（子を個別に判定）",
+    "paths": [
+      ".cache",
+      ".config",
+      ".local",
+      ".local/bin",
+      ".local/libexec",
+      ".local/share",
+      ".local/state",
+      ".go",
+      ".go/pkg",
+      ".cargo",
+      ".npm",
+      "work",
+      "custom-skills",
+      "ghq",
+      "ghq/github.com",
+      ".agents",
+      ".agents/skills",
+      ".config/git",
+      ".config/fd"
+    ]
+  },
+  {
+    "kind": "declared",
+    "source": "config.oci.toml: OCI 復元手順・JuiceFS・公開スキル",
+    "paths": [
+      ".config/mise",
+      "juicefs",
+      "ynotes-view",
+      "tgrep-ynotes-index",
+      "custom-skills/muse-xkit",
+      ".local/bin/juicefs"
+    ]
+  },
+  {
+    "kind": "declared",
+    "source": "config.oci.toml: OCI 復元手順・systemd user units",
+    "paths": [
+      ".local/share/systemd",
+      ".config/systemd",
+      ".config/home-presence",
+      ".local/state/home-presence.json",
+      ".local/state/home-rules.json",
+      ".local/state/home-rules.json.lock",
+      ".local/share/tailnet-relay",
+      ".cache/tailnet-relay",
+      ".config/tailnet-relay"
+    ]
+  },
+  {
+    "kind": "declared",
+    "source": "config.oci.toml: job-failure-intake・rex-reap と OCI の設定",
+    "paths": [
+      ".local/state/job-failure-intake",
+      ".local/state/rex-reap",
+      ".local/state/rex",
+      ".config/rex"
+    ]
+  },
+  {
+    "kind": "declared",
+    "source": "automation/install.sh: 単一バイナリのインストール先",
+    "paths": [
+      ".local/libexec/dotfiles"
+    ]
+  },
+  {
+    "kind": "declared",
+    "source": "config.toml: mise ツール・dotfiles・言語ランタイムの設定",
+    "paths": [
+      ".local/share/mise",
+      ".local/state/mise",
+      ".gitconfig",
+      ".config/fish",
+      ".config/nvim",
+      ".config/nvim_rsplug",
+      ".config/rsplug",
+      ".config/gh",
+      ".config/opencode",
+      ".config/zed",
+      ".config/ghq",
+      ".go/bin",
+      ".cargo/bin",
+      ".rustup",
+      ".skk",
+      ".npmrc"
+    ]
+  },
+  {
+    "kind": "declared",
+    "source": "OCI の Ubuntu ユーザー初期化（config.oci.toml の復元手順の前提）",
+    "paths": [
+      ".bashrc",
+      ".bash_logout",
+      ".profile"
+    ]
+  },
+  {
+    "kind": "private",
+    "source": "machine-config: 認証・鍵・会話状態は公開 Git に置かない",
+    "paths": [
+      ".ssh",
+      ".gnupg",
+      ".claude",
+      ".claude.json",
+      ".codex",
+      ".config/rclone"
+    ]
+  },
+  {
+    "kind": "private",
+    "source": "OCI ホーム監査の明示的例外: 利用者所有の入力・作業引き継ぎ（内容は走査しない）",
+    "paths": [
+      "Documents",
+      "handoff"
+    ]
+  },
+  {
+    "kind": "disposable",
+    "source": "oci/disk-tidy/run: 取得・ビルドで再生成できるキャッシュ",
+    "paths": [
+      ".cache/go-build",
+      ".cache/pkg",
+      ".npm/_cacache"
+    ]
+  },
+  {
+    "kind": "disposable",
+    "source": "Go モジュール・mise のダウンロードキャッシュ（再取得可）",
+    "paths": [
+      ".go/pkg/mod",
+      ".cache/mise"
+    ]
+  },
+  {
+    "kind": "declared",
+    "source": "config.oci.toml: bot と Pomerado の復元手順・サービス状態",
+    "paths": [
+      ".local/share/discord-secretary-bot",
+      ".local/state/discord-secretary-bot",
+      ".local/share/pomerado",
+      ".local/state/pomerado"
+    ]
+  },
+  {
+    "kind": "declared",
+    "source": "config.oci.toml: [dotfiles] が配置する OCI 専用のリンク",
+    "paths": [
+      ".local/bin/mac-rex",
+      ".local/bin/xkit"
+    ]
+  },
+  {
+    "kind": "declared",
+    "source": "config.toml: [dotfiles] のリンクと neoskkd のモデル・辞書状態",
+    "paths": [
+      ".agents/skills/rex",
+      ".config/fd/ignore",
+      ".config/freeze",
+      ".config/git/attributes",
+      ".config/git/config",
+      ".config/git/ignore",
+      ".config/kakehashi",
+      ".config/lazygit",
+      ".local/share/neoskkd",
+      ".local/state/neoskkd",
+      ".cache/neoskkd"
+    ]
+  },
+  {
+    "kind": "declared",
+    "source": "automation/internal/adhocindex/index.go: Ad Hoc 配布インデックスの置き場",
+    "paths": [
+      ".local/share/scorian-adhoc"
+    ]
+  },
+  {
+    "kind": "disposable",
+    "source": "OCI の Ubuntu ユーザー生成状態: sudo の初回通知済みマーカー",
+    "paths": [
+      ".sudo_as_admin_successful"
+    ]
+  },
+  {
+    "kind": "private",
+    "source": "利用者の端末・ページャー履歴。復元対象外の入力であり内容は走査しない",
+    "paths": [
+      ".bash_history",
+      ".lesshst"
+    ]
+  },
+  {
+    "kind": "declared",
+    "source": "config.toml: .NET SDK 10 / Git Credential Manager のツール用ディレクトリ",
+    "paths": [
+      ".dotnet"
+    ]
+  },
+  {
+    "kind": "private",
+    "source": "config.toml: NuGet / Copilot Language Server の認証・利用者設定を含み得る実行時状態",
+    "paths": [
+      ".nuget",
+      ".copilot"
+    ]
+  },
+  {
+    "kind": "declared",
+    "source": "config.oci.toml: 稼働中の JuiceFS 読み取り専用マウントのクライアント状態",
+    "paths": [
+      ".juicefs"
+    ]
+  },
+  {
+    "kind": "disposable",
+    "source": "config.toml: pnpm が管理する依存物ストア。未参照分は pnpm store prune で整理する",
+    "paths": [
+      ".local/share/pnpm"
+    ]
+  }
+]
