@@ -1,6 +1,8 @@
 #!/bin/sh
 set -eu
 unset CDPATH
+# 本物の常駐 (dev.mise.home など) を起こし直さない。
+export DOTOPS_NO_RESTART=1
 root=$(cd -P "$(dirname "$0")/.." && pwd -P)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -28,7 +30,7 @@ bin="$home/.local/libexec/dotfiles/dotops"
 test -x "$bin"
 "$bin" --help >"$tmp/help"
 grep -F 'awake-monitor' "$tmp/help" >/dev/null
-grep -F 'job-failure-intake' "$tmp/help" >/dev/null
+grep -F 'claude-settings' "$tmp/help" >/dev/null
 grep -F 'outcome-check' "$tmp/help" >/dev/null
 printf '%s\n' '{"schema":1,"goal_ref":"fixture","criteria":[{"id":"delivery","state":"verified","evidence_ref":"fixture-destination","observed_at":"2025-01-01T00:00:00Z"}]}' |
     "$bin" outcome-check - | grep -x complete >/dev/null

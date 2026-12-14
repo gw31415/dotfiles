@@ -7,7 +7,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
+	"strings"
 )
 
 const mekikiRelative = ".local/share/mise/installs/github-sahenjp-mekiki/latest/mekiki"
@@ -123,65 +125,114 @@ func installHome() (string, error) {
 	return home, nil
 }
 
-func wantsInstall(args []string) bool { return len(args) == 1 && args[0] == "--install" }
+// timedHook is a matcher-less group with one command handler, as Claude Code writes it.
+type timedHook struct {
+	Hooks []timedHandler `json:"hooks"`
+}
+type timedHandler struct {
+	Type    string `json:"type"`
+	Command string `json:"command"`
+	Timeout int    `json:"timeout"`
+}
 
-// Mekiki registers the existing external Bash guard; it never runs or reconfigures Mekiki.
-func Mekiki(args []string, _ io.Reader, stdout, stderr io.Writer) int {
-	if !wantsInstall(args) {
-		fmt.Fprintln(stderr, "usage: dotops claude-mekiki --install")
+func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+
+func sameJSON(left, right []byte) bool {
+	var l, r any
+	return json.Unmarshal(left, &l) == nil && json.Unmarshal(right, &r) == nil && reflect.DeepEqual(l, r)
+}
+
+// ensureGroup adds want to hooks[event] unless an identical group is already there.
+// Groups the user edited (other matchers, extra handlers) are left as they are.
+func ensureGroup(doc object, event string, want any) (bool, error) {
+	hooks, err := parseObject(doc["hooks"])
+	if err != nil {
+		return false, err
+	}
+	var groups []json.RawMessage
+	if raw, ok := hooks[event]; ok {
+		if err := json.Unmarshal(raw, &groups); err != nil || groups == nil {
+			return false, fmt.Errorf("%s must be an array", event)
+		}
+	}
+	encoded, err := json.Marshal(want)
+	if err != nil {
+		return false, err
+	}
+	for _, group := range groups {
+		if sameJSON(group, encoded) {
+			return false, nil
+		}
+	}
+	if hooks[event], err = json.Marshal(append(groups, encoded)); err != nil {
+		return false, err
+	}
+	doc["hooks"], err = json.Marshal(hooks)
+	return err == nil, err
+}
+
+// managedSettings lists everything dotops keeps in ~/.claude/settings.json for this host.
+func managedSettings(home, executable, goos string) []func(object) (bool, error) {
+	self := shellQuote(executable)
+	group := func(event, command string, timeout int) func(object) (bool, error) {
+		return func(doc object) (bool, error) {
+			return ensureGroup(doc, event, timedHook{[]timedHandler{{"command", self + " " + command, timeout}}})
+		}
+	}
+	changes := []func(object) (bool, error){
+		// 開いている job-failure イシューを起動時に知らせる (dotfiles:job-failures スキル)。
+		group("SessionStart", "job-failure-hook", 8),
+	}
+	// mekiki が入っているときだけ、パッケージを入れる前の検査を足す。
+	if meta, err := os.Stat(filepath.Join(home, mekikiRelative)); err == nil && meta.Mode().IsRegular() && meta.Mode().Perm()&0111 != 0 {
+		changes = append(changes, configureMekiki)
+	}
+	if goos == "darwin" {
+		// 返事を待つあいだ Mac を起こしておく (awake-monitor の ACK を待つ)。Stop は transcript に
+		// stop_hook_summary を書かせるためだけに登録する。
+		changes = append(changes, group("UserPromptSubmit", "awake-hook", 15), group("Stop", "awake-hook", 5), configureSandbox)
+	}
+	return changes
+}
+
+func apply(home, executable, goos string) (bool, error) {
+	changes := managedSettings(home, executable, goos)
+	return updateSettings(home, func(doc object) (bool, error) {
+		changed := false
+		for _, change := range changes {
+			c, err := change(doc)
+			if err != nil {
+				return false, err
+			}
+			changed = changed || c
+		}
+		return changed, nil
+	})
+}
+
+// ClaudeSettings applies every managed hook and setting in one locked read-modify-write.
+func ClaudeSettings(args []string, _ io.Reader, stdout, stderr io.Writer) int {
+	if len(args) != 0 {
+		fmt.Fprintln(stderr, "usage: dotops claude-settings")
 		return 2
 	}
 	home, err := installHome()
+	var executable string
 	if err == nil {
-		meta, check := os.Stat(filepath.Join(home, mekikiRelative))
-		switch {
-		case errors.Is(check, os.ErrNotExist):
-			fmt.Fprintln(stdout, "claude-mekiki: hook skipped (mekiki が入っていない。mise install のあとでもう一度)")
-			return 0
-		case check != nil:
-			// Do not modify settings when the existing executable cannot be verified.
-		case !meta.Mode().IsRegular() || meta.Mode().Perm()&0111 == 0:
-			// A directory or non-executable is not a working package guard.
-		default:
-			changed, updateErr := updateSettings(home, configureMekiki)
-			if updateErr == nil {
-				status := "already installed"
-				if changed {
-					status = "installed"
-				}
-				fmt.Fprintln(stdout, "claude-mekiki: hook", status)
-				return 0
-			}
-		}
+		executable, err = os.Executable()
 	}
-	fmt.Fprintln(stderr, "claude-mekiki: hook install failed; settings not replaced")
-	return 1
-}
-
-// Sandbox is scoped to the same macOS setup as the previous installer.
-func Sandbox(args []string, _ io.Reader, stdout, stderr io.Writer) int {
-	if !wantsInstall(args) {
-		fmt.Fprintln(stderr, "usage: dotops claude-sandbox --install")
-		return 2
+	var changed bool
+	if err == nil {
+		changed, err = apply(home, executable, runtime.GOOS)
 	}
-	if runtime.GOOS != "darwin" {
-		fmt.Fprintln(stdout, "claude-sandbox: skipped (macOS only)")
-		return 0
+	if err != nil {
+		fmt.Fprintln(stderr, "dotops claude-settings: settings.json を変えなかった:", err)
+		return 1
 	}
-	return installSandbox(stdout, stderr)
-}
-
-func installSandbox(stdout, stderr io.Writer) int {
-	if home, err := installHome(); err == nil {
-		if changed, err := updateSettings(home, configureSandbox); err == nil {
-			status := "already set"
-			if changed {
-				status = "installed"
-			}
-			fmt.Fprintln(stdout, "claude-sandbox:", status)
-			return 0
-		}
+	status := "up to date"
+	if changed {
+		status = "updated"
 	}
-	fmt.Fprintln(stderr, "claude-sandbox: install failed; settings not replaced")
-	return 1
+	fmt.Fprintln(stdout, "dotops claude-settings:", status)
+	return 0
 }

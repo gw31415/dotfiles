@@ -1,4 +1,4 @@
-# Nix を残しているマシン (nix-darwin の Mac、任意で `.#shared` の Linux) 用。
+# Nix を残しているマシン (nix-darwin の Mac) 用。
 # Homebrew / mise の fish は /etc/fish を読まないため、Nix の PATH をここで通す。
 # 05-brew と 10-mise より先に置き、両者を Nix より優先させる。
 if test -e /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.fish

@@ -72,14 +72,14 @@ base 後と手動ツール導入後の両方で次を実行する。ログイン
 
 ## Mac の追加機能と停止条件
 
-[macOS の初期設定](macos.md) の check はその段階の配置・版だけを見る。以下は選んだものだけを順に検収する。従来の全体 bootstrap は tools より前に defaults・launchd・login shell に進む。部分実行でもフックの範囲を先に確認する。 dotops は post-dotfiles でロック済みの Go だけを導入してビルドする。defaults・launchd・systemd だけを部分実行する前は、先に `mise run automation:install` を実行する。サービス移行の順番は [自動化の構成と運用](../automation/README.md) を参照。
+[macOS の初期設定](macos.md) の check はその段階の配置・版だけを見る。以下は選んだものだけを順に検収する。従来の全体 bootstrap は tools より前に defaults・launchd・login shell に進む。部分実行でもフックの範囲を先に確認する。 dotops は post-dotfiles でロック済みの Go だけを導入してビルドする。defaults・launchd・systemd だけを部分実行する前は、先に `mise run automation:install` と `mise run services:build` を実行する。dotops の中身は [automation/README.md](../automation/README.md)。
 
-1. **CLI** — `mise config ls` に共通と macos のみ、`mise where python` と `mise which fd`、`/bin/zsh -lc 'command -v fd'` を確認。~/.config/mise 固定の参照が Go・Lua・hooks・tasks にある。config/mise は .. へのリンクなので再帰コピーしない。fish は `/opt/homebrew/bin/fish -ic 'type mise'`。pez install/doctor は外部取得を確認後。GPG があると SSH_AUTH_SOCK が切り替わる。Android Studio と SDK、OrbStack は既存時だけ有効。ログインシェル変更は別判断。
+1. **CLI** — `mise config ls` に共通と macos のみ、`mise where python` と `mise which fd`、`/bin/zsh -lc 'command -v fd'` を確認。~/.config/mise 固定の参照が Go・Lua・hooks・tasks にある。fish は `/opt/homebrew/bin/fish -ic 'type mise'`。pez install/doctor は外部取得を確認後。GPG があると SSH_AUTH_SOCK が切り替わる。Android Studio と SDK、OrbStack は既存時だけ有効。ログインシェル変更は別判断。
 2. **開発** — Git 設定は個人 ID、hunk、mergiraf、.NET の GCM shim、署名無効を含むため手動レビュー。gh の認証は mise と files/rsplug-gh の取得にも影響する。エディタは `nvim --headless +qa`、Go 1.27.4 以上、goda の初回ビルド、LSP と文法を確認。post-tools の go env 書き込み、cargo の vimdoc、kakehashi language、jisyo は独立に扱う。警告で続行する処理もある。
-3. **GUI** — inventory の brew → cask → MAS を個別選択。購入済み Apple Account、容量、Xcode 初回起動・SDK 選択を確認。cask の adopt、FileView の postinstall による既存アプリ削除、post-packages の MAS 再実行・amacSKK・pinentry 修正を事前レビュー。Ghostty 本体、HackGen、AudioRouter の BlackHole・VT-4・マイク名を照合。マイク、アクセシビリティ、入力監視、画面収録、自動操作、機能拡張等は必要なアプリだけ利用者が再承認。
-4. **入力** — Dvorak と入力ソースを確認。amacSKK の cask とローカルビルドは選択制。後者は可変 main、Xcode、Developer ID、notarytool、staple、既存アプリ置換を伴う。jisyo は latest と同一リリースの SHA、neoskkd は固定モデルと SHA、Go、RAM disk、sha256sum（標準 shasum だけでは不足）に依存。辞書・学習を復元後に skkserv と neoskkd の動作を別々に確認。同期先はホスト固定。
-5. **別途承認** — defaults は Dock/Finder、ホットキー、Rex、utiluti の関連付けを含む。post-defaults と post-tools は Claude settings に awake、sandbox、mekiki、job-failures を書く。launchd は shims と固定 PATH に依存。rsplug-watch、辞書系、WakepiScreenlock のアプリ置換、Rex 監視・回収、Chrome 拡張と MCP、トンネルを一括で有効化しない。Chrome 本体・拡張トークン、tailnet・DNS、トンネル設定と再発行、アプリごとのログと権限を所有者が確認。
-6. **Nix** — Nix と flakes は独立導入。nix/env.nix の AmacBook、ama、/Users/ama と実機の `scutil --get LocalHostName`、`id -un`、HOME を照合。homeDirectory は他の固定参照を書き換えない。aarch64-darwin のみ。承認済みテスト環境で `nix build --no-link --no-write-lock-file .#darwinConfigurations.AmacBook.system`。switch は別審査。フォント以外に trusted-users、PAM、画面共有、Tailscale、索引・更新も変わる。
+3. **GUI** — inventory の brew → cask → MAS を個別選択。購入済み Apple Account、容量、Xcode 初回起動・SDK 選択を確認。cask の adopt、FileView の postinstall による既存アプリ削除、post-packages の MAS 再実行・amacSKK・pinentry 修正を事前レビュー。HackGen、AudioRouter の BlackHole・VT-4・マイク名を照合。マイク、アクセシビリティ、入力監視、画面収録、自動操作、機能拡張等は必要なアプリだけ利用者が再承認。
+4. **入力** — Dvorak と入力ソースを確認。amacSKK の cask とローカルビルドは選択制。後者は可変 main、Xcode、Developer ID、notarytool、staple、既存アプリ置換を伴う。jisyo は latest と同一リリースの SHA、neoskkd は固定モデルと SHA、`mise run services:build` で作るバイナリ（Go と Xcode の C++）、RAM disk に依存。辞書・学習を復元後に neoskkd の動作を確認。同期先はホスト固定。
+5. **別途承認** — defaults は Dock/Finder、ホットキー、Rex、utiluti の関連付けを含む。post-tools の `dotops claude-settings` が Claude settings に awake、sandbox、mekiki、job-failures を書く。launchd は shims と固定 PATH に依存。rsplug-watch、辞書系、WakepiScreenlock のアプリ置換、Rex 監視・回収、Chrome 拡張と MCP、トンネルを一括で有効化しない。Chrome 本体・拡張トークン、tailnet・DNS、トンネル設定と再発行、アプリごとのログと権限を所有者が確認。
+6. **Nix** — Nix と flakes は独立導入。nix/env.nix の AmacBook、ama と実機の `scutil --get LocalHostName`、`id -un` を照合。aarch64-darwin のみ。承認済みテスト環境で `nix build --no-link --no-write-lock-file .#darwinConfigurations.AmacBook.system`。switch は別審査。フォント以外に trusted-users、PAM、画面共有、Tailscale、索引・更新も変わる。
 
 ## プロファイル別の完了条件
 

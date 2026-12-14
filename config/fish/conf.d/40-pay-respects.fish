@@ -1,4 +1,2 @@
 # pay-respects (mise 管理)。
-if command -q pay-respects
-    pay-respects fish --alias | source
-end
+status is-interactive; and __dotfiles_source_init pay-respects pay-respects fish --alias

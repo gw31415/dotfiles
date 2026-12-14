@@ -43,7 +43,15 @@ func markLock(cache string, action func() error) error {
 		return e
 	}
 	defer f.Close()
-	if e = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); e != nil {
+	// 監視側が印を消している間や、同時に送った別のプロンプトとは少し待って順に取る。
+	for deadline := time.Now().Add(2 * time.Second); ; {
+		e = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if e != syscall.EWOULDBLOCK || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if e != nil {
 		return e
 	}
 	return action()
@@ -51,20 +59,41 @@ func markLock(cache string, action func() error) error {
 func safeID(s string) bool {
 	return s != "" && s != "." && s != ".." && !strings.HasPrefix(s, ".") && !strings.HasSuffix(s, ".tmp") && !strings.ContainsAny(s, "/\\\r\n\x00")
 }
+
+// claudePID は hook の親をたどって claude のプロセスを探す (ps は 1 回だけ)。
 func claudePID() int {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	b, e := exec.CommandContext(ctx, "/bin/ps", "-A", "-o", "pid=,ppid=,comm=").Output()
+	cancel()
+	if e != nil {
+		return 0
+	}
+	type proc struct {
+		ppid int
+		name string
+	}
+	procs := map[int]proc{}
+	for _, l := range strings.Split(string(b), "\n") {
+		f := strings.Fields(l)
+		if len(f) < 3 {
+			continue
+		}
+		pid, e1 := strconv.Atoi(f[0])
+		ppid, e2 := strconv.Atoi(f[1])
+		if e1 == nil && e2 == nil {
+			procs[pid] = proc{ppid, filepath.Base(strings.Join(f[2:], " "))}
+		}
+	}
 	pid := os.Getppid()
 	for i := 0; i < 4 && pid > 1; i++ {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		b, e := exec.CommandContext(ctx, "/bin/ps", "-o", "ppid=,comm=", "-p", strconv.Itoa(pid)).Output()
-		cancel()
-		f := strings.Fields(string(b))
-		if e != nil || len(f) < 2 {
+		p, ok := procs[pid]
+		if !ok {
 			return 0
 		}
-		if filepath.Base(strings.Join(f[1:], " ")) == "claude" {
+		if p.name == "claude" {
 			return pid
 		}
-		pid, _ = strconv.Atoi(f[0])
+		pid = p.ppid
 	}
 	return 0
 }
@@ -138,174 +167,15 @@ func awaitPrompt(cache string, p prompt, pid int, now func() time.Time, sleep fu
 	}
 	return fmt.Errorf("10 秒間 ACK がありません")
 }
-func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'" }
-
-const legacyCommand = "/usr/bin/python3 $HOME/.config/mise/files/claude-awake-hook.py"
-
-func ownedCommand(entry any, timeout int) string {
-	g, ok := entry.(map[string]any)
-	if !ok || len(g) != 1 {
-		return ""
-	}
-	a, ok := g["hooks"].([]any)
-	if !ok || len(a) != 1 {
-		return ""
-	}
-	h, ok := a[0].(map[string]any)
-	if !ok || len(h) != 3 || h["type"] != "command" {
-		return ""
-	}
-	n, ok := h["timeout"].(json.Number)
-	if !ok || n.String() != strconv.Itoa(timeout) {
-		return ""
-	}
-	cmd, _ := h["command"].(string)
-	return cmd
-}
-func settingsGroup(command string, timeout int) any {
-	return map[string]any{"hooks": []any{map[string]any{"type": "command", "command": command, "timeout": timeout}}}
-}
-func install(path, command string, stdout io.Writer) error {
-	return updateSettings(path, command, false, stdout)
-}
-func updateSettings(path, command string, rollback bool, stdout io.Writer) error {
-	dir := filepath.Dir(path)
-	if rollback {
-		if _, e := os.Lstat(path); os.IsNotExist(e) {
-			fmt.Fprintln(stdout, "claude-awake-hook: nothing to roll back")
-			return nil
-		}
-	}
-	if e := os.MkdirAll(dir, 0700); e != nil {
-		return e
-	}
-	lock, e := os.OpenFile(filepath.Join(dir, ".dotfiles-settings.lock"), os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0600)
-	if e != nil {
-		return e
-	}
-	defer lock.Close()
-	if st, e := lock.Stat(); e != nil || !st.Mode().IsRegular() {
-		return fmt.Errorf("invalid Claude settings lock")
-	}
-	if e = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); e != nil {
-		return e
-	}
-	cfg := map[string]any{}
-	f, e := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
-	if e == nil {
-		defer f.Close()
-		if st, e := f.Stat(); e != nil || !st.Mode().IsRegular() {
-			return fmt.Errorf("invalid Claude settings file")
-		}
-		d := json.NewDecoder(f)
-		d.UseNumber()
-		if e = d.Decode(&cfg); e != nil {
-			return e
-		}
-		var extra any
-		if d.Decode(&extra) != io.EOF || cfg == nil {
-			return fmt.Errorf("settings.json が単一のオブジェクトではありません")
-		}
-	} else if !os.IsNotExist(e) {
-		return e
-	}
-	if _, ok := cfg["hooks"]; !ok {
-		if rollback {
-			fmt.Fprintln(stdout, "claude-awake-hook: nothing to roll back")
-			return nil
-		}
-		cfg["hooks"] = map[string]any{}
-	}
-	hooks, ok := cfg["hooks"].(map[string]any)
-	if !ok {
-		return fmt.Errorf("hooks がオブジェクトではありません")
-	}
-	from, to := legacyCommand, command
-	if rollback {
-		from, to = to, from
-	}
-	changed := false
-	for _, p := range []struct {
-		event   string
-		timeout int
-	}{{"UserPromptSubmit", 15}, {"Stop", 5}} {
-		groups := []any{}
-		if v, present := hooks[p.event]; present {
-			groups, ok = v.([]any)
-			if !ok {
-				return fmt.Errorf("%s が配列ではありません", p.event)
-			}
-		}
-		hasTarget := false
-		for _, g := range groups {
-			if ownedCommand(g, p.timeout) == to {
-				hasTarget = true
-				break
-			}
-		}
-		next := make([]any, 0, len(groups)+1)
-		for _, g := range groups {
-			if ownedCommand(g, p.timeout) != from {
-				next = append(next, g)
-				continue
-			}
-			// ユーザーの matcher や設定で変わったグループは所有していない。
-			changed = true
-			if !hasTarget {
-				next = append(next, settingsGroup(to, p.timeout))
-				hasTarget = true
-			}
-		}
-		if !rollback && !hasTarget {
-			next = append(next, settingsGroup(to, p.timeout))
-			changed = true
-		}
-		if len(next) > 0 {
-			hooks[p.event] = next
-		}
-	}
-	if !changed {
-		if rollback {
-			fmt.Fprintln(stdout, "claude-awake-hook: nothing to roll back")
-		} else {
-			fmt.Fprintln(stdout, "claude-awake-hook: already installed")
-		}
-		return nil
-	}
-	b, e := json.MarshalIndent(cfg, "", "  ")
-	if e != nil {
-		return e
-	}
-	if e = atomic(path, append(b, '\n')); e != nil {
-		return e
-	}
-	if rollback {
-		fmt.Fprintln(stdout, "claude-awake-hook: rolled back")
-	} else {
-		fmt.Fprintln(stdout, "claude-awake-hook: installed")
-	}
-	return nil
-}
-
 func Hook(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	home, cache, e := homePaths()
+	_, cache, e := homePaths()
 	if e != nil {
 		fmt.Fprintln(stderr, e)
 		return 2
 	}
 	if len(args) > 0 {
-		if len(args) != 1 || (args[0] != "--install" && args[0] != "--rollback") {
-			return 2
-		}
-		exe, e := os.Executable()
-		if e == nil {
-			e = updateSettings(filepath.Join(home, ".claude", "settings.json"), shellQuote(exe)+" awake-hook", args[0] == "--rollback", stdout)
-		}
-		if e != nil {
-			fmt.Fprintln(stderr, e)
-			return 2
-		}
-		return 0
+		fmt.Fprintln(stderr, "usage: dotops awake-hook (Claude Code の UserPromptSubmit・Stop hook)")
+		return 2
 	}
 	if runtime.GOOS != "darwin" {
 		return 0

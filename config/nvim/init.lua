@@ -2,7 +2,12 @@ vim.loader.enable()
 
 -- 設定は rsplug の TOML (config/nvim_rsplug/*.toml) に、関係するプラグインごとにまとめている。
 -- 起動前に効かせるものは各 TOML の lua_start、起動後でよいものは lua/init_lazy.lua に置く。
-dofile(vim.fn.expand '~/.cache/rsplug/init.lua')
+local rsplug_init = vim.fn.expand '~/.cache/rsplug/init.lua'
+if vim.uv.fs_stat(rsplug_init) then
+    dofile(rsplug_init)
+else
+    vim.notify('rsplug の init.lua がまだ無い。`rsplug` を実行して作る', vim.log.levels.WARN)
+end
 
 -- WORKAROUND: rsplug.nvim#80 までのつなぎ。emmylua_ls に今の世代のプラグインだけを読ませる
 -- (lua/workarounds/emmylua_library.lua)。#80 が入ったら、そのファイルの「消すとき」に従ってこの行も消す

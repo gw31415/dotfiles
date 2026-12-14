@@ -1,6 +1,9 @@
+// Package jobfailure は Claude Code の SessionStart hook で、開いている job-failure イシューを知らせる。
 package jobfailure
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -8,9 +11,91 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
 	"syscall"
 	"time"
 )
+
+const (
+	defaultOwner   = "gw31415"
+	maxResultBytes = 128 << 10
+)
+
+var (
+	ownerPattern     = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9-]{0,38}$")
+	repoPattern      = regexp.MustCompile("^[A-Za-z0-9_.-]{1,100}$")
+	errInvalidSearch = errors.New("invalid GitHub search result")
+	errTooLarge      = errors.New("GitHub result too large")
+)
+
+type identity struct {
+	Repository string `json:"repository"`
+	Number     int64  `json:"number"`
+}
+
+func validRepository(repository, owner string) bool {
+	org, name, ok := strings.Cut(repository, "/")
+	return ok && strings.EqualFold(org, owner) && name != "." && name != ".." && repoPattern.MatchString(name) && ownerPattern.MatchString(org)
+}
+
+func sortIdentities(issues []identity) {
+	sort.Slice(issues, func(i, j int) bool {
+		if issues[i].Repository == issues[j].Repository {
+			return issues[i].Number < issues[j].Number
+		}
+		return issues[i].Repository < issues[j].Repository
+	})
+}
+
+type cappedBuffer struct{ buffer bytes.Buffer }
+
+// Write fails rather than returning a partially parsed result once the limit is crossed.
+func (b *cappedBuffer) Write(p []byte) (int, error) {
+	if len(p) > maxResultBytes-b.buffer.Len() {
+		return 0, errTooLarge
+	}
+	return b.buffer.Write(p)
+}
+
+func readGH(executable, dir string, timeout time.Duration, args []string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, executable, args...)
+	cmd.Dir = dir
+	cmd.Env = append(cmd.Environ(), "GH_HOST=github.com", "GH_PROMPT_DISABLED=1")
+	cmd.WaitDelay = 250 * time.Millisecond
+	var output cappedBuffer
+	cmd.Stdout = &output
+	if err := cmd.Run(); err != nil {
+		return nil, err
+	}
+	return output.buffer.Bytes(), nil
+}
+
+func atomicWrite(path string, data []byte) error {
+	staged, err := os.CreateTemp(filepath.Dir(path), ".job-failure-")
+	if err != nil {
+		return err
+	}
+	name := staged.Name()
+	defer os.Remove(name)
+	defer staged.Close()
+	if err := staged.Chmod(0600); err != nil {
+		return err
+	}
+	if _, err := staged.Write(data); err != nil {
+		return err
+	}
+	if err := staged.Sync(); err != nil {
+		return err
+	}
+	if err := staged.Close(); err != nil {
+		return err
+	}
+	return os.Rename(name, path)
+}
 
 const (
 	hookTTL   = 10 * time.Minute
@@ -76,7 +161,7 @@ func hookGH(home string) string {
 }
 
 func hookRows(home string) []hookRow {
-	cache := filepath.Join(home, ".cache", "claude-job-failures-v2.json")
+	cache := filepath.Join(home, ".cache", "claude-job-failures.json")
 	var old []hookRow
 	if data, meta, err := readRegular(cache, maxResultBytes); err == nil {
 		if parsed, err := parseHook(data); err == nil {
@@ -133,35 +218,12 @@ func reportHook(home string, stdout io.Writer) {
 
 // Hook supplies identity-only SessionStart context. Stdin is intentionally unused.
 func Hook(args []string, _ io.Reader, stdout, stderr io.Writer) int {
-	home, homeErr := os.UserHomeDir()
-	switch {
-	case len(args) == 0:
-		if homeErr == nil && filepath.IsAbs(home) {
-			reportHook(home, stdout)
-		}
-		return 0
-	case len(args) == 1 && (args[0] == "--install" || args[0] == "--rollback"):
-		update := installHook
-		action, changedStatus, noChangeStatus := "install", "installed", "already installed"
-		if args[0] == "--rollback" {
-			update = rollbackHook
-			action, changedStatus, noChangeStatus = "rollback", "restored legacy", "no managed Go hook to restore"
-		}
-		executable, executableErr := os.Executable()
-		if homeErr == nil && executableErr == nil && filepath.IsAbs(home) && filepath.IsAbs(executable) {
-			if changed, err := update(home, executable); err == nil {
-				status := noChangeStatus
-				if changed {
-					status = changedStatus
-				}
-				fmt.Fprintln(stdout, "claude-job-failures: hook", status)
-				return 0
-			}
-		}
-		fmt.Fprintf(stderr, "claude-job-failures: hook %s failed; settings not replaced\n", action)
-		return 1
-	default:
-		fmt.Fprintln(stderr, "usage: dotops job-failure-hook [--install|--rollback]")
+	if len(args) != 0 {
+		fmt.Fprintln(stderr, "usage: dotops job-failure-hook")
 		return 2
 	}
+	if home, err := os.UserHomeDir(); err == nil && filepath.IsAbs(home) {
+		reportHook(home, stdout)
+	}
+	return 0
 }

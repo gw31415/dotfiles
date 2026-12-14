@@ -34,3 +34,13 @@ if git push --quiet origin main > "$tmp/output" 2>&1; then
 fi
 grep -F '検査を通らなかったため push を停止' "$tmp/output" >/dev/null
 test "$(git --git-dir="$tmp/remote" rev-parse refs/heads/main)" = "$ok"
+# 前の版の写しは置き換え、管理外のフックには触れない。
+hook=$(git rev-parse --path-format=absolute --git-path hooks)/pre-push
+printf '#!/bin/sh\n%s\nexit 0\n' "$(sed -n 2p "$root/claude/self-improve-pre-push.sh")" > "$hook"
+sh "$root/claude/self-improve-pre-push.sh" --install
+cmp -s "$root/claude/self-improve-pre-push.sh" "$hook"
+printf '#!/bin/sh\nexit 0\n' > "$hook"
+if sh "$root/claude/self-improve-pre-push.sh" --install 2>/dev/null; then
+  echo 'replaced an unmanaged hook' >&2
+  exit 1
+fi

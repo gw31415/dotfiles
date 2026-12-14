@@ -20,9 +20,11 @@
 #      /etc/iptables/rules.v4 の `--dport 22` の次に
 #      `-A INPUT -p udp -m udp --dport 61001:61999 -j ACCEPT` を足し、
 #      OCI の Security List でも同じ範囲を開ける。
-# 1. dotfiles: README の手順 (mise を /usr/local/bin に入れ、--adopt、
-#    `env = ["oci"]`、`mise bootstrap`)。そのあと `sudo loginctl enable-linger ubuntu`
-#    (rsplug-watch の user unit をログアウト後も動かすため)。
+# 1. dotfiles: 先に手順 2 の apt のうち build-essential を入れる (neoskkd のビルドに g++ が要る)。
+#    mise を /usr/local/bin に入れ、このリポジトリを ~/.config/mise に clone し、
+#    ~/.config/mise/miserc.local.toml に `env = ["oci"]` を書いて `mise trust` と `mise bootstrap --dry-run`、
+#    `mise bootstrap` (dotops・neoskkd・tailnet-relay のビルドと user unit まで入る)。
+#    そのあと `sudo loginctl enable-linger ubuntu` (user unit をログアウト後も動かすため)。
 # 2. apt: oci/apt/*.sources を /etc/apt/sources.list.d/ に置き、鍵を取ってから
 #      sudo apt install cloudflared tailscale bubblewrap acl uidmap fish earlyoom \
 #        build-essential pkg-config libssl-dev libbsd-dev mmdebstrap fonts-noto-cjk fonts-noto-color-emoji
@@ -82,12 +84,13 @@
 #      (OOMScoreAdjust=-500。本体の unit は botctl install が上書きするので drop-in にしている)。
 #        sudo systemctl daemon-reload && sudo systemctl restart discord-secretary-bot@prod discord-secretary-bot@dev
 # 9. raspi-zerow (部屋の Raspberry Pi。家電の操作と、Mac に USB キーボードとして挿して Mac を起こす):
-#    - oci/ssh/config → ~/.ssh/config (0600)。`ssh -F ~/.ssh/config iwd-homectl <コマンド>` で呼ぶ
+#    - oci/ssh/config → ~/.ssh/config (0600。ssh は group に書ける設定を拒むので symlink にしない)。
+#      `ssh -F ~/.ssh/config iwd-homectl <コマンド>` で呼ぶ
 #      (入る先は raspi-zerow の中のノード iwd-homectl。鍵は要らない)
-# 10. 在宅判定 (home-presence、user unit。下の [bootstrap.linux.systemd.units.home-presence]):
+# 10. 在宅判定と家電のルール (dotops home、user unit。下の [bootstrap.linux.systemd.units.home]):
 #    外出・帰宅は OwnTracks の Region の leave / enter で決め (Wi-Fi は帰宅の取りこぼしを拾うだけ)、
-#    home / away と家からの距離を流す (GET /presence/events)。家電で何をするかは on_event の home-rules。
-#    中身と設定の形は oci/presence/home-presence の先頭。
+#    home / away と家からの距離を流す (GET /presence/events)。出かけたら家電を消し、帰りに暗ければ照明をつけ、
+#    帰る前にエアコンをつける。中身と設定の形は automation/internal/home の presence.go・rules.go・daemon.go の先頭。
 #    - ★ ~/.config/home-presence/config.json (0600) は `cf auth login` してから `mise run secrets:restore` で戻す
 #      (変えたら `mise run secrets:save`)。中身: listen は VPS の tailnet の IP:8765、
 #      iPhone の Wi-Fi アドレス (mac)、Basic 認証 (users)、OwnTracks の Region の名前 (region)。家の位置は書かなくてよい (Wi-Fi に
@@ -95,8 +98,8 @@
 #      家の位置と mac は個人の情報なので、この public な repo には置かない。
 #    - iPhone の OwnTracks: モード HTTP、URL http://oci-ama-private-work:8765/owntracks、認証は users のもの。
 #      家を囲む Region を作り、その名前を設定の region に書く (enter / leave が transition で届く)。
-#    - 設定を変えたら systemctl --user restart dev.mise.home-presence。状態は
-#      journalctl --user -u dev.mise.home-presence か curl -u <user>:<pass> http://<listen>/presence。
+#    - 設定を変えたら systemctl --user restart dev.mise.home。状態は journalctl --user -u dev.mise.home か
+#      curl -u <user>:<pass> http://<listen>/presence。見込みは ~/.local/libexec/dotfiles/dotops home plan。
 # 11. ssh でセキュリティキー (FIDO2・Secure Enclave) の鍵を通す:
 #    - oci/ssh/sshd_config.d/00-pubkey-algorithms.conf → /etc/ssh/sshd_config.d/ (0644)、
 #      sudo sshd -t && sudo systemctl reload ssh
@@ -177,7 +180,7 @@ login_shell = "{{ env.HOME }}/.local/share/mise/installs/aqua-fish-shell-fish-sh
 # 新しい世代が公開されると、起動中の Neovim は require('rsplug').watch() で気づく。
 # unit には mise の activate が効かないので、ビルドで使う nvim・git を shims から渡す。
 # 非公開のリポジトリ (goda-filer.vim) を取るため、files/rsplug-gh で gh のトークンを rsplug だけに渡す。
-# ログアウト後も動かすには一度だけ `sudo loginctl enable-linger $USER` が要る。
+# ログアウト後も動かすのは手順 1 の enable-linger。
 [bootstrap.linux.systemd.units.rsplug-watch]
 description = "rsplug config watcher"
 exec_start = "/bin/sh {{ env.HOME }}/.config/mise/files/rsplug-gh --watch -i {{ env.HOME }}/.config/mise/config/nvim_rsplug/*.toml"
@@ -185,7 +188,7 @@ environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/local/bin:/u
 working_directory = "{{ env.HOME }}"
 restart = "on-failure"
 
-# goda-skk の辞書サーバー neoskkd (config.toml の tasks.neoskkd)。OCI では共有の SKK サーバー (skkserv) は使わない。
+# goda-skk の辞書サーバー neoskkd (config.toml の tasks.neoskkd)。
 # ユーザー辞書の同期を tailnet の IP:1179 で受ける (NEOSKKD_SYNC_LISTEN。Mac などがつなぎに来る)。
 [bootstrap.linux.systemd.units.neoskkd]
 description = "neoskkd: SKK dictionary server ordering candidates by context, for goda-skk"
@@ -195,60 +198,14 @@ working_directory = "{{ env.HOME }}"
 restart = "on-failure"
 
 
-# 在宅判定 (手順 10)。設定 (~/.config/home-presence/config.json) が無ければ何もせずに終わる。
-[bootstrap.linux.systemd.units.home-presence]
-description = "Home presence from OwnTracks and raspi-zerow Wi-Fi"
-exec_start = "/usr/bin/python3 {{ env.HOME }}/.config/mise/oci/presence/home-presence"
+# 在宅判定と家電のルール (手順 10、dotops home)。30 分ごとのエアコンの見直しと、在宅なら朝 6 時に照明を
+# つけるのも中のタイマーで動かす (止まっていた分は取り戻さない)。設定が無ければ何もせずに終わる。
+[bootstrap.linux.systemd.units.home]
+description = "Home presence (OwnTracks and raspi-zerow Wi-Fi) and appliance rules"
+exec_start = "{{ env.HOME }}/.local/libexec/dotfiles/dotops home"
 environment = { PATH = "/usr/local/bin:/usr/bin:/bin" }
 working_directory = "{{ env.HOME }}"
 restart = "on-failure"
-
-# 在宅なら毎朝 6 時 (日本時間) に照明と Hue をつける (エアコンの温度は下の home-adjust と同じ判定) (oci/presence/home-rules の先頭)。
-# 寝過ごしたあとにつけても意味がないので、止まっていた分は取り戻さない (persistent にしない)。
-[bootstrap.linux.systemd.units.home-morning]
-description = "Turn on the room lights at 6:00 when at home"
-exec_start = "/usr/bin/python3 {{ env.HOME }}/.config/mise/oci/presence/home-rules morning"
-environment = { PATH = "/usr/local/bin:/usr/bin:/bin" }
-working_directory = "{{ env.HOME }}"
-start = false
-wanted_by = []
-
-[bootstrap.linux.systemd.units.home-morning-timer]
-description = "6:00 room lights"
-on_calendar = "*-*-* 06:00:00 Asia/Tokyo"
-unit = "home-morning"
-
-# 30 分ごとに、エアコンの設定温度を時間帯 (0〜6 時は涼しめ、6〜10 時は高め) と天気 (西日) の分だけずらす
-# (oci/presence/home-rules の先頭)。止まっていた分は取り戻さない。
-[bootstrap.linux.systemd.units.home-adjust]
-description = "Shift the air conditioner setting by time of day and weather"
-exec_start = "/usr/bin/python3 {{ env.HOME }}/.config/mise/oci/presence/home-rules adjust"
-environment = { PATH = "/usr/local/bin:/usr/bin:/bin" }
-working_directory = "{{ env.HOME }}"
-start = false
-wanted_by = []
-
-[bootstrap.linux.systemd.units.home-adjust-timer]
-description = "Every 30 minutes: air conditioner setting"
-on_calendar = "*-*-* *:00,30:00 Asia/Tokyo"
-unit = "home-adjust"
-
-# 定期ジョブの失敗 (各 repo の job-failure イシュー) を OCI の非公開ローカル一覧に取り込む。
-# dotops job-failure-intake は検索のみ。モデルの実行・GitHub への書き込みは行わない。
-# GitHub から OCI へ届く道 (鍵を足さないもの) が無いので、15 分ごとに GitHub の検索 1 回で見に行く。
-# gh のログインだけを使う。
-[bootstrap.linux.systemd.units.job-failure-dispatch]
-description = "Save an OCI-local index of open job-failure issues"
-exec_start = "{{ env.HOME }}/.local/libexec/dotfiles/dotops job-failure-intake"
-environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
-working_directory = "{{ env.HOME }}"
-start = false
-wanted_by = []
-
-[bootstrap.linux.systemd.units.job-failure-dispatch-timer]
-description = "Every 15 minutes: job-failure issues"
-on_calendar = "*-*-* *:07,22,37,52:00 Asia/Tokyo"
-unit = "job-failure-dispatch"
 
 # Claude が開いた Rex のセッション (ラベルが claude-) の取りこぼしを 5 分ごとに消す (dotops rex-reap)。
 # コマンドが終わったものは 2 分、プロンプトのまま変わらないものは 60 分で消し、動いているものと claude- 以外には触らない。
@@ -267,11 +224,11 @@ description = "Every 5 minutes: Rex sessions that Claude left behind"
 on_calendar = "*-*-* *:00/5:00"
 unit = "rex-reap"
 
-# OCI のディスクを 1 時間ごとに片付け、使用が 90% 以上ならイシューで知らせる (oci/disk-tidy/run の先頭)。
-# 道具の一時フォルダ (~/.cache/pkg/tmp-*) と mise の使われていない版を消す。2026-12-10 に一杯になり relay が止まった。
+# OCI のディスクを 1 時間ごとに片付け、使用が 90% 以上ならイシューで知らせる (dotops disk-tidy。
+# automation/internal/disktidy の先頭)。2026-12-10 に一杯になり relay が止まった。
 [bootstrap.linux.systemd.units.disk-tidy]
 description = "Tidy the disk and report when it fills up"
-exec_start = "/bin/bash {{ env.HOME }}/.config/mise/oci/disk-tidy/run"
+exec_start = "{{ env.HOME }}/.local/libexec/dotfiles/dotops disk-tidy"
 environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
 working_directory = "{{ env.HOME }}"
 start = false
@@ -314,16 +271,6 @@ exec_stop = "{{ env.HOME }}/.local/bin/juicefs umount {{ env.HOME }}/ynotes-view
 type = "simple"
 restart = "on-failure"
 restart_sec = "5"
-[tasks.tailnet-relay]
-description = "Build and run the MCP server that reaches into the tailnet"
-dir = "{{ env.HOME }}/.config/mise/config/tailnet-relay"
-run = '''
-set -eu
-bin="${XDG_CACHE_HOME:-$HOME/.cache}/tailnet-relay/tailnet-relay"
-CGO_ENABLED=0 go build -trimpath -o "$bin" .
-exec "$bin" -local 127.0.0.1:8810 -wake mac=iwd-homectl:wake-mac -access-team gw31415.cloudflareaccess.com \
-  -access-aud cf08f412e7cdadbcaa16f942de68bb81d8f37cfa9da4dba06b0e1b5362560e6a
-'''
 
 [tasks."tailnet-relay:tunnel"]
 description = "Run the Cloudflare Tunnel in front of tailnet-relay"
@@ -372,9 +319,10 @@ description = "Sync the MCP server portal's upstream servers now and show their 
 dir = "{{ env.HOME }}/.config/mise"
 run = "sh oci/mcp-portal/sync.sh"
 
+# バイナリは config.toml の tasks."services:build" が作る。AUD は Access アプリ tailnet-relay のもの。
 [bootstrap.linux.systemd.units.tailnet-relay]
 description = "MCP server that reaches into the tailnet"
-exec_start = "/usr/local/bin/mise run tailnet-relay"
+exec_start = "{{ env.HOME }}/.local/libexec/dotfiles/tailnet-relay -local 127.0.0.1:8810 -wake mac=iwd-homectl:wake-mac -access-team gw31415.cloudflareaccess.com -access-aud cf08f412e7cdadbcaa16f942de68bb81d8f37cfa9da4dba06b0e1b5362560e6a"
 environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
 working_directory = "{{ env.HOME }}"
 restart = "always"

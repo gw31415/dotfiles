@@ -1960,16 +1960,6 @@ conda_deps = [
     "ncurses-6.6-he64c551_1@c1b73878875fcef502c3d18f6926f84c",
 ]
 
-[[tools.dotnet]]
-version = "10.0.404"
-backend = "core:dotnet"
-specifiers = ["10"]
-
-[[tools."dotnet:git-credential-manager"]]
-version = "3.0.2"
-backend = "dotnet:git-credential-manager"
-specifiers = ["latest"]
-
 [[tools.emmylua_check]]
 version = "0.25.1"
 backend = "github:EmmyLuaLs/emmylua-analyzer-rust"

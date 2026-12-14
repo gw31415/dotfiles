@@ -94,11 +94,11 @@ ssh -F ~/.ssh/config iwd-homectl wake-mac      # 成功すると wake-mac: sent
 
 `room_temp` は室温、`outdoor_temp` は外気温。ユーザーにはこの JSON を貼らず、要点を文章で伝える。
 
-### 自動制御 (home-rules)
+### 自動制御 (dotops home)
 
-エアコンは手で操作しなくても OCI の `home-rules` (dotfiles の oci/presence/home-rules、設定は config.oci.toml の `home-adjust` と `home-adjust-timer`) が 30 分ごとに見直している。天気予報 (外気温・西日) と時刻から部屋の下のほうの温度を予測し、それが目標になるよう設定温度や暖房・冷房を決める。在宅 (home-presence) に合わせて、出かけたら消し、帰る前に要ればつける。
+エアコンは手で操作しなくても OCI の常駐 `dotops home` (dotfiles の automation/internal/home、unit は config.oci.toml の `home`) が 30 分ごとに見直している。天気予報 (外気温・西日) と時刻から部屋の下のほうの温度を予測し、それが目標になるよう設定温度や暖房・冷房を決める。在宅判定に合わせて、出かけたら消し、帰る前に要ればつける。在宅なら朝 6 時に照明をつける。
 
-- 温度を変える前、室温の予測や自動調整の仕組みについて答える前、「自動制御は無い」と言う前に、先頭のコメントとこの timer を読む。会話の記録やこのスキルの表だけで判断しない。
+- 温度を変える前、室温の予測や自動調整の仕組みについて答える前、「自動制御は無い」と言う前に、rules.go の先頭のコメントを読む。会話の記録やこのスキルの表だけで判断しない。今日の見込みは OCI で `~/.local/libexec/dotfiles/dotops home plan`。
 - 手で温度を変えると、それを新しい目標として覚える。値を変えたいときはマシンの `~/.config/home-presence/rules.json` に書く (repo には書かない)。
 
 ## 吊り下げの Hue 電球 (lamp)

@@ -41,12 +41,6 @@ uv = "latest"
 # rust-src は rust-glancer (Rust の LSP) が標準ライブラリの解析に必須。
 rust = { version = "stable", mr_boxington = true, components = "rust-src" }
 mr-boxington = "latest"
-# .NET SDK (GCM の dotnet: backend に必要。現行 GCM は .NET SDK 10 必須)。
-dotnet = "10"
-# Git Credential Manager (.NET tool として mise 管理。git 側の helper=manager が shim を解決)。
-# NOTE: `mise install` は `git-credential-manager configure` 相当を行わないが、
-# config/git/config で helper を宣言済みのため初回の configure 手順は不要。
-"dotnet:git-credential-manager" = "latest"
 
 # --- シェル・シェル統合 ---
 # Linux 用。Mac のログインシェルは Homebrew の fish (config.macos.toml) を使う。
@@ -57,7 +51,7 @@ fd = "latest"
 "github:tetzng/pez" = "latest"
 
 # --- LSP / Formatter ---
-# (clangd は mise に無いため別途導入。nil は nix/darwin.nix・nix/shared.nix で導入)
+# (clangd は mise に無いため別途導入。nil は nix/darwin.nix で導入)
 "github:atusy/kakehashi" = "latest"
 # Rust の LSP (rust-analyzer の代わり。kakehashi.toml 参照)。リリースは GitHub のみ。
 "github:rust-glancer/rust-glancer" = "latest"
@@ -210,6 +204,58 @@ ssh = "tssh"
 # Claude には目録 (.claude-plugin/marketplace.json) の oci プラグインとして届くので ~/.claude/skills には置かない。
 "~/.agents/skills/rex" = { source = "oci/plugins/oci/skills/rex", mode = "symlink" }
 
+# 常駐する自前の Go のサーバーを ~/.local/libexec/dotfiles/ にビルドする。launchd・systemd は起動のたびに
+# ビルドせず、ここで作ったものを動かす (版は git の go.mod で決まる)。bootstrap の post-tools と `mise run update` で動く。
+# unit は tools より先に入るので、初めてのときはバイナリが無くて起動に失敗している。ビルドしたら起こす:
+#   - neoskkd: バイナリが変わったら起こし直す (Mac は launchctl kickstart -k、OCI は systemctl --user restart)。止まっていれば起こす。
+#   - tailnet-relay (OCI): 止まっているときだけ起こす。動いているものは、claude.ai からの入り口 (rex_exec) が
+#     切れるので起こし直さない。新しい版にするときは手で systemctl --user restart dev.mise.tailnet-relay。
+# 片方のビルドが失敗しても、もう片方は作る。neoskkd は cgo (C++17) なので g++ が要る (OCI は手順 1 の apt)。
+[tasks."services:build"]
+description = "Build the resident Go servers (neoskkd, and tailnet-relay on Linux) into ~/.local/libexec/dotfiles and start them"
+dir = "{{ env.HOME }}/.config/mise"
+run = '''
+set -u
+dest="$HOME/.local/libexec/dotfiles"
+mkdir -p "$dest"
+failed=
+build() { # <名前> <ディレクトリ> <CGO_ENABLED> <go build の引数...>
+  name=$1 dir=$2 cgo=$3; shift 3
+  changed=0
+  if (cd "$dir" && CGO_ENABLED=$cgo go build -trimpath -o "$dest/.$name.$$" "$@"); then
+    if cmp -s "$dest/.$name.$$" "$dest/$name"; then
+      rm -f "$dest/.$name.$$"; echo "$dest/$name は変わらない"
+    else
+      mv -f "$dest/.$name.$$" "$dest/$name"; changed=1; echo "built $dest/$name"
+    fi
+  else
+    rm -f "$dest/.$name.$$"; echo "services:build: $name のビルドに失敗" >&2; failed="$failed $name"; return 1
+  fi
+}
+if [ "$(uname)" = Linux ]; then
+  if build tailnet-relay config/tailnet-relay 0 . && systemctl --user cat dev.mise.tailnet-relay >/dev/null 2>&1; then
+    if ! systemctl --user is-active --quiet dev.mise.tailnet-relay; then
+      systemctl --user reset-failed dev.mise.tailnet-relay 2>/dev/null; systemctl --user start dev.mise.tailnet-relay && echo "started dev.mise.tailnet-relay"
+    fi
+  fi
+fi
+# neoskkd は辞書とモデルを読み直すので、バイナリが変わったときだけ起こし直す (動いていないときは起こす)。
+if build neoskkd config/goda-skk 1 github.com/gw31415/neoskkd/cmd/neoskkd; then
+  case "$(uname)" in
+    Darwin) if [ "$changed" = 1 ] && launchctl print "gui/$(id -u)/dev.mise.neoskkd" >/dev/null 2>&1; then
+              launchctl kickstart -k "gui/$(id -u)/dev.mise.neoskkd" && echo "restarted dev.mise.neoskkd"
+            fi ;;
+    Linux) if systemctl --user cat dev.mise.neoskkd >/dev/null 2>&1; then
+             if [ "$changed" = 1 ] || ! systemctl --user is-active --quiet dev.mise.neoskkd; then
+               systemctl --user reset-failed dev.mise.neoskkd 2>/dev/null
+               systemctl --user restart dev.mise.neoskkd && echo "restarted dev.mise.neoskkd"
+             fi
+           fi ;;
+  esac
+fi
+[ -z "$failed" ]
+'''
+
 # mise が Go を導入した後にだけビルドする。稼働時は OS が dotops を直接呼ぶ。
 [tasks."automation:install"]
 description = "Build and install the private host automation binary"
@@ -220,7 +266,7 @@ run = 'sh "$MISE_CONFIG_ROOT/automation/install.sh"'
 run = [
     'mise -C "$HOME/.config/mise" install --locked go',
     'MISE_EXEC_AUTO_INSTALL=0 mise -C "$HOME/.config/mise" exec go -- /bin/sh "$HOME/.config/mise/automation/install.sh"',
-    'git -C "$HOME/.config/mise" rev-parse --is-inside-work-tree >/dev/null && cd "$HOME/.config/mise" && sh claude/self-improve-pre-push.sh --install',
+    'if git -C "$HOME/.config/mise" rev-parse --is-inside-work-tree >/dev/null 2>&1; then cd "$HOME/.config/mise" && sh claude/self-improve-pre-push.sh --install; fi',
 ]
 
 # [tools] を導入した後だけ必要な pez 操作は native bootstrap hook に置く。
@@ -242,20 +288,17 @@ run = [
     "mise exec -- kakehashi language install vimdoc || echo 'warning: kakehashi の vimdoc の文法の導入に失敗 (後で kakehashi language install vimdoc)' >&2",
     # 辞書は 140 MB あり git に置けないので Release から取得する。取得失敗で bootstrap は止めない。
     "mise run jisyo || echo 'warning: myhugejisyo の取得に失敗 (後で mise run jisyo)' >&2",
-    # mekiki の PreToolUse hook を ~/.claude/settings.json に足す (ほかの設定と hook はそのまま)。
-    # settings.json は dotfiles の外 (権限の設定などを含む) なので、足すのはこの hook だけ。MCP には登録しない。
-    # --only tools で dotfiles の段階を省いたときだけここで初回導入。
+    "mise run services:build || echo 'warning: 常駐のサーバーのビルドに失敗 (後で mise run services:build)' >&2",
+    # `mise bootstrap --only tools` などで post-dotfiles を飛ばしたときのため、dotops が無ければここで入れる。
     'test -x "$HOME/.local/libexec/dotfiles/dotops" || MISE_EXEC_AUTO_INSTALL=0 mise -C "$HOME/.config/mise" exec go -- /bin/sh "$HOME/.config/mise/automation/install.sh"',
-    '"$HOME/.local/libexec/dotfiles/dotops" claude-mekiki --install',
-    # 開いている定期ジョブの失敗 (job-failure イシュー) を Claude Code の起動時に知らせる SessionStart hook を足す
-    # (dotfiles:job-failures スキル)。
-    '"$HOME/.local/libexec/dotfiles/dotops" job-failure-hook --install',
+    # ~/.claude/settings.json に dotops の hook (job-failure の通知、mekiki、Mac は awake とサンドボックス) を足す。
+    # settings.json は dotfiles の外 (権限の設定などを含む) なので、ほかの設定と hook はそのまま。
+    '"$HOME/.local/libexec/dotfiles/dotops" claude-settings',
 ]
 
 # gw31415/myhugejisyo の最新 Release から UTF-8 の SKK 辞書を ~/.skk へ置く。
-# SHA256SUMS と一致していれば何もしない。Neovim (goda-skk) は neoskkd (下の tasks.neoskkd) 経由で引く
-# (neoskkd は起動時に読むので、置き換えたら再起動する)。skkserv は置き換わった辞書を 10 秒以内に読み直す。
-# macOS の macSKK も同じサーバーから引く (config.macos.toml の net.mtgto.inputmethod.macSKK の skkserv)。
+# SHA256SUMS と一致していれば何もしない。goda-skk と amacSKK は neoskkd (下の tasks.neoskkd) 経由で引く
+# (neoskkd は起動時に読むので、置き換えたら再起動する)。
 [tasks.jisyo]
 description = "Download the latest myhugejisyo SKK dictionary into ~/.skk"
 run = '''
@@ -279,26 +322,12 @@ else
 fi
 '''
 
-# myhugejisyo を macSKK に配る SKK サーバー (config/skkserv、127.0.0.1:1178)。Mac の launchd から起動する。
-# goda-skk は neoskkd (上の tasks.neoskkd) を使う。goda-skk のユーザー辞書は neoskkd が取り込んで空にするので、
-# ここには載せない (macSKK は今は goda-skk の学習を引かない。後で macSKK を neoskkd のプロトコルに対応させる)。
-# 起動のたびに go build する (変更が無ければキャッシュで一瞬)。myhugejisyo は SKK-JISYO.L の見出し (数値変換・英字も) を全部含む。
-[tasks.skkserv]
-description = "Build and run the shared SKK server for goda-skk (myhugejisyo)"
-dir = "{{ env.HOME }}/.config/mise/config/skkserv"
-run = '''
-set -eu
-bin="${XDG_CACHE_HOME:-$HOME/.cache}/skkserv/skkserv"
-go build -o "$bin" .
-exec "$bin" "$HOME/.skk/SKK-JISYO.myhugejisyo.utf8"
-'''
-
 # neoskkd (github.com/gw31415/neoskkd): myhugejisyo の候補を、カーソルの前の文に合わせて
 # shuntelligence (変換モデル) で並べ替える辞書サーバー。goda-skk の設定 (config/goda-skk/main.go) は
 # これだけを辞書にする。ソケットは ~/.local/state/neoskkd/neoskkd.sock。
 # Mac は launchd agent (config.macos.toml)、OCI は systemd user unit (config.oci.toml) から起動する。
 # - 版は config/goda-skk/go.mod の tool で決める (クライアントの neoskkdict と同じ版)。上げるときは
-#   config/goda-skk で `go get -tool github.com/gw31415/neoskkd/cmd/neoskkd@main`。cgo (C++17) なので g++ が要る。
+#   config/goda-skk で `go get -tool github.com/gw31415/neoskkd/cmd/neoskkd@main` のあと `mise run services:build`。
 # - モデルと変換用の辞書は shuntelligence Open v1 の Release から取り、SHA-256 を確かめる (~/.local/share/neoskkd)。
 # - ユーザー辞書: goda-skk が書いた学習を取り込んで、そのファイルを空にする
 #   (オプトインの --take-user-dict。goda-skk.vim は学習を neoskkd に送れないため)。
@@ -313,13 +342,13 @@ exec "$bin" "$HOME/.skk/SKK-JISYO.myhugejisyo.utf8"
 #   つなぎっぱなしのストリームで、どちらの確定もすぐ届く (ポーリングしない)。
 #   どちらかの記録を作り直しても、もう片方から戻る (両方消したら学習は 0 から)。
 [tasks.neoskkd]
-description = "Build and run neoskkd, the context-aware SKK dictionary server for goda-skk"
+description = "Run neoskkd (built by services:build), the context-aware SKK dictionary server for goda-skk"
 dir = "{{ env.HOME }}/.config/mise/config/goda-skk"
 run = '''
 set -eu
 models="$HOME/.local/share/neoskkd"
 state="$HOME/.local/state/neoskkd"
-bin="${XDG_CACHE_HOME:-$HOME/.cache}/neoskkd/neoskkd"
+bin="$HOME/.local/libexec/dotfiles/neoskkd"   # mise run services:build で作る
 if [ "$(uname)" = Darwin ]; then
   handoff=/Volumes/GodaSKK
   if ! mount | grep -q " on $handoff ("; then
@@ -334,17 +363,20 @@ else
 fi
 mkdir -p "$models" "$state" "$handoff"
 r=https://github.com/shuntilettuce/Japanese-IME-for-HarmonyOS-next/releases/download/shuntelligence-open-v1
-get() { # get FILE SHA256
+sum() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
+get() { # get FILE SHA256 (合わないものは消して、次の起動で取り直す)
   if [ ! -f "$models/$1" ]; then
     curl -fsSL --retry 3 -o "$models/$1.part" "$r/$1"
     mv "$models/$1.part" "$models/$1"
   fi
-  echo "$2  $models/$1" | sha256sum -c --quiet -
+  [ "$(sum "$models/$1")" = "$2" ] || { rm -f "$models/$1"; echo "$1 の SHA-256 が合わない" >&2; exit 1; }
 }
 get kkc_lex_clean.bin d39c3ac8ed890d4fe81723d318cc26abd204eedd169de7fa11f3af8e7247dfb5
 get kkc_variants_clean.tsv ea3d41dc049f7b84a93e6d2a843db5655bc336650f61ef5f2b33d317f2749fb4
 get shuntelligence-open-S9.bin 38bb28a57010e73b3f45db02c40fe0527c091139f89f083d01c78f19d5999dca
-go build -o "$bin" github.com/gw31415/neoskkd/cmd/neoskkd
+[ -x "$bin" ] || { echo "$bin が無い。mise run services:build で作る" >&2; exit 1; }
+# goda.vim は client (neoskkdict) を go.mod の版ですぐ作り直すが、サーバーは services:build でしか変わらない。
+[ go.mod -nt "$bin" ] && echo "warning: config/goda-skk/go.mod が $bin より新しい。mise run services:build で揃える" >&2
 set -- --socket "$state/neoskkd.sock" --state "$state" \
   --model "$models/shuntelligence-open-S9.bin" \
   --dict "$HOME/.skk/SKK-JISYO.myhugejisyo.utf8" \
@@ -414,12 +446,13 @@ description = "Check the local skill catalog offline"
 dir = "{{ env.HOME }}/.config/mise"
 run = "sh claude/skills-check.sh"
 
-# goda-anymotion.vim の kasane エンジン (config/goda-anymotion/main.go) が本文の漢字に
 [tasks.update]
-description = "Update declarative system packages, mise tools, and fish plugins"
+description = "Update declarative system packages, mise tools, fish plugins, and dotops"
 run = [
+    "mise run automation:install",
+    "mise run services:build",
     "mise bootstrap packages upgrade",
-    # dotnet は GCM の対応する major に、ruby-lsp は stable 系列に留める (--bump は major を上げる)。
+    # dotnet (Mac だけ) は GCM の対応する major に、ruby-lsp は stable 系列に留める (--bump は major を上げる)。
     "mise upgrade --bump --exclude dotnet --exclude gem:ruby-lsp",
     "mise exec -- pez upgrade",
     "mise exec -- pez doctor",

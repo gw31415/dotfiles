@@ -45,10 +45,13 @@ func splitN(s string, n int) []string {
 	}
 	return x
 }
-func psRows(ctx context.Context) ([]row, error) {
+
+// psRows は 2 回の ps で全プロセスを読む (引数と、それ以外の列と CPU 時間)。
+// comm と args はどちらも空白を含みうるので、それぞれを行の最後の列にして別に読む。
+func psRows(ctx context.Context) ([]row, map[int]string, error) {
 	lines, e := ps(ctx, "-A", "-ww", "-o", "pid=,args=")
 	if e != nil {
-		return nil, e
+		return nil, nil, e
 	}
 	args := map[int]string{}
 	for _, l := range lines {
@@ -60,14 +63,15 @@ func psRows(ctx context.Context) ([]row, error) {
 			}
 		}
 	}
-	lines, e = ps(ctx, "-A", "-ww", "-o", "pid=,ppid=,pgid=,uid=,tty=,comm=")
+	lines, e = ps(ctx, "-A", "-ww", "-o", "pid=,ppid=,pgid=,uid=,time=,tty=,comm=")
 	if e != nil {
-		return nil, e
+		return nil, nil, e
 	}
 	var rows []row
+	cpu := map[int]string{}
 	for _, l := range lines {
-		f := splitN(l, 6)
-		if len(f) != 6 {
+		f := splitN(l, 7)
+		if len(f) != 7 {
 			continue
 		}
 		var v [4]int
@@ -80,27 +84,11 @@ func psRows(ctx context.Context) ([]row, error) {
 			}
 		}
 		if valid && v[0] > 0 {
-			rows = append(rows, row{v[0], v[1], v[2], v[3], f[4], strings.TrimLeft(filepath.Base(f[5]), "-"), args[v[0]]})
+			rows = append(rows, row{v[0], v[1], v[2], v[3], f[5], strings.TrimLeft(filepath.Base(f[6]), "-"), args[v[0]]})
+			cpu[v[0]] = f[4]
 		}
 	}
-	return rows, nil
-}
-func cpuTimes(ctx context.Context) (map[int]string, error) {
-	lines, e := ps(ctx, "-A", "-o", "pid=,time=")
-	if e != nil {
-		return nil, e
-	}
-	cpu := map[int]string{}
-	for _, l := range lines {
-		f := strings.Fields(l)
-		if len(f) == 2 {
-			pid, e := strconv.Atoi(f[0])
-			if e == nil {
-				cpu[pid] = f[1]
-			}
-		}
-	}
-	return cpu, nil
+	return rows, cpu, nil
 }
 func words(s string) map[string]bool {
 	m := map[string]bool{}
@@ -345,11 +333,9 @@ func scanLoop(ctx context.Context, cache string, out chan<- scanResult, log func
 	}
 	for ctx.Err() == nil {
 		before := mtime()
-		rows, e := psRows(ctx)
+		rows, cpu, e := psRows(ctx)
 		if e != nil {
 			log("process scan failed:", e)
-		} else if cpu, e := cpuTimes(ctx); e != nil {
-			log("CPU scan failed:", e)
 		} else {
 			procs, stale := dropStale(workProcesses(rows, os.Getuid()), cpu, track, time.Now())
 			for pid, why := range stale {

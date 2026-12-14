@@ -3,6 +3,10 @@
 # root 権限の設定・フォント・Tailscale・Nix 由来のパッケージは nix-darwin (nix/darwin.nix)。
 
 [tools]
+# Git Credential Manager (.NET tool。git 側の helper=manager が shim を解決し、configure は要らない)。
+# OCI は gh の認証を使う (oci/git/gitconfig が helper を外す) ので Mac だけ。現行 GCM は .NET SDK 10 必須。
+dotnet = "10"
+"dotnet:git-credential-manager" = "latest"
 # CoreAudio のルーティング (BlackHole 2ch と組み合わせて使う)。
 "github:gw31415/audiorouter" = "latest"
 # wakepi の Mac 側常駐アプリ (WakepiScreenlock.app。下の launchd agent wakepi-screenlock が起動する)。
@@ -61,7 +65,6 @@ RCLONE_VFS_READ_AHEAD = "1M"
 MOS_NO_UPDATE_CHECK = "1"
 
 [dotfiles]
-"~/.config/ghostty" = { source = "config/ghostty", mode = "symlink" }
 "~/.config/audiorouter" = { source = "config/audiorouter", mode = "symlink" }
 # ログインシェルは Homebrew の fish。ng.app の ng-launcher は `/bin/zsh -lc` で nvim を起動するため、
 # その PATH (mise shims 等) を ~/.zshenv で渡す。OCI には zsh が無い。
@@ -114,8 +117,6 @@ MOS_NO_UPDATE_CHECK = "1"
 "brew-cask:claude" = "latest"
 "brew-cask:dimble" = "latest"
 "brew-cask:discord" = "latest"
-# 端末は Rex。Ghostty は既定では入れない (設定の symlink は残す)。必要なら下の行を有効にする。
-# "brew-cask:ghostty" = "latest"
 "brew-cask:gnucash" = "latest"
 "brew-cask:google-chrome" = "latest"
 "brew-cask:gw31415/tap/dopa" = "latest"
@@ -367,12 +368,6 @@ run = ["""
     /opt/homebrew/bin/utiluti manage --include-unmanaged
   fi
   """,
-  # Claude Code の応答中に寝ないための hook を ~/.claude/settings.json に足す (ほかの設定と hook はそのまま)。
-  # settings.json は dotfiles の外 (権限の設定などを含む) なので、足すのはこの hook だけ。
-  '"$HOME/.local/libexec/dotfiles/dotops" awake-hook --install',
-  # Claude Code の macOS サンドボックスでプロジェクト内への Git リポジトリのクローン・作成を
-  # 許可する設定 (sandbox.allowNewRepositories、2.1.346 以降) を ~/.claude/settings.json に足す。
-  '"$HOME/.local/libexec/dotfiles/dotops" claude-sandbox --install',
 ]
 
 ########################################
@@ -428,19 +423,6 @@ throttle_interval = 30
 stdout_path = "~/Library/Logs/neoskkd.log"
 stderr_path = "~/Library/Logs/neoskkd.log"
 
-# macSKK が myhugejisyo を引く SKK サーバー (config.toml の tasks.skkserv、127.0.0.1:1178)。
-# launchd はシェルの環境を引き継がないので、mise と go (shims) を PATH で渡す。
-[bootstrap.macos.launchd.agents.skkserv]
-program = "/bin/bash"
-args = ["-c", "exec mise run skkserv"]
-environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:{{ env.HOME }}/.local/bin:/opt/homebrew/bin:/usr/bin:/bin" }
-working_directory = "~"
-run_at_load = true
-keep_alive = true
-throttle_interval = 30
-stdout_path = "~/Library/Logs/skkserv.log"
-stderr_path = "~/Library/Logs/skkserv.log"
-
 # wakepi (Mac を USB キーボードとして起こす Pi Zero W) が疎通 OK の間だけ、スリープ後の画面ロックを外す
 # (gw31415/wakepi の mac/。上の tools の github:gw31415/wakepi で入れる)。
 # /Applications に写してから起動する。ほかの場所 (mise の install 先や ~/Applications) だと、Dimble が
@@ -492,7 +474,7 @@ working_directory = "~"
 run_at_load = true
 keep_alive = true
 throttle_interval = 30
-# 記録は常駐が自分で rex-dopa-monitor.log に書く (消されても作り直す)。ここには落ちたときの traceback だけが出る。
+# 記録は常駐が自分で rex-dopa-monitor.log に書く (消されても作り直す)。ここには落ちたときの panic の出力だけが出る。
 stdout_path = "~/Library/Logs/rex-dopa-monitor.err.log"
 stderr_path = "~/Library/Logs/rex-dopa-monitor.err.log"
 

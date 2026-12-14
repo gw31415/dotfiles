@@ -2,10 +2,8 @@ package awake
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
-	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -91,7 +89,7 @@ func TestEventsAndLinger(t *testing.T) {
 		t.Fatal("remote linger did not expire")
 	}
 }
-func TestPromptAndSettings(t *testing.T) {
+func TestPromptGate(t *testing.T) {
 	dir := t.TempDir()
 	at := time.Now()
 	n := at
@@ -103,32 +101,6 @@ func TestPromptAndSettings(t *testing.T) {
 	})
 	if e == nil || n.Sub(at) != gate {
 		t.Fatalf("gate: %v / %v", e, n.Sub(at))
-	}
-	path := filepath.Join(dir, "settings.json")
-	raw := `{"x":9007199254740993,"hooks":{"UserPromptSubmit":[{"matcher":"x","hooks":[{"type":"command","command":"unrelated"},{"type":"command","command":"/usr/bin/python3 $HOME/.config/mise/files/claude-awake-hook.py","timeout":15}]}]}}`
-	if e = os.WriteFile(path, []byte(raw), 0600); e != nil {
-		t.Fatal(e)
-	}
-	var out bytes.Buffer
-	cmd := "'/home/fake/dotops' awake-hook"
-	if e = install(path, cmd, &out); e != nil {
-		t.Fatal(e)
-	}
-	b, e := os.ReadFile(path)
-	if e != nil {
-		t.Fatal(e)
-	}
-	for _, s := range []string{"unrelated", "9007199254740993", cmd} {
-		if !strings.Contains(string(b), s) {
-			t.Fatalf("lost %q", s)
-		}
-	}
-	if !strings.Contains(string(b), "claude-awake-hook.py") {
-		t.Fatal("removed customized hook")
-	}
-	out.Reset()
-	if e = install(path, cmd, &out); e != nil || !strings.Contains(out.String(), "already installed") {
-		t.Fatalf("%v %s", e, out.String())
 	}
 }
 func TestDopaWireLease(t *testing.T) {
@@ -297,72 +269,4 @@ func TestMonitorClearsAckBeforeBlockedReacquire(t *testing.T) {
 	wait(true)
 	close(endLease)
 	wait(false)
-}
-
-func TestSettingsExactForwardAndRollback(t *testing.T) {
-	modern := "'/x/dotops' awake-hook"
-	custom := []any{
-		map[string]any{"matcher": "x", "hooks": []any{map[string]any{"type": "command", "command": legacyCommand, "timeout": 15}}},
-		map[string]any{"hooks": []any{map[string]any{"type": "command", "command": modern, "timeout": 15}, map[string]any{"type": "command", "command": "user command"}}},
-		settingsGroup(legacyCommand+" --custom", 15),
-		settingsGroup(modern, 16),
-		settingsGroup(modern, 5),
-		map[string]any{"hooks": []any{map[string]any{"type": "command", "command": modern, "timeout": 15, "if": "custom"}}},
-	}
-	fixture := func(cmd string) []byte {
-		groups := append([]any{}, custom...)
-		hooks := map[string]any{"UserPromptSubmit": groups, "PreToolUse": []any{settingsGroup(modern, 15)}}
-		if cmd != "" {
-			hooks["UserPromptSubmit"] = append(groups, settingsGroup(cmd, 15))
-			hooks["Stop"] = []any{settingsGroup(cmd, 5)}
-		}
-		b, e := json.MarshalIndent(map[string]any{"hooks": hooks, "keep": json.Number("9007199254740993")}, "", "  ")
-		if e != nil {
-			t.Fatal(e)
-		}
-		return append(b, '\n')
-	}
-	path := filepath.Join(t.TempDir(), "settings.json")
-	write := func(b []byte) {
-		if e := os.WriteFile(path, b, 0600); e != nil {
-			t.Fatal(e)
-		}
-	}
-	check := func(w []byte) {
-		t.Helper()
-		b, e := os.ReadFile(path)
-		if e != nil {
-			t.Fatal(e)
-		}
-		if !bytes.Equal(b, w) {
-			t.Fatalf("unexpected settings: %s", b)
-		}
-	}
-	apply := func(back bool) {
-		t.Helper()
-		if e := updateSettings(path, modern, back, io.Discard); e != nil {
-			t.Fatal(e)
-		}
-	}
-	legacy, native := fixture(legacyCommand), fixture(modern)
-	write(legacy)
-	apply(false)
-	check(native)
-	apply(false)
-	check(native)
-	apply(true)
-	check(legacy)
-	apply(true)
-	check(legacy)
-	onlyCustom := fixture("")
-	write(onlyCustom)
-	apply(true)
-	check(onlyCustom)
-	missing := filepath.Join(t.TempDir(), "no-dir", "settings.json")
-	if e := updateSettings(missing, modern, true, io.Discard); e != nil {
-		t.Fatal(e)
-	}
-	if _, e := os.Stat(filepath.Dir(missing)); !os.IsNotExist(e) {
-		t.Fatalf("rollback created absent settings directory: %v", e)
-	}
 }

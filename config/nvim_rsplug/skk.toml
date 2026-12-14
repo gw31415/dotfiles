@@ -1,6 +1,6 @@
 # SKK は goda-skk.vim (Go 製)。設定は config/goda-skk/main.go (Go) にあり、
 # goda.vim がそこからバイナリを作る。挿入・コマンドライン・端末で最初に <C-j> を押したときに読み込む。
-# myhugejisyo は Neovim ごとに読まず、共有の SKK サーバー (config/skkserv、mise run skkserv) から引く。
+# 辞書は Neovim ごとに読まず、neoskkd (config.toml の tasks.neoskkd) から引く。
 [[plugins]]
 repo = "Shougo/goda-skk.vim"
 on_map = { ict = "<C-j>" }

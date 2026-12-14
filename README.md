@@ -1,62 +1,75 @@
 # dotfiles and configurations for ama
 
-mise-first な dotfiles。開発ツール・ランタイム・シェル設定は mise が正で、
-Nix は「はみ出る部分」の薄い wrapper のみに縮小している。
+mise-first な dotfiles。ツール・ランタイム・dotfiles の配置・常駐は mise が正で、Nix は Mac の root 権限が要る設定だけに使う。
+常駐や定期の処理は Go のシングルバイナリ `dotops` (`automation/`) にまとめている。
 
 ## 構成
 
-共通設定と、マシンごとに選ぶ module (mise の config environment) に分けている。
+| 場所 | 読むマシン | 中身 |
+| --- | --- | --- |
+| `config.toml` | 全マシン | ランタイム・LSP・CLI、nvim・fish・git などの dotfiles、共通の task とフック |
+| `config.macos.toml` | Mac | brew・cask・mas、defaults、launchd の LaunchAgent、zsh・audiorouter など |
+| `config.oci.toml` | OCI サーバー | OCI だけのツール、systemd の user unit、サーバーを作り直す手順 (冒頭のコメント) |
+| `miserc.local.toml` | (git 管理外) | そのマシンで読む module (`env = ["macos"]` か `env = ["oci"]`) |
+| `mise.lock`・`mise.<env>.lock`・`locks/` | — | config ごとの lockfile と、npm・pipx の依存の固定 |
+| `automation/` | Mac・OCI | `dotops` の Go ソース ([automation/README.md](automation/README.md)) |
+| `config/` | 全マシン | 各ツールの設定。`goda-skk`(neoskkd)・`tailnet-relay` など自前の Go のサーバーもここ |
+| `claude/` | 全マシン | Claude Code のプラグイン (スキル) と自己改善の pre-push フック |
+| `oci/` | OCI | 手順が参照する unit・apt source などの写し (秘密は含まない) |
+| `pi/` | Mac・OCI から当てる | raspi-zerow の構成。pyinfra で `mise run pi:apply` (Pi に dotfiles は置かない) |
+| `restore/` | Mac | 消去前の確認とクリーンインストールからの復元 |
+| `flake.nix`・`nix/` | Mac | nix-darwin (sudo の Touch ID、Spotlight、フォント、Tailscale、gocryptfs など) |
+| `tests/` | — | `sh tests/check.sh <対象>` で手元で回す検査 |
 
-| ファイル            | 読み込むマシン | 中身                                                                 |
-| ------------------- | -------------- | -------------------------------------------------------------------- |
-| `config.toml`       | 全マシン       | ランタイム・シェル・LSP・開発/日常 CLI、nvim/fish/git などの dotfiles |
-| `config.macos.toml` | Mac            | brew / cask / mas、zsh・audiorouter 等   |
-| `config.oci.toml`   | OCI サーバー   | OCI 専用の追加分と、サーバーを作り直す手順 (system service は手で戻す) |
-| `oci/`              | OCI サーバー   | 手順が参照する unit・apt source 等の写し (秘密は含まない)             |
-| `pi/`               | Mac・OCI から当てる | raspi-zerow (Raspberry Pi Zero W) の構成。pyinfra で `mise run pi:apply` (Pi に dotfiles は置かない) |
-| `miserc.local.toml` | (git 管理外)   | そのマシンで読む module の選択                                        |
-| `mise.lock` / `mise.<env>.lock` | —  | 各 config ファイルに対応する lockfile                                 |
-| `flake.nix`, `nix/` | Mac (+任意で Linux) | nix-darwin の root 権限設定・フォント・Tailscale、Linux の任意共有層 |
-
-| 層                 | OCI (Linux)                          | macOS                                  |
-| ------------------ | ------------------------------------ | -------------------------------------- |
-| ツール/言語        | mise (`config.toml`)                 | mise (`config.toml` + `config.macos.toml`) |
-| dotfiles 配置      | `mise bootstrap` (`[dotfiles]`)      | 同左                                   |
-| fish plugin        | pez (`config/fish/pez.toml` + lock)  | 同左                                   |
-| ログインシェル     | fish (mise の aqua 版)               | fish (`/opt/homebrew/bin/fish`)          |
-| GUI / host package | —                                    | `[bootstrap.packages]` (macOS module)   |
-| 常駐サービス       | system service (`config.oci.toml` の手順) | `[bootstrap.macos.launchd.agents]`     |
-| Nix                | 未使用 (任意: `.#shared`)            | root 権限設定・フォント・FUSE 系       |
-
-conda backend の使用は `conda:poppler` / `conda:librsvg` の2点のみ
-(prebuilt 配布が conda-forge にしか無いため)。
+| 層 | OCI (Linux) | Mac |
+| --- | --- | --- |
+| ツール・言語 | mise (`config.toml` + `config.oci.toml`) | mise (`config.toml` + `config.macos.toml`) |
+| dotfiles の配置 | `mise bootstrap` (`[dotfiles]`) | 同左 |
+| fish の plugin | pez (`config/fish/pez.toml` + lock) | 同左 |
+| ログインシェル | fish (mise の aqua 版) | fish (Homebrew) |
+| GUI・ホストのパッケージ | — | `[bootstrap.packages]` |
+| 常駐・定期 | `[bootstrap.linux.systemd.units]` (user unit) | `[bootstrap.macos.launchd.agents]` |
+| system service・秘密 | `config.oci.toml` 冒頭の手順で手で戻す | nix-darwin |
 
 ### どこに書くか
 
-- 両方のマシンで使うもの → `config.toml`
-- Mac でしか動かない・使わないもの (GUI、CoreAudio、Homebrew、zsh) → `config.macos.toml`
-- OCI サーバーでだけ必要なもの → `config.oci.toml`
-- arm64 Linux 向けの配布が無いだけのツールは `config.toml` に置き、
-  `os = ["macos", "linux/x64"]` で絞る。
+- 両方で使うもの → `config.toml`。arm64 Linux 向けの配布が無いだけなら `os = ["macos", "linux/x64"]` で絞る。
+- Mac でしか動かない・使わないもの → `config.macos.toml`。OCI だけのもの → `config.oci.toml`。
+- ツールを module 間で移したら lockfile の entry も移す。
+- マシンに手で入れた変更は、同じ作業で dotfiles に書き戻して main に push する。
+- 常駐・定期の処理は `dotops` のサブコマンドにし、unit からは `~/.local/libexec/dotfiles/dotops <コマンド>` を直接呼ぶ。
+  シェルや Python のスクリプトを新しく常駐させない。
 
-### Nix に残すもの
+## 常駐と定期
 
-user-level のツール・dotfiles・シェルは mise と Homebrew に寄せ、Nix は
-「Nix でないと宣言的に揃えにくいもの」だけに使う。
+| 名前 | マシン | 中身 |
+| --- | --- | --- |
+| `home` | OCI | 在宅判定 (OwnTracks・Pi の Wi-Fi) と、それに合わせたエアコン・照明のルール。`dotops home` |
+| `disk-tidy` | OCI | 1 時間ごと。一時ファイルと mise の古い版を消し、90% 以上ならキャッシュも消して GitHub に issue。`dotops disk-tidy` |
+| `rex-reap` | Mac・OCI | Rex の終わったセッションを回収。`dotops rex-reap` |
+| `rex-dopa-monitor` | Mac | Claude の作業中はスリープさせない。`dotops awake-monitor` |
+| `neoskkd` | Mac・OCI | SKK サーバー (myhugejisyo)。`mise run services:build` で作ったものを起動 |
+| `tailnet-relay` | OCI | MCP ポータルから tailnet の各マシンへの橋渡し (同上) |
+| `rsplug-watch` | Mac・OCI | rsplug の設定の変更を見張って再生成 |
 
-- root 権限が要る macOS 設定 (sudo の Touch ID、Spotlight の index 有効化)・
-  フォント・Tailscale → nix-darwin
-- user-level の macOS 設定 (defaults・LaunchAgent・ログインシェル) は Nix でなくても
-  宣言的に書けるので mise (`config.macos.toml`) に置く
-- gocryptfs / bindfs など mise・Homebrew に配布が無く、Linux の `.#shared` と
-  同じ nixpkgs で揃えたいもの → nix-darwin の `systemPackages` と `.#shared`
-- Nix 専用ツール (comma、nixfmt)
+自前の Go のサーバーは起動のたびにビルドしない。`mise run services:build`
+(bootstrap の post-tools と `mise run update` で動く) が `~/.local/libexec/dotfiles/` に置き、neoskkd を起こし直す。
+tailnet-relay は止まっているときだけ起こす (動いているものを起こし直すと claude.ai からの入り口が切れるため、新しい版は手で restart)。
+`dotops` は `mise run automation:install` で同じ場所に置き直し、`rex-dopa-monitor` (Mac) と `home` (OCI) を起こし直す。
 
-## 変更を確かめる
+## 確かめる
 
-dotfiles 自身のテストは GitHub Actions で実行しない。変更した範囲を OCI で確認し、Mac 固有の動作は必要に応じて Mac 実機で確認する。
-リポジトリのルートから `sh tests/check.sh automation`、`restore`、`relay`、`guard` の必要なものを実行する。
-他のリポジトリ向けの失敗通知は、呼び出されたときだけ動く。
+GitHub Actions では回さない。変更した範囲を OCI で確かめ、Mac 固有の動作は Mac で確かめる。
+
+リポジトリのルートで `sh tests/check.sh <対象>` を回す。
+
+| 対象 | 中身 |
+| --- | --- |
+| `automation` | dotops の test・vet と、空のホームへの導入 (Linux) |
+| `restore` | bootstrap と restore/ の Python (`tests/bootstrap.py`) |
+| `relay` | tailnet-relay と Mac の Rex の呼び出し |
+| `guard` | 自己改善の pre-push フック |
+| `all` | 全部 |
 
 ## Installation
 
@@ -66,59 +79,49 @@ Apple Silicon の新規セットアップは [macOS の初期設定と復元](re
 
 クリーンインストールの場合は、先に [消去前の確認と復元リハーサル](restore/README.md) を済ませる。このリポジトリは設定を戻すためのもので、個人ファイル、辞書、鍵、アプリのデータは別に確保する。別環境で復元を確認するまでは、元の Mac を消去しない。
 
-### OCI サーバー
-
-[OCI の再構築手順](config.oci.toml) を参照。OCI で使う module は `oci`。設定を適用する前に `mise bootstrap --dry-run` で差分を確認する。OS 側のサービスと秘密情報の復元は別手順。
-
-### Raspberry Pi
-
-Pi 本体にこのリポジトリは置かない。Mac または OCI から [Pi の構成](pi/deploy.py) を適用する。コマンドと接続の前提は同ファイル冒頭を参照。
-
-### module を外す・切り替える
-
-`miserc.local.toml` から外しただけでは、その module が置いた symlink は残る。
-外す前に `mise bootstrap unapply <module> --dry-run` で確認してから削除する。
-module 由来の mise ツールは `mise prune` で消えるので、残したいものがあれば先に確認する。
-
-### 旧 Home Manager 環境からの移行
-
-mise は既存ファイルを上書きしない。まず `mise bootstrap --dry-run` で対象を
-確認し、競合した destination が旧 `/nix/store` symlink であることを確認してから、
-その symlink だけを手動で外して再実行する。通常ファイルや出所不明の symlink に
-`--force-dotfiles` を使わないこと。
-
-旧構成の `~/.config/mise -> <repo>/config/mise` は互換 symlink (`config/mise -> ..`)
-により、そのままリポジトリ root を指す。既存 checkout を使い続ける場合は adopt し直さず、
-`mise trust ~/.config/mise/config.toml` の後に `mise bootstrap` を実行する。
-新しいマシンだけ `mise bootstrap --adopt` を使う。
-
-### macOS (nix-darwin) の切替
+root 権限が要る設定は nix-darwin で当てる (sudo のパスワードが要る)。
 
 ```sh
 sudo darwin-rebuild switch --flake ~/.config/mise
 ```
 
-## mise Usage
+### OCI サーバー
+
+[OCI の作り直し手順](config.oci.toml) (冒頭のコメント) を参照。module は `oci`。当てる前に `mise bootstrap --dry-run` で差分を見る。system service と秘密の復元は別の手順。
+
+### Raspberry Pi
+
+Pi 本体にこのリポジトリは置かない。Mac か OCI から [Pi の構成](pi/deploy.py) を当てる。コマンドと接続の前提は同ファイル冒頭。
+
+### module を外す
+
+`miserc.local.toml` から外しただけでは、その module が置いた symlink は残る。
+先に `mise bootstrap unapply <module> --dry-run` で確かめてから外す。module のツールは `mise prune` で消える。
+
+## mise の使い方
 
 ```bash
-mise bootstrap --dry-run          # 変更予定を確認
-mise bootstrap                    # dotfiles・host package・tools を収束
-mise bootstrap dotfiles apply     # dotfiles だけを収束
-mise bootstrap packages status    # host package の状態確認 (Mac)
-mise config ls                    # 読み込まれている config (module) を確認
-mise run update                   # package / mise tool / pez の更新
+mise bootstrap --dry-run          # 変わるものを見る
+mise bootstrap                    # dotfiles・パッケージ・ツール・常駐をそろえる
+mise bootstrap dotfiles apply     # dotfiles だけ
+mise bootstrap packages status    # ホストのパッケージ (Mac)
+mise config ls                    # 読まれている config
+mise run update                   # パッケージ・ツール・pez・dotops・常駐のサーバーを更新
 ```
 
-## fish plugins (pez)
+## fish
 
-`config/fish/pez.toml` が一覧、`config/fish/pez-lock.toml` が固定版。
-追加・更新は `pez` コマンドで行い、lock をコミットすること。
-- `~/.config/fish/{functions,completions,conf.d}` は実ディレクトリのまま、
-  repo ファイルを1件ずつ symlink する (pez が plugin をコピーする先のため)。
+- plugin は pez。`config/fish/pez.toml` が一覧、`config/fish/pez-lock.toml` が固定版。追加・更新は `pez` で行い、lock をコミットする。
+- `~/.config/fish/{conf.d,functions,themes}` は実ディレクトリのまま、repo のファイルを 1 件ずつ symlink する (pez が plugin のファイルを置くため)。
+  `~/.config/fish/completions` はディレクトリごと symlink し、ツールが書いた補完も repo に入れる。
+- 起動を軽くするため、`mise activate`・fzf・pay-respects などの初期化の出力は `~/.cache/fish/init/` に置き、
+  そのコマンドの実体 (パスか mtime) が変わったときだけ作り直す (`conf.d/08-cached-init.fish`)。
+  ツールの設定を変えて出力が変わるときは `~/.cache/fish/init` を消す。
+  Homebrew の mise が置く fish の自動 activate (`vendor_conf.d/mise-activate.fish`) は `MISE_FISH_AUTO_ACTIVATE=0` で止め、`conf.d/10-mise.fish` の 1 回だけにしている。
 
 ## 共有スキルとエージェント
 
-[スキル目録](.claude-plugin/marketplace.json) が共有するスキルの一覧。ローカルの目録と配置は `mise run skills:check` で確認できる。
+[スキル目録](.claude-plugin/marketplace.json) が共有するスキルの一覧。目録と配置のずれは `mise run skills:check` で見る。
 
 - [Claude Code / Codex で同じスキルを使う](restore/macos.md#共有スキル)
 - [複数エージェントでの担当分けと引き継ぎ](restore/agents.md)

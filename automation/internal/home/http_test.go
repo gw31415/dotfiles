@@ -1,0 +1,48 @@
+package home
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func TestHTTP(t *testing.T) {
+	rec := &recorder{}
+	p := NewPresence(nil, nil, rec.emit)
+	srv := httptest.NewServer(handler(Config{Users: map[string]string{"iphone": "pw"}, Region: "家"}, p, &hub{subs: map[chan []byte]struct{}{}}))
+	defer srv.Close()
+	post := func(user, pw, body string) int {
+		req, _ := http.NewRequest("POST", srv.URL+"/owntracks", strings.NewReader(body))
+		req.SetBasicAuth(user, pw)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	if post("iphone", "bad", `{}`) != 401 || post("other", "pw", `{}`) != 401 {
+		t.Fatal("auth")
+	}
+	if post("iphone", "pw", `{"_type":"transition","event":"leave","desc":"家","tst":100,"lat":35,"lon":139,"acc":5}`) != 200 {
+		t.Fatal("post")
+	}
+	eq(t, rec.events(), []string{"region", "location"})
+	if post("iphone", "pw", `{"_type":"transition","event":"enter","desc":"ほか","tst":200}`) != 200 || p.Snapshot().State != "away" {
+		t.Fatal("other region changed state")
+	}
+	if post("iphone", "pw", `[1]`) != 200 || post("iphone", "pw", `{"_type":"location","lat":"x","tst":"bad"}`) != 200 {
+		t.Fatal("odd but valid JSON should get 200")
+	}
+	if post("iphone", "pw", `not json`) != 400 {
+		t.Fatal("bad body")
+	}
+	req, _ := http.NewRequest("GET", srv.URL+"/presence", nil)
+	req.SetBasicAuth("iphone", "pw")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil || resp.StatusCode != 200 {
+		t.Fatal("get")
+	}
+	resp.Body.Close()
+}
