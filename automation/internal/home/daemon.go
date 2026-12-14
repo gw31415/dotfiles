@@ -184,9 +184,15 @@ func fetchWeather(st *rulesState, home *homePos) *forecast {
 	return st.Weather
 }
 
+// loadRules は rules.json と状態を毎回読み直す (手で直したものを次のイベント・時刻から効かせる)。
 func loadRules() (RulesConfig, *rulesState) {
 	c := DefaultRules()
-	if err := readJSON(rulesConfigPath, &c); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if b, err := os.ReadFile(expand(rulesConfigPath)); err == nil {
+		if c, err = parseRules(b); err != nil {
+			logf("rules.json を読めない (既定で動く): %v", err)
+			c = DefaultRules()
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
 		logf("rules.json を読めない (既定で動く): %v", err)
 	}
 	st := &rulesState{}
@@ -380,6 +386,11 @@ func serve(ctx context.Context) error {
 		}
 		return err
 	}
+	if raw := map[string]json.RawMessage{}; readJSON(configPath, &raw) == nil {
+		if _, ok := raw["on_event"]; ok {
+			logf("設定の on_event は使わない (ルールは dotops home の中で動く)。消してよい")
+		}
+	}
 	if cfg.Listen == "" || cfg.MAC == "" || len(cfg.Users) == 0 || cfg.Region == "" {
 		return fmt.Errorf("設定 %s に listen・mac・users・region が要る", configPath)
 	}
@@ -394,8 +405,7 @@ func serve(ctx context.Context) error {
 		saved = s
 	}
 
-	rc, rs := loadRules()
-	run := piRunner(rc.Pi, os.Getenv("HOME_RULES_DRY") == "1")
+	dry := os.Getenv("HOME_RULES_DRY") == "1"
 	events := make(chan View, 256)
 	h := &hub{subs: map[chan []byte]struct{}{}}
 	var p *Presence
@@ -418,10 +428,15 @@ func serve(ctx context.Context) error {
 
 	// ルールは 1 つの goroutine で順に動かす (状態ファイルも 1 か所で書く)。
 	go func() {
-		rules := &Rules{c: rc, st: rs, run: run, log: func(m string) { logf("%s", m) }}
-		rules.weather = func() *forecast { return fetchWeather(rs, p.saved().Home) }
+		rules := &Rules{log: func(m string) { logf("%s", m) }}
+		// 動くたびに rules.json と状態を読み直す (旧 home-rules と同じ。再起動せずに設定の変更が効く)
+		reload := func() {
+			rc, rs := loadRules()
+			rules.c, rules.st, rules.run = rc, rs, piRunner(rc.Pi, dry)
+			rules.weather = func() *forecast { return fetchWeather(rs, p.saved().Home) }
+		}
 		save := func() {
-			if err := writeJSON(rulesStatePath, rs); err != nil {
+			if err := writeJSON(rulesStatePath, rules.st); err != nil {
 				logf("ルールの状態を残せない: %v", err)
 			}
 		}
@@ -432,12 +447,14 @@ func serve(ctx context.Context) error {
 			case <-ctx.Done():
 				return
 			case v := <-events:
+				reload()
 				cur := p.saved()
 				rules.home = cur.Home
 				// 待っているあいだに state が変わっていることがある。イベントの写しではなく今の state で判定する
 				rules.handle(ruleEvent{v.Event, cur.State, cur.Since, v.Location}, float64(time.Now().UnixNano())/1e9)
 				save()
 			case at := <-timer.C:
+				reload()
 				cur := p.saved()
 				rules.home = cur.Home
 				now := float64(at.UnixNano()) / 1e9

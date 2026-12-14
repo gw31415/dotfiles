@@ -29,7 +29,7 @@ function __fish_prompt_simplegit
     for line in $lines
         switch $line
             case '# branch.oid *'
-                set oid (string sub -s 16 -l 7 -- $line)
+                set oid (string sub -s 14 -l 7 -- $line)
             case '# branch.head *'
                 set branch (string sub -s 15 -- $line)
             case '# branch.upstream *'
@@ -40,7 +40,7 @@ function __fish_prompt_simplegit
                 set behind (string sub -s 2 -- $ab[4])
             case '# stash *'
                 set stash S
-            case '? *'
+            case '\? *'
                 set untracked "?"
             case 'u *'
                 set conflicted "!"

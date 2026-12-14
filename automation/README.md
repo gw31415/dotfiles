@@ -8,8 +8,8 @@ Mac と OCI の常駐・定期の処理と、エージェントの作業の検�
 
 | コマンド | 呼ぶもの | すること |
 | --- | --- | --- |
-| `home` | OCI の unit `home` | 在宅判定 (`GET /presence`・`/presence/events`・`POST /owntracks`、Pi の Wi-Fi の監視) と、エアコン・照明のルール (毎時 :00・:30、6 時台は朝の処理)。設定は `~/.config/home-presence/config.json`、状態は `~/.local/state/home-rules.json`。`dotops home plan` で今の判断を表示 |
-| `disk-tidy` | OCI の unit `disk-tidy` (毎日) | 古い一時ファイルを消し、使用率が上限 (既定 90%) 以上ならキャッシュも消して GitHub に issue を立てる。下がれば閉じる |
+| `home` | OCI の unit `home` | 在宅判定 (`GET /presence`・`/presence/events`・`POST /owntracks`、Pi の Wi-Fi の監視) と、エアコン・照明のルール (毎時 :00・:30、6:00 は朝の処理)。設定は `~/.config/home-presence/config.json` と `rules.json` (ルールは動くたびに読み直す)、状態は `~/.local/state/home-rules.json`。`dotops home plan` で今の判断を表示 |
+| `disk-tidy` | OCI の unit `disk-tidy` (1 時間ごと) | 古い一時ファイルと mise の古い版を消し、使用率が上限 (既定 90%) 以上ならキャッシュも消して GitHub に issue を立てる。下がれば閉じる |
 | `rex-reap` | Mac・OCI の `rex-reap` | 終わった Rex のセッションを回収 |
 | `awake-monitor` | Mac の `rex-dopa-monitor` | Claude が作業中の間はスリープさせない |
 | `awake-hook` | Mac の Claude Code (UserPromptSubmit・Stop) | 作業の始まりと終わりを `awake-monitor` に知らせる |

@@ -20,7 +20,8 @@
 #      /etc/iptables/rules.v4 の `--dport 22` の次に
 #      `-A INPUT -p udp -m udp --dport 61001:61999 -j ACCEPT` を足し、
 #      OCI の Security List でも同じ範囲を開ける。
-# 1. dotfiles: mise を /usr/local/bin に入れ、このリポジトリを ~/.config/mise に clone し、
+# 1. dotfiles: 先に手順 2 の apt のうち build-essential を入れる (neoskkd のビルドに g++ が要る)。
+#    mise を /usr/local/bin に入れ、このリポジトリを ~/.config/mise に clone し、
 #    ~/.config/mise/miserc.local.toml に `env = ["oci"]` を書いて `mise trust` と `mise bootstrap --dry-run`、
 #    `mise bootstrap` (dotops・neoskkd・tailnet-relay のビルドと user unit まで入る)。
 #    そのあと `sudo loginctl enable-linger ubuntu` (user unit をログアウト後も動かすため)。
@@ -152,7 +153,8 @@ GNCARDS_DATA = "{{ env.HOME }}/.local/share/goodnotes-cards/data"
 # xkit のラッパー (手順 14)。
 "~/.local/bin/xkit" = { source = "files/xkit", mode = "symlink" }
 "~/.local/bin/mac-rex" = { source = "files/mac-rex", mode = "symlink" }
-# raspi-zerow への入り方 (手順 9)。秘密は含まない。
+# raspi-zerow への入り方 (手順 9)。秘密は含まない。このファイルがすべてで、OCI だけの Host を手で足さない
+# (足すなら repo の oci/ssh/config に書く)。前の版で写したファイルがあれば、中身を見比べてから消して張り直す。
 "~/.ssh/config" = { source = "oci/ssh/config", mode = "symlink" }
 
 [tools]

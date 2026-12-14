@@ -77,6 +77,30 @@ func DefaultRules() RulesConfig {
 	}
 }
 
+// parseRules は rules.json を既定に重ねる。旧 home-rules ({**DEFAULTS, **cfg}) と同じく、
+// goal・goal_offset・set_range は書いたものが既定を丸ごと置き換える (キーごとには混ぜない)。
+func parseRules(b []byte) (RulesConfig, error) {
+	c := DefaultRules()
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal(b, &keys); err != nil {
+		return c, err
+	}
+	if _, ok := keys["goal"]; ok {
+		c.Goal = nil
+	}
+	if _, ok := keys["goal_offset"]; ok {
+		c.GoalOffset = nil
+	}
+	if _, ok := keys["set_range"]; ok {
+		c.SetRange = nil
+	}
+	if _, ok := keys["pi"]; ok {
+		c.Pi = nil
+	}
+	err := json.Unmarshal(b, &c)
+	return c, err
+}
+
 type lastPos struct {
 	D float64 `json:"d"`
 	T float64 `json:"t"`

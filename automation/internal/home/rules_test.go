@@ -332,3 +332,16 @@ func TestNextTick(t *testing.T) {
 	eq(t, nextTick(now), time.Date(2026, 12, 5, 6, 0, 0, 0, jst))
 	eq(t, nextTick(time.Date(2026, 12, 5, 6, 0, 0, 0, jst)), time.Date(2026, 12, 5, 6, 30, 0, 0, jst))
 }
+
+func TestParseRulesReplacesMaps(t *testing.T) {
+	c, err := parseRules([]byte(`{"goal_offset":{"0":-1,"7":0.5},"a":0.3}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.GoalOffset) != 2 || c.GoalOffset["7"] != 0.5 || c.A != 0.3 {
+		t.Fatalf("goal_offset が置き換わらない: %+v", c.GoalOffset)
+	}
+	if c.Goal["heat"] != 23.5 {
+		t.Fatalf("書いていない goal は既定のまま: %+v", c.Goal)
+	}
+}

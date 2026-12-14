@@ -45,7 +45,7 @@ mise-first な dotfiles。ツール・ランタイム・dotfiles の配置・常
 | 名前 | マシン | 中身 |
 | --- | --- | --- |
 | `home` | OCI | 在宅判定 (OwnTracks・Pi の Wi-Fi) と、それに合わせたエアコン・照明のルール。`dotops home` |
-| `disk-tidy` | OCI | 毎日。キャッシュを消し、90% を超えたら GitHub に issue。`dotops disk-tidy` |
+| `disk-tidy` | OCI | 1 時間ごと。一時ファイルと mise の古い版を消し、90% 以上ならキャッシュも消して GitHub に issue。`dotops disk-tidy` |
 | `rex-reap` | Mac・OCI | Rex の終わったセッションを回収。`dotops rex-reap` |
 | `rex-dopa-monitor` | Mac | Claude の作業中はスリープさせない。`dotops awake-monitor` |
 | `neoskkd` | Mac・OCI | SKK サーバー (myhugejisyo)。`mise run services:build` で作ったものを起動 |
@@ -53,9 +53,9 @@ mise-first な dotfiles。ツール・ランタイム・dotfiles の配置・常
 | `rsplug-watch` | Mac・OCI | rsplug の設定の変更を見張って再生成 |
 
 自前の Go のサーバーは起動のたびにビルドしない。`mise run services:build`
-(bootstrap の post-tools と `mise run update` で動く) が `~/.local/libexec/dotfiles/` に置き、動いているものは入れ替わらないので、
-すぐ使うなら unit を起こし直す。`dotops` は `mise run automation:install` で同じ場所に置き直すと、
-`rex-dopa-monitor` (Mac) と `home` (OCI) は自動で起こし直される。
+(bootstrap の post-tools と `mise run update` で動く) が `~/.local/libexec/dotfiles/` に置き、neoskkd を起こし直す。
+tailnet-relay は止まっているときだけ起こす (動いているものを起こし直すと claude.ai からの入り口が切れるため、新しい版は手で restart)。
+`dotops` は `mise run automation:install` で同じ場所に置き直し、`rex-dopa-monitor` (Mac) と `home` (OCI) を起こし直す。
 
 ## 確かめる
 

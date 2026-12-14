@@ -1,14 +1,21 @@
-# `tool init fish | source` 形式の初期化を、ツールの実体より新しいキャッシュから読む。
+# `tool init fish | source` 形式の初期化をキャッシュから読む。
 # 毎回プロセスを起こさない (fzf・pay-respects・pez・mise で 1 回あたり 25〜110 ms)。
-# ツールを更新すると実体の mtime が新しくなり、次のシェルで作り直す。
+# キャッシュの 1 行目にツールの実体のパスと mtime を書き、どちらかが変わったら (更新・入れ直し・戻し) 作り直す。
+# mtime の前後では比べない (配布物を展開すると mtime はビルドした日になり、新しい版でも古く見えることがある)。
 #   __dotfiles_source_init <名前> <コマンド...>
 function __dotfiles_source_init -a name
     set -l bin (command -s $argv[2]); or return
     set bin (path resolve $bin)
+    set -l key "# $bin "(path mtime $bin)
     set -l cache ~/.cache/fish/init/$name.fish
-    if not test "$cache" -nt "$bin"
+    set -l head
+    test -f $cache; and read head <$cache
+    if test "$head" != "$key"
         mkdir -p ~/.cache/fish/init
-        $argv[2..] >$cache.$fish_pid; and command mv -f $cache.$fish_pid $cache
+        begin
+            echo $key
+            and $argv[2..]
+        end >$cache.$fish_pid; and command mv -f $cache.$fish_pid $cache
         or begin
             command rm -f $cache.$fish_pid
             return 1

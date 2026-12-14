@@ -41,14 +41,20 @@ vim.cmd.packadd 'matchit'
 
 local path_sep = package.config:sub(1, 1) == '\\' and ';' or ':'
 
--- mise の shims は PATH の最後に足す。mise を有効にしたシェルから起動したときは実体のパスが先に
--- 並んでいるのでそちらを使い (shim を通すと 1 回ごとに mise が起動する)、GUI から起動して
--- PATH に無いときだけ shims で補う。
+-- mise の shims を PATH に足す。mise を有効にしたシェルから起動したときは実体 (installs) のパスが
+-- 並んでいるので、shims は最後に足して実体を先に使う (shim を通すと 1 回ごとに mise が起動する)。
+-- GUI や launchd から起動して実体のパスが無いときは、/usr/bin の python3・ruby・git より先になるよう先頭に足す。
 do
-    local shims = vim.env.HOME .. '/.local/share/mise/shims'
-    local entries = vim.split(vim.env.PATH or '', path_sep, { plain = true, trimempty = true })
+    local data = vim.env.HOME .. '/.local/share/mise'
+    local shims = data .. '/shims'
+    local path = vim.env.PATH or ''
+    local entries = vim.split(path, path_sep, { plain = true, trimempty = true })
     if not vim.tbl_contains(entries, shims) then
-        vim.env.PATH = (vim.env.PATH or '') .. path_sep .. shims
+        if path:find(data .. '/installs/', 1, true) then
+            vim.env.PATH = path .. path_sep .. shims
+        else
+            vim.env.PATH = shims .. path_sep .. path
+        end
     end
 end
 

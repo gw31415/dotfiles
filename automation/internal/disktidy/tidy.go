@@ -7,11 +7,12 @@
 // まま増えたもの (道具の一時フォルダ、mise の古い版、キャッシュ) だった。
 //
 //   - ~/.cache/pkg/tmp-*: 何かの道具が rg を取り出すたびに残す一時フォルダ。1 日より古いものを毎回消す。
-//   - 使用が LIMIT% (既定 90) 以上のときだけ: mise prune、Go のビルドキャッシュ、npm のキャッシュ
+//   - mise prune: どの設定からも使われていない mise のツールの版を毎回消す。
+//   - 使用が LIMIT% (既定 90) 以上のときだけ: Go のビルドキャッシュ、npm のキャッシュ
 //     (作り直せるが、消すと次のビルドや取得が遅くなる)。
 //   - それでも LIMIT% 以上なら、dotfiles にイシュー「定期ジョブの失敗: oci disk-tidy / ディスクの空き」を開き、
 //     このジョブも失敗にする。開いたイシューの番号は ~/.local/state/disk-tidy.json に覚え、
-//     超えたままのあいだは GitHub に何も送らない。下回ったら閉じる。
+//     超えたままのあいだはそれが開いているかだけを見る (手で閉じられていたら開き直す)。下回ったら閉じる。
 //     dotfiles は public なので、イシューには使用率だけを書き、フォルダ名は書かない。
 //
 // 何が場所を取っているかは OCI で: sudo du -xh --max-depth=3 / 2>/dev/null | sort -h | tail -20
@@ -109,9 +110,9 @@ func Run(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		return 1
 	}
 	removeOldTemp(filepath.Join(home, ".cache", "pkg"), 24*time.Hour)
+	run(stderr, "mise", "prune", "-y")
 	use, avail, _ := usage("/")
 	if use >= limit {
-		run(stderr, "mise", "prune", "-y")
 		run(stderr, "go", "clean", "-cache")
 		os.RemoveAll(filepath.Join(home, ".npm", "_cacache"))
 		use, avail, _ = usage("/")
@@ -129,36 +130,35 @@ func Run(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		os.WriteFile(statePath, b, 0600)
 	}
 
+	// 覚えている番号が手で閉じられていたら忘れる。番号が無ければ、開いているものを題で探す。
+	if st.Issue != 0 {
+		if out := run(stderr, "gh", "issue", "view", "-R", repo, strconv.Itoa(st.Issue), "--json", "state"); out != nil {
+			var v struct {
+				State string `json:"state"`
+			}
+			if json.Unmarshal(out, &v) == nil && v.State != "OPEN" {
+				st.Issue = 0
+				save()
+			}
+		}
+	}
+	if st.Issue == 0 {
+		st.Issue = findOpen(stderr)
+	}
+
 	if use >= limit {
 		if st.Issue == 0 {
-			// 前に開いたまま番号を覚えていなければ探す。無ければ開く。
-			if out := run(stderr, "gh", "issue", "list", "-R", repo, "--label", "job-failure", "--state", "open",
-				"--limit", "50", "--json", "number,title"); out != nil {
-				var issues []struct {
-					Number int    `json:"number"`
-					Title  string `json:"title"`
-				}
-				json.Unmarshal(out, &issues)
-				for _, i := range issues {
-					if i.Title == title {
-						st.Issue = i.Number
-						break
-					}
-				}
-				if st.Issue == 0 {
-					body := fmt.Sprintf("OCI のディスクの使用が %d%% (空き %s) で、%d%% 以上のまま。\n"+
-						"一時フォルダ、mise の古い版、Go と npm のキャッシュは消したうえでこの値。何が場所を取っているかは OCI で:\n"+
-						"`sudo du -xh --max-depth=3 / 2>/dev/null | sort -h | tail -20`\n(dotops disk-tidy、%s)",
-						use, human(avail), limit, time.Now().UTC().Format(time.RFC3339))
-					if out := run(stderr, "gh", "issue", "create", "-R", repo, "--label", "job-failure", "--title", title, "--body", body); out != nil {
-						u := strings.TrimSpace(string(out))
-						st.Issue, _ = strconv.Atoi(u[strings.LastIndex(u, "/")+1:])
-					}
-				}
-				save()
+			body := fmt.Sprintf("OCI のディスクの使用が %d%% (空き %s) で、%d%% 以上のまま。\n"+
+				"一時フォルダ、mise の古い版、Go と npm のキャッシュは消したうえでこの値。何が場所を取っているかは OCI で:\n"+
+				"`sudo du -xh --max-depth=3 / 2>/dev/null | sort -h | tail -20`\n(dotops disk-tidy、%s)",
+				use, human(avail), limit, time.Now().UTC().Format(time.RFC3339))
+			if out := run(stderr, "gh", "issue", "create", "-R", repo, "--label", "job-failure", "--title", title, "--body", body); out != nil {
+				u := strings.TrimSpace(string(out))
+				st.Issue, _ = strconv.Atoi(u[strings.LastIndex(u, "/")+1:])
 				fmt.Fprintf(stdout, "disk-tidy: %d%% 以上なのでイシュー #%d で知らせた\n", limit, st.Issue)
 			}
 		}
+		save()
 		return 1
 	}
 	if st.Issue != 0 {
@@ -166,7 +166,24 @@ func Run(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 			fmt.Sprintf("使用が %d%% (空き %s) に下がった。", use, human(avail))) != nil {
 			fmt.Fprintf(stdout, "disk-tidy: イシュー #%d を閉じた\n", st.Issue)
 			st.Issue = 0
-			save()
+		}
+		save()
+	}
+	return 0
+}
+
+// findOpen は開いている disk-tidy のイシューの番号を返す (無ければ 0)。
+func findOpen(stderr io.Writer) int {
+	out := run(stderr, "gh", "issue", "list", "-R", repo, "--label", "job-failure", "--state", "open",
+		"--limit", "50", "--json", "number,title")
+	var issues []struct {
+		Number int    `json:"number"`
+		Title  string `json:"title"`
+	}
+	json.Unmarshal(out, &issues)
+	for _, i := range issues {
+		if i.Title == title {
+			return i.Number
 		}
 	}
 	return 0
