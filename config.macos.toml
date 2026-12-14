@@ -133,12 +133,13 @@ MOS_NO_UPDATE_CHECK = "1"
 "brew-cask:orbstack" = "latest"
 "brew-cask:tnayuki/dockless/dockless" = "latest"
 "brew-cask:puremac" = "latest"
-# Rex (端末)。公開版の cask。ベータ版 (preview チャネル) と bundle id (com.superlogical.rex) も
-# アプリ名 (Rex.app) も同じなので、ベータ版を手で入れた場所 ~/Applications に合わせ、既存の
-# Rex.app は adopt で引き取る。cask は auto_updates なので、adopt は中身を比べずにそのまま引き取り、
-# ベータ版の本体 (と Sparkle の更新先) には触らない。以後も apply は置き換えず、
+# Rex (端末)。Superlogical 公式の Homebrew cask (stable。ほかに rex-app@snapshot があり、互いに conflicts)。
+# cask は auto_updates で、Rex.app が Sparkle で自分を更新する。`rex` CLI は cask が
+# $HOMEBREW_PREFIX/bin/rex に link する。公式: https://www.superlogical.com/rex/docs/installation
+# https://formulae.brew.sh/cask/rex-app 。正式公開前のベータを ~/Applications に手で入れていたので、
+# その場所に合わせ、既存の Rex.app は adopt で中身を比べずに引き取る。以後も apply は置き換えず、
 # `mise bootstrap packages upgrade` が置き換えるのは入っている版 (CFBundleShortVersionString)
-# が cask より古く、かつ起動していないときだけ。同じ版やベータ版の方が新しいときは残る。
+# が cask より古く、かつ起動していないときだけ。
 "brew-cask:rex-app" = { appdir = "~/Applications", adopt = true }
 "brew-cask:slack" = "latest"
 "brew-cask:smoothcsv" = "latest"
@@ -233,7 +234,7 @@ launchanim = true
 # 親指と3本指を広げてデスクトップを表示するジェスチャーを無効化。
 showDesktopGestureEnabled = false
 
-# Rex (端末、公開版・ベータ版共通)。設定ファイルは無く、すべて UserDefaults に保存される。
+# Rex (端末)。設定ファイルは無く、すべて UserDefaults に保存される。
 # アプリ本体は上の [bootstrap.packages] の brew-cask:rex-app (~/Applications)。
 # ウィンドウ位置・Sparkle の更新状態・同期先サーバー・ソケットのキャッシュなど
 # マシン固有の値は宣言しない。反映には Rex の再起動が要る。

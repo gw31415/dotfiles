@@ -98,7 +98,7 @@ module はマシンごとの git 管理外のファイル `miserc.local.toml`（
 
 - **秘密**: トークン、鍵、`.env`、ログイン（gh、Claude Code、Tailscale、cloudflared）。例: `~/.config/mcp-bridge/` の tunnel.json・tunnel.yml、`~/.config/tailnet-relay/tunnel-token`、Tuya の鍵、HomeKit のペアリング。手順では ★ を付ける。
 - **個人情報**: 家の位置、端末の MAC アドレス、tailnet の名前。
-- **非公開ソフトの入手方法**: Rex などクローズドベータの配布 URL・apt source・鍵・インストール手順。設定（defaults、設定ファイル、unit の drop-in）は置いてよい。
+- **非公開ソフトの入手方法**: クローズドベータなど、公式に公開されていない配布 URL・apt source・鍵・インストール手順。設定（defaults、設定ファイル、unit の drop-in）は置いてよい。公式の Web やリリースで公開されている入手方法は書いてよく、書くときは出典の URL を添える（例: Rex は 2026-12 に正式公開されたので、公式の install.sh と Homebrew cask を書いている）。
 - **非公開のスキルや資料**: 名前も参照もこの repo に書かない（コミットメッセージにも）。
 - **外のサービスの状態**: Cloudflare（MCP ポータル、Tunnel、Worker、R2、Secrets Store）、Tailscale の ACL・ノード、claude.ai のコネクタやマーケットプレイスの登録、OCI の Security List。dotfiles では宣言できないので、手順やコメントに「どこで何を設定しているか」と作り直し方を書く。値や ID のうち秘密に当たるものは書かない。変えたら、その説明も同じコミットで直す。
 - **データ**: SKK の辞書、bot の DB、作業ディレクトリ。取り直せるものは取り直す手順（`mise run jisyo` など）を、控えがあるものは戻し方を書く。

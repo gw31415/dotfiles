@@ -51,13 +51,21 @@
 #    (Worker discord-secretary-bot-backup が R2 と Secrets Store を束ねる)。先に bot repo で
 #    cf auth login して `deploy/backup restore prod|dev` で取り出し、上の場所に置いてから botctl install。
 #    そのあと `deploy/backup install` で毎日のバックアップを入れ直す (README「バックアップと復元」)。
-# 6. Rex (Superlogical の公式 APT 配布。Ubuntu の同名パッケージとは別物。既存の配布チャンネルを維持):
+# 6. Rex (Superlogical の公式配布。Ubuntu の同名パッケージ rex とは別物):
+#    - curl -fsSL https://pkgs.superlogical.com/rex/install.sh | sh -s -- --channel snapshot
+#      公式の install.sh が apt のリポジトリ (/etc/apt/sources.list.d/rex.sources)・鍵
+#      (rex-archive-keyring)・Ubuntu の rex より上に置く pin を書き、rex を入れる。
+#      このサーバーは snapshot チャネル。チャネルは stable・preview・snapshot で、変えるときは
+#      --channel を付けて同じコマンドを流す (snapshot へ戻すのはダウングレードになる)。
+#      `rex -v` が `(R)?ex` を出したら Ubuntu の rex が勝っているので apt-cache policy rex で pin を確かめる。
+#      systemd の unit (rex.service・rex-login-server 等) は入るが有効にはならない。下で login server だけ有効にする。
+#      公式手順: https://www.superlogical.com/rex/docs/linux/installation
 #    - oci/rex/accounts.jsonc → /etc/rex/accounts.jsonc
 #    - oci/rex/rex-login-server.service.d/ → /etc/systemd/system/rex-login-server.service.d/
 #    - sudo tailscale serve --bg --https=443 unix:/run/rex/serve.sock
 #    - sudo systemctl daemon-reload && sudo systemctl enable --now rex-login-server
 #    - 更新前: apt-cache policy rex と apt-get -s install --only-upgrade rex で配布元と変更対象を確認。
-#      sudo apt-get install --only-upgrade rex で更新。ログインサーバーは再起動するが個人セッションの作業は止めない。
+#      sudo apt-get update && sudo apt-get install --only-upgrade rex で更新 (install.sh を同じ --channel で流し直してもよい)。ログインサーバーは再起動するが個人セッションの作業は止めない。
 #      rex version (CLI) と rex --autostart=false server status (接続先) は別々に確認する。
 #      旧版の個人サーバーは、最後のセッションとクライアント接続が終わるまでは旧版のまま。更新のために強制停止しない。
 #      公式手順: https://www.superlogical.com/rex/docs/linux/upgrading
