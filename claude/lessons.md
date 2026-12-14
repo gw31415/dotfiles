@@ -40,3 +40,4 @@ self-improve スキル（`claude/plugins/dotfiles/skills/self-improve`）が、A
 - 2026-12-14 writing:follow-through-on-intent — 依頼の目的と完了条件を文脈から捉え、調査だけでなく実装・操作も結果まで確かめる手順を追加（利用者の指摘）
 - 2026-12-14 dev:research-before-implementation — 実装前にネットで根拠と操作例を調べ、合格条件を決めて引き継ぐ手順を追加（操作を実物で確かめる前に書き始めていた）
 - 2026-12-14 writing:follow-through-on-intent — 作業が担当間で止まったため、非公開の継続宣言と実行・再開の記録を引き継ぎ前に照合する手順を追加（利用者の指摘）
+- 2026-12-15 dev:research-before-implementation — 大きな性能改善は現行経路を測り、不要処理の削除を先に検討し、独立レビューと回帰・文書の確認まで行う（既存の構造を移すだけでは負荷が残った）
