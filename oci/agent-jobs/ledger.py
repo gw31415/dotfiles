@@ -17,7 +17,7 @@ import time
 MAX_PACKET = 8192
 MAX_REPLY = 65536
 KEY = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,95}")
-JOB = re.compile(r"[a-z0-9][a-z0-9_-]{0,47}")
+JOB = re.compile(r"[a-z0-9][a-z0-9_-]{0,46}")
 CHECKPOINT = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.:/@#-]{0,159}")
 REVISION = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 ALLOWED = {
