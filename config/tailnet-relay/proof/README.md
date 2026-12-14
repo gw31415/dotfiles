@@ -1,6 +1,6 @@
 # Mac のスリープの仕組みの証明 (Lean 4)
 
-`SleepGuard.lean` は、tailnet-relay の `rex_exec`、Mac の rex-dopa-monitor、Claude Code の hook (`files/claude-awake-hook.py`) が組んだ仕組みについて、次を証明する。標準ライブラリだけで、`sorry` は無い (使う公理は `propext`・`Quot.sound`・`Classical.choice` だけ)。
+`SleepGuard.lean` は、tailnet-relay の `rex_exec`、Mac の rex-dopa-monitor、Claude Code の hook (`dotops awake-hook`) が組んだ仕組みについて、次を証明する。標準ライブラリだけで、`sorry` は無い (使う公理は `propext`・`Quot.sound`・`Classical.choice` だけ)。
 
 - `work_never_sleeps`: 印を出した作業 (rex_exec のコマンド、Claude Code のターン) と、それが残した `&`・nohup のプロセスが 1 つでも生きている間、Mac は寝ておらず、dopa が効いている。同時にいくつ走っていても成り立つ (端末・セッションの数は任意)。
 - `proc_never_sleeps`: 印を出さないプロセス (Rex の端末で手で打ったコマンド、Claude Code の Bash が残したもの、Cowork の VM) が生きている間も、Mac は寝ておらず、dopa が効いているか、ユーザーの入力の直後でアイドルの時計が戻ったばかりかのどちらか。monitor の 2 秒おきの見回りが見つけるまでの隙は、入力 (人が打った) か、すでに見えている作業か、印のある作業から生まれたことで埋まる。
@@ -15,7 +15,7 @@ Lean 4 (`lean-toolchain` の版) があれば、このフォルダで:
 lean SleepGuard.lean   # 何も出ずに終われば全部通っている
 ```
 
-何を作業と数えるかの実装は、dotfiles の根で `python3 files/rex_dopa_monitor_test.py` が確かめる (ps の出力を作って `work_processes` と transcript の読み方を試す)。
+作業の判定や起床確認の実装は、dotfiles の根から `(cd automation && go test ./internal/awake)` で検証する。Lean の証明はモデルに対するもので、Go 実装そのものを証明するわけではない。
 
 `#print axioms SleepGuard.work_never_sleeps` を末尾に足すと、使った公理が出る。ツールチェーンは約 3 GB。OCI はディスクの空きが足りない (2026-12-09 で残り約 1.2 GB) ので入れていない。2026-12-09 の確認は Mac の一時フォルダに入れた Lean 4.36.0 で行い、終わってから消した。
 

@@ -43,5 +43,5 @@ hook の deny (`Blocked package installation`) や `hook --command` や verify �
 ## 設定の場所
 
 - 本体: dotfiles の config.toml の `[tools]` (`github:sahenjp/mekiki`。Mac と OCI)。
-- hook: `files/claude-mekiki.py --install` が `~/.claude/settings.json` の PreToolUse に足す (config.toml の post-tools の hook)。
+- hook: `~/.local/libexec/dotfiles/dotops claude-mekiki --install` が `~/.claude/settings.json` の PreToolUse に足す (config.toml の post-tools の hook)。
 - 公式スキル: 目録の `mekiki` プラグイン (sahenjp/mekiki)。

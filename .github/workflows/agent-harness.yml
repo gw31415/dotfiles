@@ -2,9 +2,9 @@ name: Agent harness
 on:
   push:
     branches: [main]
-    paths: ['oci/agent-jobs/**', 'oci/agent-worktree.py', 'tests/agent_*.py', 'tests/mac_rex.py', 'tests/rex_observe.py', 'files/mac-rex', 'config/tailnet-relay/**', '.github/workflows/agent-harness.yml']
+    paths: ['oci/agent-jobs/**', 'tests/mac_rex.py', 'files/mac-rex', 'config/tailnet-relay/**', '.github/workflows/agent-harness.yml']
   pull_request:
-    paths: ['oci/agent-jobs/**', 'oci/agent-worktree.py', 'tests/agent_*.py', 'tests/mac_rex.py', 'tests/rex_observe.py', 'files/mac-rex', 'config/tailnet-relay/**', '.github/workflows/agent-harness.yml']
+    paths: ['oci/agent-jobs/**', 'tests/mac_rex.py', 'files/mac-rex', 'config/tailnet-relay/**', '.github/workflows/agent-harness.yml']
 permissions:
   contents: read
 jobs:
@@ -14,9 +14,6 @@ jobs:
       - uses: actions/checkout@v4
       - name: Run isolated harness tests
         run: |
-          python3 tests/agent_ledger.py
-          python3 tests/agent_worktree.py
-          python3 tests/rex_observe.py
           python3 tests/mac_rex.py
       - uses: actions/setup-go@v5
         with:

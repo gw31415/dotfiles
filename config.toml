@@ -210,6 +210,18 @@ ssh = "tssh"
 # Claude には目録 (.claude-plugin/marketplace.json) の oci プラグインとして届くので ~/.claude/skills には置かない。
 "~/.agents/skills/rex" = { source = "oci/plugins/oci/skills/rex", mode = "symlink" }
 
+# mise が Go を導入した後にだけビルドする。稼働時は OS が dotops を直接呼ぶ。
+[tasks."automation:install"]
+description = "Build and install the private host automation binary"
+run = 'sh "$MISE_CONFIG_ROOT/automation/install.sh"'
+
+# defaults / launchd / systemd は通常の tools より先。Go だけをこの段階で用意する。
+[bootstrap.hooks.post-dotfiles]
+run = [
+    'mise -C "$HOME/.config/mise" install --locked go',
+    'MISE_EXEC_AUTO_INSTALL=0 mise -C "$HOME/.config/mise" exec go -- /bin/sh "$HOME/.config/mise/automation/install.sh"',
+]
+
 # [tools] を導入した後だけ必要な pez 操作は native bootstrap hook に置く。
 [bootstrap.hooks.post-tools]
 run = [
@@ -231,10 +243,12 @@ run = [
     "mise run jisyo || echo 'warning: myhugejisyo の取得に失敗 (後で mise run jisyo)' >&2",
     # mekiki の PreToolUse hook を ~/.claude/settings.json に足す (ほかの設定と hook はそのまま)。
     # settings.json は dotfiles の外 (権限の設定などを含む) なので、足すのはこの hook だけ。MCP には登録しない。
-    "python3 ~/.config/mise/files/claude-mekiki.py --install",
+    # --only tools で dotfiles の段階を省いたときだけここで初回導入。
+    'test -x "$HOME/.local/libexec/dotfiles/dotops" || MISE_EXEC_AUTO_INSTALL=0 mise -C "$HOME/.config/mise" exec go -- /bin/sh "$HOME/.config/mise/automation/install.sh"',
+    '"$HOME/.local/libexec/dotfiles/dotops" claude-mekiki --install',
     # 開いている定期ジョブの失敗 (job-failure イシュー) を Claude Code の起動時に知らせる SessionStart hook を足す
     # (dotfiles:job-failures スキル)。
-    "python3 ~/.config/mise/files/claude-job-failures.py --install",
+    '"$HOME/.local/libexec/dotfiles/dotops" job-failure-hook --install',
 ]
 
 # gw31415/myhugejisyo の最新 Release から UTF-8 の SKK 辞書を ~/.skk へ置く。

@@ -64,16 +64,16 @@ recorded_at = 2026-12-14T06:24:00Z
 ```
 
 ```sh
-sh "$DOTFILES/claude/research-dispatch.sh" research "$WORKTREE" "$CLAIM_SHA" "$ID"
+"$HOME/.local/libexec/dotfiles/dotops" research-dispatch research "$WORKTREE" "$CLAIM_SHA" "$ID"
 # 調査後は統合担当が固定した新しい READY_CLAIM_SHA を使う。
-sh "$DOTFILES/claude/research-dispatch.sh" implement "$WORKTREE" "$READY_CLAIM_SHA" "$ID"
+"$HOME/.local/libexec/dotfiles/dotops" research-dispatch implement "$WORKTREE" "$READY_CLAIM_SHA" "$ID"
 ```
 
 コードと調整用リポジトリが別なら、統合担当が指定した claim とスキルのある checkout のルートを第 5 引数に渡す。両リポジトリの Git オブジェクトを複製・共有する必要はない。
 
 ```sh
-sh "$DOTFILES/claude/research-dispatch.sh" research "$APP_WORKTREE" "$CLAIM_SHA" "$ID" "$COORDINATOR"
-sh "$DOTFILES/claude/research-dispatch.sh" implement "$APP_WORKTREE" "$READY_CLAIM_SHA" "$ID" "$COORDINATOR"
+"$HOME/.local/libexec/dotfiles/dotops" research-dispatch research "$APP_WORKTREE" "$CLAIM_SHA" "$ID" "$COORDINATOR"
+"$HOME/.local/libexec/dotfiles/dotops" research-dispatch implement "$APP_WORKTREE" "$READY_CLAIM_SHA" "$ID" "$COORDINATOR"
 ```
 
 3. 統合担当は調査・実装の各出力と別に、信頼できる二つの checkout の所在・正確な引数を担当者に非公開で渡す。同じリポジトリで第 5 引数を省く場合、以下の読み出しでは `COORDINATOR` を `WORKTREE` と同じルートにする。担当者は同じコマンドを再実行し、コードは割り当て先でだけ照合する。コード側が汚れているなら両段階とも進まない。着手前記録がまだなければ調査だけ進められる。
@@ -97,9 +97,9 @@ git -C "$COORDINATOR" --no-pager --no-replace-objects show "$RESEARCH_RECORD_REF
 
 ```sh
 # 初回
-python3 -I "$DOTFILES/claude/continuation-check.py" "$CONTINUATION_JSON"
+"$HOME/.local/libexec/dotfiles/dotops" continuation-check "$CONTINUATION_JSON"
 # 2 回目以降
-python3 -I "$DOTFILES/claude/continuation-check.py" --previous "$PREVIOUS_JSON" "$CONTINUATION_JSON"
+"$HOME/.local/libexec/dotfiles/dotops" continuation-check --previous "$PREVIOUS_JSON" "$CONTINUATION_JSON"
 ```
 
 前回受理した宣言は、今回の編集前に別の非公開ファイルへ保存して比較に使う。同じ内容から両方を作ると漏れは見つからない。前回の期限切れは比較を妨げないが、今回の期限は検査する。前回の `id` は完了・中止の結果と裏付けも含めて残し、別の作業は新しい `id` で追加する。照合に通り、担当と実行先の記録を確認できるまで、前回受理版は更新しない。
@@ -119,10 +119,8 @@ UTF-8 の JSON オブジェクトに `schema`（整数の `1`）と `lanes`（1�
 
 ## ローカルで検証する
 
-補助コマンドを変更したら、dotfiles の checkout ルートで Python 3.11 以上を使って次のテストを手動で実行する。
+補助コマンドを変更したら、dotfiles の checkout ルートから Go の契約テストを手動で実行する。
 
 ```sh
-python3 -I tests/research_dispatch.py
-python3 -I tests/continuation_check.py
-python3 -I tests/skills.py
+(cd automation && go test -mod=readonly ./...)
 ```

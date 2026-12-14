@@ -12,8 +12,8 @@
 # 失敗したジョブごとに、その repo にラベル job-failure のイシューを 1 つ開く (同じジョブがまた失敗したら、
 # 新しく開かずに回数と最後の実行を書き換える)。同じジョブが次に成功したら、そのイシューを閉じる。
 # スキップや取り消しでは何もしない (前のジョブが失敗して飛ばされたものを、直ったと見なさないため)。
-# 開いているイシューは OCI の job-failure-dispatch が非公開の一覧に取り込み (oci/job-failure/dispatch)、
-# Mac と OCI の Claude Code は起動時に一覧を受け取る (files/claude-job-failures.py)。
+# 開いているイシューは OCI の job-failure-dispatch が非公開の一覧に取り込み (dotops job-failure-intake)、
+# Mac と OCI の Claude Code は起動時に一覧を受け取る (dotops job-failure-hook)。
 name: job-failure
 
 on:

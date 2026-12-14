@@ -98,7 +98,7 @@ cd "$HOME/.config/mise" &&
   ./bootstrap plan editor && ./bootstrap apply editor && ./bootstrap check editor
 ```
 
-**復元には ./bootstrap だけを使う。** Mac・Linux とも fish の `dot` は checkout 解決後、引数なしでも従来の全体 bootstrap。Mac の -d/-a はシステム変更を伴う。直接の `mise bootstrap`、全件 install、update、gc も復元経路から外す。
+**復元には `./bootstrap` だけを使う。** 直接の `mise bootstrap`、ツールの一括インストール、更新、ごみ掃除は復元手順に含めない。
 
 ## 隔離テスト
 
@@ -107,7 +107,6 @@ check python で確認した実体を使う。以下の版は現 lock の例。�
 ```sh
 export DOTFILES_PYTHON="$HOME/.local/share/mise/installs/python/3.15.3/bin/python3"
 "$DOTFILES_PYTHON" -ISB tests/bootstrap.py
-"$DOTFILES_PYTHON" -ISB tests/skills.py
 ```
 
 Python 3.11 以上と Git を使う。Linux での疑似 Mac テストは実機の受け入れとは分ける。
@@ -115,13 +114,13 @@ Python 3.11 以上と Git を使う。Linux での疑似 Mac テストは実機�
 ## 共有スキル
 
 ```sh
-export DOTFILES_PYTHON="$HOME/.local/share/mise/installs/python/3.15.3/bin/python3"
+mise run automation:install
 sh claude/skills-check.sh
 sh claude/skills-check.sh claude dev
 sh claude/skills-check.sh codex rex
 ```
 
-上と同じ実体を指定し shim を通さない。引数なしは作業ツリーの静的検査。明示的に個人リンクを作る場合だけ計画コマンドに `--apply` を足す。常設 checkout の `mise run skills:check` は mise 自体の動作を伴うので読み取り専用検査には使わない。作業用 worktree では必ず上の sh を使う。アダプターは目録と共有先の HEAD との差や未管理ファイルがあれば停止。正本は目録の各ローカルプラグインの skills/名前/SKILL.md とその隣の参照資料。GitHub の外部プラグインは目録に残し取得しない。既存環境の mise 宣言による rex と motionscript のリンクも同じ参照先ならそのまま使える。
+インストール済みの Go バイナリを使う。引数なしは作業ツリーの静的検査。明示的に個人リンクを作る場合だけ計画コマンドに `--apply` を足す。常設 checkout の `mise run skills:check` は mise 自体の動作を伴うので読み取り専用検査には使わない。作業用 worktree では必ず上の sh を使う。アダプターは目録と共有先の HEAD との差や未管理ファイルがあれば停止。正本は目録の各ローカルプラグインの skills/名前/SKILL.md とその隣の参照資料。GitHub の外部プラグインは目録に残し取得しない。既存環境の mise 宣言による rex と motionscript のリンクも同じ参照先ならそのまま使える。
 
 [Codex](https://developers.openai.com/codex/skills/) の個人用 ~/.agents/skills に常設 checkout から選択したディレクトリだけをリンクする。既存の別リンクや実体は変更しない。[Claude Code](https://code.claude.com/docs/en/plugins) は表示された `--plugin-dir` でレビュー済みのプラグインをセッションに読み込む。導入済みの同名プラグインとの重複を先に確認。個人用 ~/.claude/skills には書かない。
 

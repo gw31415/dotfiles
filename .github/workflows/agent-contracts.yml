@@ -9,8 +9,6 @@ on:
       - '.claude/rules/**'
       - 'claude/**'
       - 'oci/plugins/**'
-      - 'oci/job-failure/**'
-      - 'tests/job_failure_intake.py'
       - 'macos/plugins/**'
       - 'pi/plugins/**'
       - 'restore/**'
@@ -22,9 +20,6 @@ on:
       - 'cloudflare/machine-secrets/secrets.json'
       - 'files/**'
       - 'tests/bootstrap.py'
-      - 'tests/continuation_check.py'
-      - 'tests/research_dispatch.py'
-      - 'tests/skills.py'
   pull_request:
     paths:
       - '.github/workflows/agent-contracts.yml'
@@ -32,8 +27,6 @@ on:
       - '.claude/rules/**'
       - 'claude/**'
       - 'oci/plugins/**'
-      - 'oci/job-failure/**'
-      - 'tests/job_failure_intake.py'
       - 'macos/plugins/**'
       - 'pi/plugins/**'
       - 'restore/**'
@@ -45,9 +38,6 @@ on:
       - 'cloudflare/machine-secrets/secrets.json'
       - 'files/**'
       - 'tests/bootstrap.py'
-      - 'tests/continuation_check.py'
-      - 'tests/research_dispatch.py'
-      - 'tests/skills.py'
 
 permissions:
   contents: read
@@ -59,15 +49,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Check the exact checkout's skill catalogue
-        run: |
-          export DOTFILES_PYTHON="$(command -v python3)"
-          sh claude/skills-check.sh --revision "$(git rev-parse HEAD)"
       - name: Exercise isolated contracts
         run: |
-          python3 -I tests/skills.py
-          python3 -I tests/research_dispatch.py
-          python3 -I tests/continuation_check.py
           python3 -I tests/bootstrap.py
-          python3 -I files/rex_reap_test.py
-          python3 -I tests/job_failure_intake.py

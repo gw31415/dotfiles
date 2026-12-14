@@ -13,9 +13,9 @@ description: gw31415 の定期ジョブ（GitHub Actions の定期リベース�
       ├ 失敗したジョブ: その repo にラベル job-failure のイシューを開く（ログの抜粋つき）
       │                 同じジョブがまた失敗したら、回数と最後の実行を書き換える
       └ 成功したジョブ: そのジョブのイシューが開いていれば閉じる
-OCI の job-failure-dispatch（15 分ごと、oci/job-failure/dispatch）
+OCI の job-failure-dispatch（15 分ごと、dotops job-failure-intake）
   └ 要対応の issue 番号を OCI の非公開一覧に取り込む。モデル起動・公開操作は行わない
-Mac・OCI の Claude Code の起動時（files/claude-job-failures.py の SessionStart hook）
+Mac・OCI の Claude Code の起動時（dotops job-failure-hook の SessionStart hook）
   └ 開いているイシューの一覧を受け取る
 ```
 

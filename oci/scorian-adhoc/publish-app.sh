@@ -4,7 +4,11 @@
 #   （作業ディレクトリ ~/.local/share/scorian-adhoc（SCORIAN_ADHOC_DIR で変更可）に <アプリ名>.ipa を置いてから）
 # インストールページの URL は毎回同じ（下の TOKEN のパス）。ページには全アプリのセクションが並ぶ。
 set -euo pipefail
-HERE=$(cd "$(dirname "$0")" && pwd)
+renderer="$HOME/.local/libexec/dotfiles/dotops"
+if [[ ! -x "$renderer" ]]; then
+  printf '%s\n' 'Install the private automation binary with mise run automation:install.' >&2
+  exit 2
+fi
 cd "${SCORIAN_ADHOC_DIR:-$HOME/.local/share/scorian-adhoc}"
 APP=${1:?app name}
 BUNDLE_ID=${2:?bundle id}
@@ -64,7 +68,7 @@ cat > "sections/$APP.html" <<EOF
 <a class="button" href="itms-services://?action=download-manifest&amp;url=$MANIFEST_URL">インストール</a>
 </section>
 EOF
-"$HERE/render-index.sh"
+SCORIAN_ADHOC_DIR="$PWD" "$renderer" adhoc-index
 
 cf r2 objects put "$TOKEN/$IPA" --bucket-name scorian-adhoc --file "$APP.ipa" --content-type application/octet-stream -q >/dev/null
 cf r2 objects put "$TOKEN/$MANIFEST" --bucket-name scorian-adhoc --file "$MANIFEST" --content-type text/xml -q >/dev/null

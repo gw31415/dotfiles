@@ -1,4 +1,0 @@
-#!/usr/bin/env bash
-# CI の失敗を OCI の private な読み取り専用一覧に同期する。
-set -euo pipefail
-exec /usr/bin/python3 -IB "${BASH_SOURCE[0]%/*}/intake.py"

@@ -344,7 +344,7 @@ func reapLog(label string) string {
 
 // reapFor bounds how long the relay watches a session that rex_exec returned
 // from early; one still running after that, and every one a restart of the
-// relay dropped, is left to rex-reap (files/rex-reap.py on each Rex host).
+// relay dropped, is left to rex-reap (dotops rex-reap on each Rex host).
 const reapFor = 12 * time.Hour
 
 // reapWhenDone removes a session or tab that rex_exec stopped waiting for as

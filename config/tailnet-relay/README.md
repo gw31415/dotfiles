@@ -25,7 +25,7 @@ claude.ai のように tailnet に入っていないクライアントから、t
 
 ## Mac のスリープ (作業中は寝ない、寝ていたらリクエストの時に気づく)
 
-- `rex_exec` のスクリプト (`rexfiles.go` の `execScript`) は、最初に端末へ OSC 7501 `state=working:id=relay-<印>` を出す (自分の id の記録なので、中で動くプログラムの報告に上書きされない)。Mac の rex-dopa-monitor (`files/rex-dopa-monitor.py`) は、working の記録がある間 dopa でスリープを止める。Rex は端末のプロセスが終わると記録を消す。
+- `rex_exec` のスクリプト (`rexfiles.go` の `execScript`) は、最初に端末へ OSC 7501 `state=working:id=relay-<印>` を出す (自分の id の記録なので、中で動くプログラムの報告に上書きされない)。Mac の rex-dopa-monitor (`dotops awake-monitor`) は、working の記録がある間 dopa でスリープを止める。Rex は端末のプロセスが終わると記録を消す。
 - Mac では、rex-dopa-monitor が dopa を持ったうえでその id を `~/Library/Caches/rex-dopa-monitor/working` に載せたのを見てからコマンドを走らせる。10 秒で見えなければコマンドを走らせずに exit 125 で返す。
 - コマンドが終わっても、その端末のプロセスグループか端末に残ったプロセス (`&`・nohup) があれば、それが全部終わるまで端末を残して working を出し続ける。呼び出しは先に返り、残りの出力は `/tmp/rex_exec-<label>.log` に残る。
 - `-wake mac=iwd-homectl:wake-mac`: `rex`・`rex_exec`・`rex_file_read`・`rex_file_write` は、mac に届ける前に `rex whoami` で確かめる (6 秒)。答えなければ iwd-homectl の `wake-mac` (Pi が USB でキーを押す) を送り、45 秒まで待つ。それでも答えなければ何もせずにエラーを返す。
@@ -35,7 +35,7 @@ claude.ai のように tailnet に入っていないクライアントから、t
 
 - 対話を要しないコマンドは、ふだんは `session` を指定せず `rex_exec` で走らせる。PTY があっても対話用のページャーで待ち続けないよう、実行するコマンドに限り `GIT_PAGER=cat PAGER=cat` を既定にする。コマンド内での上書きはできる。対話作業は `rex` で開き、その作業の終了確認と出力保存の直後に、自分で開いたセッションだけを ID で閉じる。
 - `rex_exec` は、コマンドが終われば自分の端末 (セッションか、`session` を渡したときはタブ) を閉じる。閉じられなかったとき (呼び出しが取り消された、終わった直後に Mac が寝た) と、待ちきれずに返ったときは、relay の中の見張り (`reapWhenDone`) が終わりを待ち、出力を `/tmp/rex_exec-<label>.log` に残してから閉じる。Mac が寝て届かない間は、消えたと決めつけずに待ち続ける (12 時間まで)。
-- 見張りは relay の中にしか無いので、relay の再起動で消える。その取りこぼしと、`rex new` で開いたまま会話が消し忘れたものは、各 Rex ホストで 5 分ごとに動く rex-reap (`files/rex-reap.py`、OCI は systemd の timer、Mac は launchd の agent) が消す。ラベルが `claude-` のセッションのうち、どのペインも終わったものは 2 分、プロンプトのまま変わらないものは 60 分で消し、動いているものと `claude-` 以外には触らない。フォールバックは候補外の画面を取得しない。候補を消す前に画面を `~/.local/state/rex-reap/captures/<セッション UUID>.log` に所有者のみの権限で保存する。接頭辞は暫定の運用規約で、作成者を認証するものではない。
+- 見張りは relay の中にしか無いので、relay の再起動で消える。その取りこぼしと、`rex new` で開いたまま会話が消し忘れたものは、各 Rex ホストで 5 分ごとに動く rex-reap (`dotops rex-reap`、OCI は systemd の timer、Mac は launchd の agent) が消す。ラベルが `claude-` のセッションのうち、どのペインも終わったものは 2 分、プロンプトのまま変わらないものは 60 分で消し、動いているものと `claude-` 以外には触らない。フォールバックは候補外の画面を取得しない。候補を消す前に画面を `~/.local/state/rex-reap/captures/<セッション UUID>.log` に所有者のみの権限で保存する。接頭辞は暫定の運用規約で、作成者を認証するものではない。
 
 ## 道具
 

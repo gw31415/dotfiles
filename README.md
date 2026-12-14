@@ -86,30 +86,9 @@ mise は既存ファイルを上書きしない。まず `mise bootstrap --dry-r
 `mise trust ~/.config/mise/config.toml` の後に `mise bootstrap` を実行する。
 新しいマシンだけ `mise bootstrap --adopt` を使う。
 
-## `dot` Usage
+### macOS (nix-darwin) の切替
 
-`dot` のインターフェースは維持する。引数なしと `dot -h` は user-level 設定を
-適用し、`dot -d` は macOS の nix-darwin、`dot -a` は両方を適用する。
-`dot -u` は `flake.lock` だけを更新・コミットし、`dot -ua` はその後に
-両方を適用する。mise / pez / Homebrew の更新は `mise run update` を使う。
-
-```bash
-dot                 # user-level apply (mise bootstrap)
-dot --home          # 同上
-dot --darwin        # macOS system apply
-dot --all           # user-level + macOS system apply
-dot --update        # flake.lock のみ更新・コミット
-dot -ua             # lockfile 更新後に両方を apply
-dot sh <cmd>        # dotfiles ディレクトリで mise 管理環境を使い <cmd> を実行
-dot gc              # Nix garbage collection
-dot gc --aggressive # 全世代を削除してから Nix garbage collection
-```
-
-### macOS (nix-darwin) の切替・更新
-
-```bash
-dot -d
-# 直接実行する場合
+```sh
 sudo darwin-rebuild switch --flake ~/.config/mise
 ```
 

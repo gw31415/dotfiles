@@ -17,7 +17,7 @@ Mac・OCI・Pi の 3 台は、dotfiles（github.com/gw31415/dotfiles、public）
 
 | マシン | dotfiles の置き場所 | 読む module | 当て方 |
 |---|---|---|---|
-| mac（`amacbook`） | `~/.config/mise`（clone） | `config.toml` + `config.macos.toml` | `mise bootstrap`（= `dot`）、root の設定は `dot -d`（nix-darwin） |
+| mac（`amacbook`） | `~/.config/mise`（clone） | `config.toml` + `config.macos.toml` | `mise bootstrap`。root の設定は nix-darwin |
 | oci（`oci-ama-private-work`） | `~/.config/mise`（clone） | `config.toml` + `config.oci.toml` | `mise bootstrap`。system service は `config.oci.toml` 冒頭の手順で手で |
 | pi（`raspi-zerow`） | 置かない | — | Mac か OCI から `mise run pi:apply`（pyinfra。`pi/deploy.py`） |
 
@@ -69,7 +69,7 @@ module はマシンごとの git 管理外のファイル `miserc.local.toml`（
 4. **コミットして push する。** `git pull --rebase` してから `git push origin main`。push は当てる前でも後でもよいが、当てたまま push しない状態で作業を終えない。
 5. **各マシンに当てる。** マシンの clone を `git pull --ff-only` してから:
    - Mac・OCI: `mise bootstrap`。範囲を絞るなら `mise bootstrap dotfiles apply <パス>`・`mise bootstrap tools`・`mise bootstrap packages apply` など（Mac の全体の apply は macSKK のコピーで止まることがある）。
-   - Mac の nix-darwin: `dot -d`（`sudo darwin-rebuild switch`）。sudo にパスワードが要るので、Ama に頼む。
+   - Mac の nix-darwin: `sudo darwin-rebuild switch --flake ~/.config/mise`。sudo にパスワードが要るので、Ama に頼む。
    - OCI の system 層: 手順に書いたコマンドを `sudo` で実行する（OCI の sudo はパスワード不要。確認せず進めてよい）。
    - Pi: Mac か OCI で `mise run pi:apply -y`（claude.ai からは `rex_exec` の server `oci` か `mac`）。raspi-zerow 本体への SSH は Tailscale SSH の check で、ノードごとに確認が要る。切れていると止まるので、先に `ssh ama@raspi-zerow true` を流し、出た URL を Ama に承認してもらう。
 6. **確かめる。** もう一度 `--dry-run`（Pi は `pi:apply --dry`）して差分が無いこと。常駐なら `systemctl --user status dev.mise.<名前>` / `launchctl list | grep <名前>`。OCI の写しは `diff oci/<…> /etc/<…>`。そのうえで変えたものが実際に動くことを、当てたマシンの全部（Mac と OCI など）で見る。報告には、dotfiles だけから作り直せる（`--dry-run` の差分が無い）かを 1 行で書く。
