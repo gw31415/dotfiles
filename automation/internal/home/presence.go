@@ -13,6 +13,8 @@
 package home
 
 import (
+	"encoding/json"
+	"fmt"
 	"math"
 	"sync"
 	"sync/atomic"
@@ -26,6 +28,28 @@ type homePos struct {
 	Lon       float64 `json:"lon"`
 	AccuracyM float64 `json:"accuracy_m"`
 	Fixed     bool    `json:"fixed"`
+}
+
+func validCoords(lat, lon float64) bool {
+	return math.Abs(lat) <= 90 && math.Abs(lon) <= 180
+}
+
+// 設定と状態のどちらでも、座標の 0 と書き忘れ・null を区別する。
+func (h *homePos) UnmarshalJSON(b []byte) error {
+	var v struct {
+		Lat       *float64 `json:"lat"`
+		Lon       *float64 `json:"lon"`
+		AccuracyM float64  `json:"accuracy_m"`
+		Fixed     bool     `json:"fixed"`
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		return err
+	}
+	if v.Lat == nil || v.Lon == nil || !validCoords(*v.Lat, *v.Lon) {
+		return fmt.Errorf("home に緯度 (-90〜90) と経度 (-180〜180) が要る")
+	}
+	*h = homePos{Lat: *v.Lat, Lon: *v.Lon, AccuracyM: v.AccuracyM, Fixed: v.Fixed}
+	return nil
 }
 
 type location struct {
@@ -92,6 +116,8 @@ type View struct {
 	Region    *regionView   `json:"region"`
 }
 
+func tooFuture(t, now float64) bool { return t >= now+600 }
+
 func iso(t float64) string {
 	sec, frac := math.Modf(t)
 	return time.Unix(int64(sec), int64(frac*1e9)).Local().Format("2006-01-02T15:04:05-07:00")
@@ -119,6 +145,20 @@ func NewPresence(home *homePos, saved *presenceState, emit func(View)) *Presence
 	p := &Presence{s: presenceState{State: "away"}, emit: emit}
 	if saved != nil {
 		p.s = *saved
+		now := float64(time.Now().UnixNano()) / 1e9
+		if l := p.s.Location; l != nil && tooFuture(l.T, now) {
+			logf("保存した位置の時刻が未来なので捨てる: %g", l.T)
+			p.s.Location = nil
+		}
+		if r := p.s.Region; r != nil && tooFuture(r.T, now) {
+			logf("保存した Region の時刻が未来なので捨てる: %g", r.T)
+			p.s.Region = nil
+		}
+		if p.s.Since != nil {
+			if t, ok := epoch(*p.s.Since); !ok || tooFuture(t, now) {
+				p.s.Since = nil
+			}
+		}
 	}
 	if home != nil {
 		p.s.Home = &homePos{Lat: home.Lat, Lon: home.Lon, Fixed: true}
@@ -176,6 +216,9 @@ func (p *Presence) send(events []string) {
 
 // Location は位置 (t は端末の時刻、vel は km/h)。
 func (p *Presence) Location(lat, lon float64, acc *float64, t float64, vel *float64) {
+	if !validCoords(lat, lon) {
+		return
+	}
 	p.mu.Lock()
 	if old := p.s.Location; old != nil && t < old.T {
 		p.mu.Unlock()

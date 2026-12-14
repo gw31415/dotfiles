@@ -5,8 +5,17 @@ restart_file="$HOME/.local/state/dotfiles/neoskkd-restart"
 with_neoskkd_lock() (
   lock="$restart_file.lock"
   mkdir -p "${lock%/*}" || return 1
+  if [ -L "$lock" ] || { [ -e "$lock" ] && [ ! -f "$lock" ]; }; then
+    echo "$lock は通常のファイルではない" >&2
+    return 1
+  fi
   if command -v flock >/dev/null 2>&1; then
-    exec 9>"$lock"
+    # 切り詰めずに開き、開いたものも同じ通常ファイルか確かめる。
+    exec 9>>"$lock"
+    if [ -L "$lock" ] || [ ! -f /dev/fd/9 ] || [ ! "$lock" -ef /dev/fd/9 ]; then
+      echo "$lock が入れ替わった" >&2
+      return 1
+    fi
     flock 9 || return 1
   else
     # Mac など。強制終了で残ったときも待ち続けない。
@@ -30,6 +39,32 @@ mark_neoskkd_restart() {
   touch "$restart_file"
 }
 
+# 未登録なら何もしない。マネージャーに届かなければ、配置だけ済んだことを知らせる。
+service_warning() {
+  echo "warning: $1 の状態を確認できない。常駐への反映は未確認" >&2
+}
+
+launch_agent_info() {
+  info=$(launchctl print "$1" 2>&1) && return 0
+  case "$info" in
+    *"Could not find service"*) ;;
+    *) service_warning "$1" ;;
+  esac
+  return 1
+}
+
+unit_registered() {
+  load=$(systemctl --user show -p LoadState --value "$1") || {
+    service_warning "$1"
+    return 1
+  }
+  case "$load" in
+    loaded) return 0 ;;
+    not-found) return 1 ;;
+    *) service_warning "$1"; return 1 ;;
+  esac
+}
+
 start_service() (
   unit=dev.mise.$1
   restart=0
@@ -37,7 +72,7 @@ start_service() (
   case "$(uname -s)" in
     Darwin)
       agent="gui/$(id -u)/$unit"
-      info=$(launchctl print "$agent" 2>/dev/null) || return 0
+      launch_agent_info "$agent" || return 0
       if [ "$restart" = 1 ]; then
         launchctl kickstart -k "$agent" || return 1
       elif ! printf '%s\n' "$info" | grep -Eq '^[[:space:]]*state = running$'; then
@@ -47,14 +82,17 @@ start_service() (
       fi
       ;;
     Linux)
-      systemctl --user cat "$unit" >/dev/null 2>&1 || return 0
+      unit_registered "$unit" || return 0
       # relay は claude.ai からの入り口。版が変わっても起こし直さない。
       if [ "$restart" = 1 ]; then
         action=restart
       elif systemctl --user is-active --quiet "$unit"; then
         return 0
-      else
+      elif [ "$?" = 3 ]; then
         action=start
+      else
+        service_warning "$unit"
+        return 0
       fi
       systemctl --user reset-failed "$unit" 2>/dev/null || :
       systemctl --user "$action" "$unit" || return 1

@@ -1,11 +1,21 @@
 # 実体のパス・mtime・引数が違うシェルが同時に起動しても、互いの初期化コードを読まないようにする。
-# キーは外部コマンドを起こさずに作る (sha256sum などを呼ぶと 1 回 5 ms ほどかかる)。
+# 短いキーは外部コマンドを起こさずに作る (sha256sum などを呼ぶと 1 回 5 ms ほどかかる)。
 function __dotfiles_init_path -a name exe
     set -l bin (path resolve $exe); or return 1
+    # shim の mtime はツールを更新しても変わらない。
+    test (path basename "$bin") = mise; and return 1
     set -l mtime (path mtime $bin); or return 1
-    set -l key (string escape --style=var -- (string join ' ' -- $bin $mtime $argv[3..]))
-    # ファイル名の上限 (255 バイト) を越えないよう、後ろ (版と mtime と引数) を残して縮める。
-    set key (string sub -s -180 -- $key)
+    set -l raw (string join ' ' -- $bin $mtime $argv[3..])
+    set -l key (string escape --style=var -- "$raw")
+    # ファイル名の上限 (255 バイト) を越えそうなときだけ、パスの先頭も含めてハッシュにする。
+    if test (string length -- "$key") -gt 180
+        set -l hash sha256sum
+        if not command -q sha256sum
+            set hash shasum -a 256
+        end
+        set -l sum (printf %s "$raw" | command $hash); or return 1
+        set key (string match -r '^[0-9a-f]{64}' -- "$sum"); or return 1
+    end
     echo ~/.cache/fish/init/$name.$key.fish
 end
 

@@ -166,7 +166,7 @@ func notify(statePath string, use int, avail uint64, limit int, stdout, stderr i
 		return true
 	}
 
-	// 平常を確認済みなら毎時 GitHub に聞かない。状態が無いときだけ題で探し直す。
+	// 平常を確認済みなら毎時 GitHub に聞かない。逼迫したら作る前に題で探し直す。
 	if st.Issue == 0 && st.Normal && use < limit {
 		return 0
 	}
@@ -182,7 +182,8 @@ func notify(statePath string, use int, avail uint64, limit int, stdout, stderr i
 		if v.State == "CLOSED" {
 			st.Issue = 0
 		}
-	} else if !st.Normal {
+	}
+	if st.Issue == 0 {
 		st.Issue, err = findOpen(stderr)
 		if err != nil {
 			fmt.Fprintln(stderr, "disk-tidy:", err)

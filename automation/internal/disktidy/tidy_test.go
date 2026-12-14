@@ -65,7 +65,7 @@ echo "$2" >> "$HOME/calls"
 case "$2" in
   list) [ "$RESULT" != fail ] || exit 1; echo "$RESULT" ;;
   create) echo https://example.org/issues/42 ;;
-  view) echo '{"state":"OPEN"}' ;;
+  view) printf '{"state":"%s"}\n' "${STATE:-OPEN}" ;;
   close) echo closed ;;
 esac
 `
@@ -91,17 +91,17 @@ esac
 	t.Setenv("RESULT", "[[]]")
 	check(40, 0, "list\n")
 	check(40, 0, "")
-	check(95, 1, "create\n")
+	check(95, 1, "list\ncreate\n")
 	check(95, 1, "view\n")
 	check(40, 0, "view\nclose\n")
 	check(40, 0, "")
-	if err := os.Remove(statePath); err != nil {
-		t.Fatal(err)
-	}
 	var first strings.Builder
 	for i := 1; i <= 100; i++ {
 		fmt.Fprintf(&first, `{"number":%d,"title":"ほかの失敗"},`, i)
 	}
 	t.Setenv("RESULT", `[[`+strings.TrimSuffix(first.String(), ",")+`],[{"number":101,"title":"`+title+`"}]]`)
-	check(40, 0, "list\nclose\n")
+	check(95, 1, "list\n")
+	t.Setenv("STATE", "CLOSED")
+	check(95, 1, "view\nlist\n")
+	check(40, 0, "view\nlist\nclose\n")
 }

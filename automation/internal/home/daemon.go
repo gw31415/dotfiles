@@ -129,6 +129,22 @@ func piRunner(base []string, dry bool) func(args ...string) ([]byte, bool) {
 	}
 }
 
+// outside では続く 2 時間の気温を使う。
+func (f *forecast) valid() bool {
+	if len(f.Time) < 2 || len(f.Time) != len(f.Temp) {
+		return false
+	}
+	var prev time.Time
+	for i, s := range f.Time {
+		t, err := time.Parse("2006-01-02T15:00", s)
+		if err != nil || (i > 0 && t.Sub(prev) != time.Hour) || f.Temp[i] == nil {
+			return false
+		}
+		prev = t
+	}
+	return true
+}
+
 // fetchWeather は Open-Meteo の予報 (今日と明日、1 時間ごと)。1 時間は状態に覚えて使い回す。
 // 取れなかったら 10 分は取りにいかない (1 回の adjust で何度も呼ばれ、そのたびに 15 秒待つため)。
 var weatherFailed time.Time
@@ -141,7 +157,7 @@ func fetchWeather(st *rulesState, home *homePos) *forecast {
 	lat, lon := fmt.Sprintf("%.2f", home.Lat), fmt.Sprintf("%.2f", home.Lon)
 	place := lat + "," + lon
 	w := st.Weather
-	if w != nil && w.Place != place {
+	if w != nil && (w.Place != place || !w.valid()) {
 		w = nil
 	}
 	now := float64(time.Now().Unix())
@@ -177,8 +193,14 @@ func fetchWeather(st *rulesState, home *homePos) *forecast {
 		logf("天気を読めない: %v", err)
 		return w
 	}
-	st.Weather = &forecast{Place: place, Fetched: now, Time: body.Hourly.Time, Temp: body.Hourly.Temp, West: body.Hourly.West}
-	return st.Weather
+	next := &forecast{Place: place, Fetched: now, Time: body.Hourly.Time, Temp: body.Hourly.Temp, West: body.Hourly.West}
+	if !next.valid() {
+		weatherFailed = time.Now()
+		logf("天気の時刻と気温が揃っていない")
+		return w
+	}
+	st.Weather = next
+	return next
 }
 
 // loadRules は rules.json と状態を毎回読み直す (手で直したものを次のイベント・時刻から効かせる)。
@@ -199,14 +221,23 @@ func loadRules() (RulesConfig, *rulesState, error) {
 	if err := readJSON(rulesStatePath, st); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return RulesConfig{}, nil, fmt.Errorf("ルールの状態を読めない: %w", err)
 	}
+	now := float64(time.Now().UnixNano()) / 1e9
+	if st.Last != nil && tooFuture(st.Last.T, now) {
+		logf("保存したルールの位置の時刻が未来なので捨てる: %g", st.Last.T)
+		st.Last = nil
+	}
+	if st.DistanceArrival != nil && tooFuture(*st.DistanceArrival, now) {
+		st.DistanceArrival = nil
+	}
 	return c, st, nil
 }
 
-// runRules はイベント 1 件か定時の処理 (v が nil) を行う。読めなかった状態は上書きしない。
-func runRules(p *Presence, dry bool, v *View, at time.Time) error {
+// runRules はイベント 1 件か定時の処理 (v が nil) を行い、点灯の再試行の期限を返す。
+// 読めなかった状態は上書きしない。
+func runRules(p *Presence, dry bool, v *View, at time.Time) (float64, error) {
 	c, st, err := loadRules()
 	if err != nil {
-		return err
+		return 0, err
 	}
 	// 待っているあいだに在宅状態が変わるので、イベントの写しではなく今の状態で判定する。
 	cur := p.saved()
@@ -215,17 +246,24 @@ func runRules(p *Presence, dry bool, v *View, at time.Time) error {
 		weather: func() *forecast { return fetchWeather(st, cur.Home) },
 	}
 	now := float64(at.UnixNano()) / 1e9
+	event := ruleEvent{Event: "sync", State: cur.State, Since: cur.Since, Location: cur.view("").Location}
+	if cur.Region != nil && !cur.Region.Inside {
+		event.LeaveT = &cur.Region.T
+	}
 	if v != nil {
-		r.handle(ruleEvent{v.Event, cur.State, cur.Since, v.Location}, now)
+		if v.Event != "sync" {
+			event.Event, event.Location = v.Event, v.Location
+		}
+		r.handle(event, now)
 	} else if t := at.In(jst); t.Hour() == 6 && t.Minute() < 30 {
-		r.morning(cur.State, now)
+		r.morning(event, now)
 	} else {
-		r.tick(cur.State, now)
+		r.tick(event, now)
 	}
 	if err := statefile.WriteJSON(expand(rulesStatePath), st); err != nil {
-		return fmt.Errorf("ルールの状態を残せない: %w", err)
+		return 0, fmt.Errorf("ルールの状態を残せない: %w", err)
 	}
-	return nil
+	return st.PendingLights.Until, nil
 }
 
 // hub は GET /presence/events でつないでいる相手に配る。読まない相手は切る。
@@ -332,6 +370,7 @@ func handler(cfg Config, p *Presence, h *hub) http.Handler {
 		}
 	})
 	mux.HandleFunc("POST /owntracks", func(w http.ResponseWriter, r *http.Request) {
+		received := float64(time.Now().UnixNano()) / 1e9
 		b, err := io.ReadAll(io.LimitReader(r.Body, 1<<16))
 		var raw any = map[string]any{}
 		if err != nil || (len(bytes.TrimSpace(b)) > 0 && json.Unmarshal(b, &raw) != nil) {
@@ -353,8 +392,13 @@ func handler(cfg Config, p *Presence, h *hub) http.Handler {
 			}
 			return nil
 		}
-		t := float64(time.Now().UnixNano()) / 1e9
+		t := received
 		if v := num("tst"); v != nil && *v != 0 {
+			if tooFuture(*v, t) {
+				logf("OwnTracks の tst が未来なので捨てる: %g", *v)
+				writeJSON(w, []any{})
+				return
+			}
 			t = *v
 		}
 		typ := str("_type")
@@ -516,11 +560,24 @@ func serveOn(ctx context.Context, ln net.Listener, cfg Config, saved *presenceSt
 	rulesDone := make(chan struct{})
 	go func() {
 		defer close(rulesDone)
-		handle := func(v *View, at time.Time) {
-			rulesErr = runRules(p, dry, v, at)
-			if rulesErr != nil {
-				logf("%v", rulesErr)
+		var retry <-chan time.Time
+		var until float64
+		handle := func(v *View) {
+			deadline, err := runRules(p, dry, v, time.Now())
+			rulesErr = err
+			if err != nil {
+				logf("%v", err)
+			} else {
+				until = deadline
 			}
+			// 帰宅後に通知が止まっても、点灯に失敗したあいだだけ 1 分ごとにやり直す。
+			retry = nil
+			if until > float64(time.Now().UnixNano())/1e9 {
+				retry = time.After(time.Minute)
+			}
+		}
+		if saved != nil {
+			handle(&View{Event: "sync"})
 		}
 		timer := time.NewTimer(time.Until(nextTick(time.Now())))
 		defer timer.Stop()
@@ -530,12 +587,16 @@ func serveOn(ctx context.Context, ln net.Listener, cfg Config, saved *presenceSt
 				if !ok {
 					return
 				}
-				handle(&v, time.Now())
-			case at := <-timer.C:
+				handle(&v)
+			case <-retry:
+				if ctx.Err() == nil {
+					handle(&View{Event: "sync"})
+				}
+			case <-timer.C:
 				if ctx.Err() != nil {
 					continue
 				}
-				handle(nil, at)
+				handle(nil)
 				timer.Reset(time.Until(nextTick(time.Now())))
 			}
 		}
@@ -594,7 +655,11 @@ func plan(stdout io.Writer) error {
 	}
 	r := &Rules{c: rc, st: rs, home: home, log: func(string) {}}
 	r.weather = func() *forecast { return fetchWeather(rs, home) }
-	for _, l := range r.plan(float64(time.Now().Unix())) {
+	lines := r.plan(float64(time.Now().Unix()))
+	if len(lines) == 0 {
+		return errors.New("現在の時刻に使える気温の予報が無い")
+	}
+	for _, l := range lines {
 		fmt.Fprintln(stdout, l)
 	}
 	return nil

@@ -300,9 +300,10 @@ func TestLeaveWithOldLocationAtHome(t *testing.T) {
 
 func TestMorning(t *testing.T) {
 	x := newFake(t)
-	x.r.morning("away", at(5, 6, 0))
+	x.r.morning(ruleEvent{State: "away"}, at(5, 6, 0))
 	eq(t, len(x.sent), 0)
-	x.r.morning("home", at(5, 6, 0))
+	x.st.Phase = "in"
+	x.r.morning(ruleEvent{State: "home"}, at(5, 6, 0))
 	eq(t, x.sent, []string{"mainlight on", "lamp on"})
 }
 
@@ -429,7 +430,7 @@ func TestRunRulesReadFailure(t *testing.T) {
 		t.Helper()
 		write(rulesStatePath, state)
 		for _, v := range []*View{{Event: "region"}, nil} {
-			if err := runRules(p, false, v, time.Now()); err == nil {
+			if _, err := runRules(p, false, v, time.Now()); err == nil {
 				t.Fatal("読み込み失敗を見逃した")
 			}
 		}
@@ -450,7 +451,7 @@ func TestRunRulesReadFailure(t *testing.T) {
 	check(`{"phase":"in","goal":{"heat":"?"}}`)
 	check(`{"phase":"in","goal":{"heat":null}}`)
 	write(rulesStatePath, `{"phase":"in"}`)
-	if err := runRules(p, false, &View{Event: "region"}, time.Now()); err != nil {
+	if _, err := runRules(p, false, &View{Event: "region"}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	b, err := os.ReadFile(expand("~/sent"))
@@ -511,7 +512,7 @@ func TestRetryLeave(t *testing.T) {
 	x.r.handle(ruleEvent{State: "away"}, now)
 	eq(t, x.st.PendingOff, pendingOff{Aircon: true, Lamp: true})
 	x.r.run = x.run
-	x.r.tick("away", now+1800)
+	x.r.tick(ruleEvent{State: "away"}, now+1800)
 	x.r.handle(ruleEvent{State: "away"}, now+1900)
 	eq(t, x.sent, []string{"aircon off", "lamp off"})
 	x.st.PendingOff = pendingOff{Lamp: true}
@@ -535,7 +536,7 @@ func TestRetryArrival(t *testing.T) {
 		eq(t, x.st.PendingArrival, true)
 		x.r.run = x.run
 		if fail == "status" {
-			x.r.tick("home", now+1800)
+			x.r.tick(ruleEvent{State: "home"}, now+1800)
 		} else {
 			x.r.handle(ruleEvent{State: "home"}, now+60)
 		}
@@ -551,8 +552,86 @@ func TestWeatherPlace(t *testing.T) {
 	old := weatherFailed
 	defer func() { weatherFailed = old }()
 	weatherFailed = time.Now()
-	st := &rulesState{Weather: &forecast{Place: "35.00,139.00"}}
+	st := &rulesState{Weather: sky(8, nil)}
+	st.Weather.Place = "35.00,139.00"
 	if fetchWeather(st, &homePos{Lat: 35, Lon: 139}) != st.Weather || fetchWeather(st, &homePos{Lat: 36, Lon: 139}) != nil {
 		t.Fatal("別の地点の予報を使った")
+	}
+}
+
+func TestDistanceArrivalLeave(t *testing.T) {
+	now := at(4, 19, 0)
+	for _, why := range []string{"leave", "distance", "wifi"} {
+		x := newFake(t)
+		x.r.handle(ev("location", "away", 50, now, ""), now)
+		x.sent = nil
+		x.r.handle(ev("location", "away", 30, now+30, ""), now+30)
+		x.r.tick(ruleEvent{State: "away", LeaveT: f(now - 30)}, now+60)
+		x.r.handle(ev("location", "away", x.r.c.CancelM-1, now+90, ""), now+90)
+		eq(t, len(x.sent), 0)
+		eq(t, x.st.Phase, "in")
+		switch why {
+		case "leave":
+			x.r.handle(ruleEvent{Event: "region", State: "away", LeaveT: f(now + 120)}, now+120)
+		case "distance":
+			x.r.handle(ev("location", "away", x.r.c.CancelM, now+120, ""), now+120)
+		case "wifi":
+			x.r.handle(ruleEvent{Event: "wifi", State: "home"}, now+120)
+			eq(t, x.st.DistanceArrival, (*float64)(nil))
+			x.r.handle(ruleEvent{State: "away"}, now+180)
+		}
+		eq(t, x.sent, []string{"aircon off", "mainlight off", "lamp off"})
+	}
+}
+
+func TestRetryArrivalLights(t *testing.T) {
+	now := at(4, 19, 0)
+	for _, delay := range []float64{599, 600} {
+		x := newFake(t)
+		x.r.run = func(args ...string) ([]byte, bool) {
+			if args[0] == "lamp" || args[0] == "aircon" {
+				return nil, false
+			}
+			return x.run(args...)
+		}
+		x.r.handle(ev("location", "away", 50, now, ""), now)
+		eq(t, x.sent, []string{"mainlight on"})
+		eq(t, x.st.PendingLights, pendingLights{Lamp: true, Until: now + 600})
+		x.r.run = x.run
+		x.sent = nil
+		x.r.handle(ev("location", "away", 30, now+delay, ""), now+delay)
+		eq(t, x.st.PendingLights, pendingLights{})
+		eq(t, x.st.PendingArrival, false)
+		eq(t, strings.Contains(strings.Join(x.sent, ","), "lamp on"), delay < 600)
+		eq(t, x.ac.Power, "on")
+	}
+}
+
+func TestReconcilePresence(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	now := time.Date(2026, 12, 4, 19, 0, 0, 0, jst)
+	for _, v := range []*View{nil, {Event: "sync"}} {
+		p := NewPresence(nil, &presenceState{State: "away"}, nil)
+		writeHomeFile(t, rulesStatePath, `{"phase":"in"}`)
+		writeHomeFile(t, rulesConfigPath, `{`)
+		if _, err := runRules(p, true, &View{Event: "region"}, now); err == nil {
+			t.Fatal("壊れたルールを読んだ")
+		}
+		writeHomeFile(t, rulesConfigPath, `{}`)
+		check := func(phase string) {
+			t.Helper()
+			if _, err := runRules(p, true, v, now); err != nil {
+				t.Fatal(err)
+			}
+			var st rulesState
+			if err := readJSON(rulesStatePath, &st); err != nil {
+				t.Fatal(err)
+			}
+			eq(t, st.Phase, phase)
+			eq(t, st.AC.present, true)
+		}
+		check("out")
+		p.Region("enter", 100)
+		check("in")
 	}
 }

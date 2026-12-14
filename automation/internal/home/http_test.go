@@ -2,12 +2,14 @@ package home
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestHTTP(t *testing.T) {
@@ -96,7 +98,7 @@ func TestConfigAuth(t *testing.T) {
 
 func TestPlanHome(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	writeHomeFile(t, "~/.local/state/home-presence.json", `{"home":{"lat":1}}`)
+	writeHomeFile(t, "~/.local/state/home-presence.json", `{"home":{"lat":1,"lon":0}}`)
 	writeHomeFile(t, configPath, `{"state_file":"~/other"}`)
 	if _, err := planHome(); err == nil {
 		t.Fatal("既定の位置を使った")
@@ -105,14 +107,83 @@ func TestPlanHome(t *testing.T) {
 	if _, err := planHome(); err == nil {
 		t.Fatal("壊れた状態を見逃した")
 	}
-	writeHomeFile(t, "~/other", `{"state":"away","home":{"lat":2}}`)
+	writeHomeFile(t, "~/other", `{"state":"away","home":{"lat":2,"lon":0}}`)
 	pos, err := planHome()
 	if err != nil || pos.Lat != 2 {
 		t.Fatal(pos, err)
 	}
-	writeHomeFile(t, configPath, `{"state_file":"~/other","home":{"lat":3}}`)
+	writeHomeFile(t, configPath, `{"state_file":"~/other","home":{"lat":3,"lon":0}}`)
 	pos, err = planHome()
 	if err != nil || pos.Lat != 3 || !pos.Fixed {
 		t.Fatal(pos, err)
+	}
+}
+
+func TestHomeCoordinates(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	for _, body := range []string{
+		`{"home":{"lat":35}}`, `{"home":{"lat":null,"lon":139}}`, `{"home":{"lat":35,"lon":null}}`,
+		`{"home":{"lat":-91,"lon":0}}`, `{"home":{"lat":0,"lon":181}}`,
+	} {
+		writeHomeFile(t, configPath, body)
+		if _, err := loadConfig(); err == nil {
+			t.Fatal(body)
+		}
+		writeHomeFile(t, configPath, `{}`)
+		writeHomeFile(t, "~/.local/state/home-presence.json", body)
+		if _, err := planHome(); err == nil {
+			t.Fatal(body)
+		}
+	}
+}
+
+func TestFutureTimestamp(t *testing.T) {
+	eq(t, tooFuture(1600, 1000), true)
+	eq(t, tooFuture(1599, 1000), false)
+	const bad = 1800000000000
+	p := NewPresence(nil, &presenceState{State: "away", Region: &region{T: bad}, Location: &location{T: bad}}, nil)
+	h := handler(Config{Users: map[string]string{"u": "p"}, Region: "家"}, p, &hub{})
+	post := func(ts string) {
+		req := httptest.NewRequest("POST", "/owntracks", strings.NewReader(`{"_type":"transition","desc":"家","event":"enter","lat":35,"lon":139,"tst":`+ts+`}`))
+		req.SetBasicAuth("u", "p")
+		res := httptest.NewRecorder()
+		h.ServeHTTP(res, req)
+		eq(t, res.Code, 200)
+		eq(t, res.Body.String(), "[]\n")
+	}
+	post("1800000000000")
+	eq(t, p.saved(), presenceState{State: "away"})
+	post("100")
+	eq(t, p.saved().Location.T, 100.0)
+	eq(t, p.saved().Region.T, 100.0)
+	eq(t, p.saved().State, "home")
+}
+
+type emptyWeather struct{}
+
+func (emptyWeather) RoundTrip(*http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("{}"))}, nil
+}
+
+func TestMissingForecast(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	old, failed := http.DefaultTransport, weatherFailed
+	defer func() { http.DefaultTransport, weatherFailed = old, failed }()
+	http.DefaultTransport, weatherFailed = emptyWeather{}, time.Time{}
+	w := sky(8, nil)
+	w.Place = "35.68,139.77"
+	st := &rulesState{Weather: w}
+	if fetchWeather(st, tokyo) != w || st.Weather != w {
+		t.Fatal("空の予報で上書きした")
+	}
+	w.Temp = w.Temp[:1]
+	if w.valid() {
+		t.Fatal("時刻と気温の数が合わない")
+	}
+	writeHomeFile(t, configPath, `{"home":{"lat":0,"lon":0}}`)
+	var stderr strings.Builder
+	eq(t, Run([]string{"plan"}, nil, io.Discard, &stderr), 1)
+	if !strings.Contains(stderr.String(), "予報") {
+		t.Fatal(stderr.String())
 	}
 }

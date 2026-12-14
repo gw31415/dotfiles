@@ -245,7 +245,7 @@ build() ( # <名前> <ディレクトリ> <CGO_ENABLED> <go build の引数...>
   fi
 )
 install_service() {
-  if cmp -s "$tmp/$name" "$dest/$name"; then
+  if [ -x "$dest/$name" ] && cmp -s "$tmp/$name" "$dest/$name"; then
     echo "$dest/$name は変わらない"
   else
     if [ "$name" = neoskkd ]; then mark_neoskkd_restart || return 1; fi

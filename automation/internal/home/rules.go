@@ -8,6 +8,8 @@ package home
 //	着いた:   state が home、または家から arrive_m 以内の位置 → 暗ければ (日の入り後) 照明と Hue をつける。
 //	          距離で着いたとみるのは、その位置が最後に state が変わったときより新しいときだけ
 //	          (出かけた直後に、出る前の家の中の位置で「着いた」としない)。
+//	          距離だけで着いたあとは、新しい leave か cancel_m 以上離れた位置が届くまで away を無視する。
+//	          帰宅時につかなかった照明は 10 分間だけ再試行する。
 //	朝:       6 時に在宅 (state が home) なら照明と Hue をつける。
 //
 // エアコンは「部屋の下のほう (座った高さ) の温度」をモデルで予測し、それが目標になるように決める。
@@ -219,21 +221,29 @@ type pendingOff struct {
 	Lamp      bool `json:"lamp,omitempty"`
 }
 
+type pendingLights struct {
+	Mainlight bool    `json:"mainlight,omitempty"`
+	Lamp      bool    `json:"lamp,omitempty"`
+	Until     float64 `json:"until"`
+}
+
 // rulesState は ~/.local/state/home-rules.json。
 type rulesState struct {
-	PendingOff     pendingOff   `json:"pending_off,omitzero"`
-	PendingArrival bool         `json:"pending_arrival,omitempty"`
-	Phase          string       `json:"phase,omitempty"`
-	Last           *lastPos     `json:"last,omitempty"`
-	AC             acOwner      `json:"ac,omitzero"` // "rules" (ルールがつけた) / "user" (もうついていた)
-	ACD            *float64     `json:"ac_d,omitempty"`
-	Checked        float64      `json:"checked,omitempty"`
-	Set            *int         `json:"set,omitempty"`
-	SetT           *float64     `json:"set_t,omitempty"`
-	CeilCorr       *ceilCorr    `json:"ceil_corr,omitempty"`
-	Ceil           temperatures `json:"ceil,omitempty"`
-	Goal           temperatures `json:"goal,omitempty"`
-	Weather        *forecast    `json:"weather,omitempty"`
+	DistanceArrival *float64      `json:"distance_arrival,omitempty"` // 距離だけで着いたとみた位置の時刻
+	PendingLights   pendingLights `json:"pending_lights,omitzero"`
+	PendingOff      pendingOff    `json:"pending_off,omitzero"`
+	PendingArrival  bool          `json:"pending_arrival,omitempty"`
+	Phase           string        `json:"phase,omitempty"`
+	Last            *lastPos      `json:"last,omitempty"`
+	AC              acOwner       `json:"ac,omitzero"` // "rules" (ルールがつけた) / "user" (もうついていた)
+	ACD             *float64      `json:"ac_d,omitempty"`
+	Checked         float64       `json:"checked,omitempty"`
+	Set             *int          `json:"set,omitempty"`
+	SetT            *float64      `json:"set_t,omitempty"`
+	CeilCorr        *ceilCorr     `json:"ceil_corr,omitempty"`
+	Ceil            temperatures  `json:"ceil,omitempty"`
+	Goal            temperatures  `json:"goal,omitempty"`
+	Weather         *forecast     `json:"weather,omitempty"`
 }
 
 // acStatus は Pi の aircon status の返事。
@@ -250,6 +260,7 @@ type ruleEvent struct {
 	State    string
 	Since    *string
 	Location *locationView
+	LeaveT   *float64
 }
 
 var jst = time.FixedZone("JST", 9*3600)
@@ -598,9 +609,22 @@ func (r *Rules) plan(t0 float64) []string {
 	return out
 }
 
-func (r *Rules) lights(on string) {
-	r.run("mainlight", on)
-	r.run("lamp", on)
+func (r *Rules) arriveLights() {
+	p := &r.st.PendingLights
+	if r.now < p.Until {
+		if p.Mainlight {
+			_, ok := r.run("mainlight", "on")
+			p.Mainlight = !ok
+		}
+		if p.Lamp {
+			_, ok := r.run("lamp", "on")
+			p.Lamp = !ok
+		}
+		if p.Mainlight || p.Lamp {
+			return
+		}
+	}
+	*p = pendingLights{}
 }
 
 // 出かけたときに消せなかったものだけ残す。帰宅前の起動と停止がぶつからないようにする。
@@ -627,25 +651,29 @@ func (r *Rules) arriveAC() {
 	r.st.AC = acOwner{present: true}
 }
 
-func (r *Rules) tick(state string, now float64) {
-	r.now = now
-	if state == "away" && r.st.Phase == "out" && r.st.PendingOff != (pendingOff{}) {
-		r.turnOff()
-	} else if state == "home" && r.st.Phase == "in" && r.st.PendingArrival {
-		r.arriveAC()
-	} else {
+// 定時にも出入りを照合する。ルールを読めないあいだに在宅状態だけが変わることがある。
+func (r *Rules) tick(v ruleEvent, now float64) {
+	st := r.st
+	phase := st.Phase
+	pending := st.PendingOff != (pendingOff{}) || st.PendingArrival
+	r.handle(v, now)
+	if !pending && (phase == "" || phase == st.Phase) {
 		r.adjust(now)
 	}
 }
 
-func (r *Rules) morning(state string, now float64) {
-	r.tick(state, now)
-	if state != "home" {
+func (r *Rules) morning(v ruleEvent, now float64) {
+	arriving := r.st.Phase == "out" && v.State == "home" && r.dark(now)
+	r.tick(v, now)
+	if v.State != "home" {
 		r.log("朝: 出かけているので照明はつけない")
 		return
 	}
-	r.log("朝: 在宅なので照明と Hue をつける")
-	r.lights("on")
+	if !arriving {
+		r.log("朝: 在宅なので照明と Hue をつける")
+		r.run("mainlight", "on")
+		r.run("lamp", "on")
+	}
 }
 
 func (r *Rules) handle(v ruleEvent, now float64) {
@@ -674,7 +702,7 @@ func (r *Rules) handle(v ruleEvent, now float64) {
 
 	// 近づく速さ (家までの距離の縮み方、m/s。正なら近づいている)
 	var speed *float64
-	if v.Event == "location" && d != nil && lt != nil {
+	if (v.Event == "location" || v.Event == "sync") && d != nil && lt != nil {
 		prev := st.Last
 		if prev != nil && *lt <= prev.T {
 			// 古い位置は使わない。出入りと保留中の操作は今の在宅状態で判定する。
@@ -690,7 +718,18 @@ func (r *Rules) handle(v ruleEvent, now float64) {
 	}
 
 	if st.Phase == "in" {
-		if v.State == "away" {
+		// 距離で着いても state は away のまま。leave が続くと Since も変わらない。
+		if v.State == "home" {
+			st.DistanceArrival = nil
+		}
+		left := v.State == "away"
+		if t := st.DistanceArrival; t != nil {
+			left = (v.LeaveT != nil && *v.LeaveT > *t) ||
+				(lt != nil && *lt > *t && d != nil && *d >= c.CancelM)
+		}
+		if left {
+			st.DistanceArrival = nil
+			st.PendingLights = pendingLights{}
 			st.Phase = "out"
 			dist := "?"
 			if d != nil {
@@ -700,14 +739,17 @@ func (r *Rules) handle(v ruleEvent, now float64) {
 			st.PendingArrival = false
 			st.PendingOff = pendingOff{Aircon: true, Mainlight: true, Lamp: true}
 			r.turnOff()
-		} else if st.PendingArrival && v.State == "home" {
-			r.arriveAC()
+		} else {
+			r.arriveLights()
+			if st.PendingArrival {
+				r.arriveAC()
+			}
 		}
 		return
 	}
 
 	// 距離で着いたとみるのは、最後に state が変わったあとの位置だけ
-	fresh := lt != nil
+	fresh := lt != nil && (v.LeaveT == nil || *lt > *v.LeaveT)
 	if fresh && v.Since != nil {
 		if since, ok := epoch(*v.Since); ok {
 			fresh = *lt > since
@@ -716,10 +758,14 @@ func (r *Rules) handle(v ruleEvent, now float64) {
 	arrived := v.State == "home" || (fresh && d != nil && acc <= 100 && *d <= c.ArriveM)
 	if arrived {
 		st.Phase = "in"
+		if v.State != "home" {
+			st.DistanceArrival = lt
+		}
 		st.PendingOff = pendingOff{}
 		if r.dark(now) {
 			r.log("着いた: 暗いので照明と Hue をつける")
-			r.lights("on")
+			st.PendingLights = pendingLights{Mainlight: true, Lamp: true, Until: now + 600}
+			r.arriveLights()
 		}
 		if st.AC.owner == "" {
 			r.arriveAC()

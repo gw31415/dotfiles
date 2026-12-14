@@ -5,13 +5,13 @@ vim.loader.enable()
 local rsplug_init = vim.fn.expand '~/.cache/rsplug/init.lua'
 if vim.uv.fs_stat(rsplug_init) then
     dofile(rsplug_init)
+
+    -- WORKAROUND: rsplug.nvim#80 までのつなぎ。emmylua_ls に今の世代のプラグインだけを読ませる
+    -- (lua/workarounds/emmylua_library.lua)。#80 が入ったら、そのファイルの「消すとき」に従ってこの行も消す
+    require 'workarounds.emmylua_library'.setup()
 else
     vim.notify('rsplug の init.lua がまだ無い。`rsplug` を実行して作る', vim.log.levels.WARN)
 end
-
--- WORKAROUND: rsplug.nvim#80 までのつなぎ。emmylua_ls に今の世代のプラグインだけを読ませる
--- (lua/workarounds/emmylua_library.lua)。#80 が入ったら、そのファイルの「消すとき」に従ってこの行も消す
-require 'workarounds.emmylua_library'.setup()
 
 -- rsplug --watch (LaunchAgent / systemd) が新しい世代を公開したら知らせる。
 -- RSPLUG_GENERATION で世代を固定して起動したときは知らせない。
