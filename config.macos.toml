@@ -473,7 +473,7 @@ working_directory = "~"
 run_at_load = true
 keep_alive = true
 throttle_interval = 30
-# 記録は常駐が自分で rex-dopa-monitor.log に書く (消されても作り直す)。ここには落ちたときの traceback だけが出る。
+# 記録は常駐が自分で rex-dopa-monitor.log に書く (消されても作り直す)。ここには落ちたときの panic の出力だけが出る。
 stdout_path = "~/Library/Logs/rex-dopa-monitor.err.log"
 stderr_path = "~/Library/Logs/rex-dopa-monitor.err.log"
 

@@ -25,6 +25,8 @@ TOOLS = {s.split("=")[0]: s.split("=")[-1] for s in PHASES["tools"][1]}
 
 
 def mode_for(rel, spec):
+    # 復元では読んだファイルだけを張るため、ディレクトリごとの completions も 1 件ずつにする
+    # (config.toml の symlink とは違う。復元は mise bootstrap を使わない)。
     return "symlink-each" if rel == ".config/fish/completions" else spec["mode"]
 
 

@@ -20,9 +20,10 @@
 #      /etc/iptables/rules.v4 の `--dport 22` の次に
 #      `-A INPUT -p udp -m udp --dport 61001:61999 -j ACCEPT` を足し、
 #      OCI の Security List でも同じ範囲を開ける。
-# 1. dotfiles: README の手順 (mise を /usr/local/bin に入れ、--adopt、
-#    `env = ["oci"]`、`mise bootstrap`)。そのあと `sudo loginctl enable-linger ubuntu`
-#    (rsplug-watch の user unit をログアウト後も動かすため)。
+# 1. dotfiles: mise を /usr/local/bin に入れ、このリポジトリを ~/.config/mise に clone し、
+#    ~/.config/mise/miserc.local.toml に `env = ["oci"]` を書いて `mise trust` と `mise bootstrap --dry-run`、
+#    `mise bootstrap` (dotops・neoskkd・tailnet-relay のビルドと user unit まで入る)。
+#    そのあと `sudo loginctl enable-linger ubuntu` (user unit をログアウト後も動かすため)。
 # 2. apt: oci/apt/*.sources を /etc/apt/sources.list.d/ に置き、鍵を取ってから
 #      sudo apt install cloudflared tailscale bubblewrap acl uidmap fish earlyoom \
 #        build-essential pkg-config libssl-dev libbsd-dev mmdebstrap fonts-noto-cjk fonts-noto-color-emoji
@@ -171,7 +172,7 @@ login_shell = "{{ env.HOME }}/.local/share/mise/installs/aqua-fish-shell-fish-sh
 # 新しい世代が公開されると、起動中の Neovim は require('rsplug').watch() で気づく。
 # unit には mise の activate が効かないので、ビルドで使う nvim・git を shims から渡す。
 # 非公開のリポジトリ (goda-filer.vim) を取るため、files/rsplug-gh で gh のトークンを rsplug だけに渡す。
-# ログアウト後も動かすには一度だけ `sudo loginctl enable-linger $USER` が要る。
+# ログアウト後も動かすのは手順 1 の enable-linger。
 [bootstrap.linux.systemd.units.rsplug-watch]
 description = "rsplug config watcher"
 exec_start = "/bin/sh {{ env.HOME }}/.config/mise/files/rsplug-gh --watch -i {{ env.HOME }}/.config/mise/config/nvim_rsplug/*.toml"

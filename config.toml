@@ -51,7 +51,7 @@ fd = "latest"
 "github:tetzng/pez" = "latest"
 
 # --- LSP / Formatter ---
-# (clangd は mise に無いため別途導入。nil は nix/darwin.nix・nix/shared.nix で導入)
+# (clangd は mise に無いため別途導入。nil は nix/darwin.nix で導入)
 "github:atusy/kakehashi" = "latest"
 # Rust の LSP (rust-analyzer の代わり。kakehashi.toml 参照)。リリースは GitHub のみ。
 "github:rust-glancer/rust-glancer" = "latest"

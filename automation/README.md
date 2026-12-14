@@ -1,39 +1,40 @@
-# ホスト自動化
+# dotops
 
-Linux と macOS の常駐・定期ジョブは、ホストごとにビルドした
-`~/.local/libexec/dotfiles/dotops` を OS から直接起動する。公開 CLI や旧 `dot` の代替ではない。
-起動間隔・実行ユーザー・認証情報・OS のサービス境界は変更しない。
+Mac と OCI の常駐・定期の処理と、エージェントの作業の検査をまとめた Go のシングルバイナリ。
+各ホストでビルドして `~/.local/libexec/dotfiles/dotops` に置き、launchd・systemd・Claude の hook・スクリプトはそこを直接呼ぶ。
+シェルや Python の常駐を新しく足すときは、ここのサブコマンドにする。
 
-| 実装 | 呼び出し元 |
-| --- | --- |
-| `awake`・`rexreap` | macOS のスリープ抑止、macOS/OCI の Rex 回収 |
-| `jobfailure`・`hooksetup` | OCI の失敗取り込み、Claude の通知・設定 |
-| `agentworktree`・`agentledger`・`rexobserve` | 隔離・状態照合・台帳。台帳は Linux の既存パイロットだけ |
-| `continuation`・`researchdispatch`・`skillcatalog` | 続行条件と着手時の検査、スキル一覧 |
-| `adhocindex` | 配布ページのローカル生成だけ。署名・配置先や公開方法は既存のまま |
+## コマンド
 
-## 導入と復元
+| コマンド | 呼ぶもの | すること |
+| --- | --- | --- |
+| `home` | OCI の unit `home` | 在宅判定 (`GET /presence`・`/presence/events`・`POST /owntracks`、Pi の Wi-Fi の監視) と、エアコン・照明のルール (毎時 :00・:30、6 時台は朝の処理)。設定は `~/.config/home-presence/config.json`、状態は `~/.local/state/home-rules.json`。`dotops home plan` で今の判断を表示 |
+| `disk-tidy` | OCI の unit `disk-tidy` (毎日) | 古い一時ファイルを消し、使用率が上限 (既定 90%) 以上ならキャッシュも消して GitHub に issue を立てる。下がれば閉じる |
+| `rex-reap` | Mac・OCI の `rex-reap` | 終わった Rex のセッションを回収 |
+| `awake-monitor` | Mac の `rex-dopa-monitor` | Claude が作業中の間はスリープさせない |
+| `awake-hook` | Mac の Claude Code (UserPromptSubmit・Stop) | 作業の始まりと終わりを `awake-monitor` に知らせる |
+| `job-failure-hook` | Claude Code (SessionStart) | 定期ジョブの失敗の issue を会話の冒頭に出す |
+| `claude-settings` | bootstrap の post-tools | `~/.claude/settings.json` に上の hook と mekiki・サンドボックスの設定を足す (ほかの設定はそのまま) |
+| `skills` | `mise run skills:check` | スキル目録・repo・同期済みプラグインのずれを見る |
+| `research-dispatch`・`continuation-check`・`rex-observe`・`agent-worktree` | エージェント ([restore/agents.md](../restore/agents.md)・[oci/agent-jobs](../oci/agent-jobs/README.md)) | 着手前の記録、引き継ぎ宣言の検査、Rex の稼働の観察、並行編集の隔離 |
+| `adhoc-index` | `oci/scorian-adhoc/publish-app.sh` | 配布ページの生成 |
+| `version` | — | ビルドしたコミット |
 
-- 空の端末は最初の POSIX ブートストラップをそのまま使う。通常の mise bootstrap は
-  post-dotfiles でロックされた Go を導入し、defaults・launchd・systemd より前に dotops を置く。
-  dotfiles の部分適用を選ぶ場合もこのフックは走る。ファイルだけ適用するには既存の `mise dot apply` を使う。
-- 起動設定だけを部分適用するときは、最初に `mise install --locked go` と
-  `mise run automation:install`。この task はビルドと配置だけで、サービスや設定には触れない。
-  Mac の実行ファイルは Developer ID Application 署名を必須とする。
-  複数の署名 ID がある場合は `DOTOPS_CODESIGN_IDENTITY` で選ぶ。dopa 本体やヘルパーの証明書・許可は変更しない。
-  新規 Mac で証明書が未復元の場合は [復元ガイド](../restore/macos.md) の base と個別の CLI 手順を先に進め、
-  全体 bootstrap と監視の起動は証明書の復元後に行う。
-- 稼働端末では同じリビジョンのバイナリを先に配置して起動確認する。Rex の作業が終了してから
-  関連の unit だけを切り替える。Mac の旧監視は新監視と同じ確認ファイルを使うため、同時に起動しない。
-  台帳の既存 DB を試験に流用せず、移行時は旧サーバを停止してから同じ状態を引き継ぐ。
-- 戻す場合は旧設定と旧実装へ unit 単位で戻す。Claude の hook は旧スクリプトが配置されていることを確認し、
-  旧リビジョンからスクリプトを復元した後、Go バイナリを外す前に Mac で `~/.local/libexec/dotfiles/dotops awake-hook --rollback`、
-  対象の Mac または OCI で `~/.local/libexec/dotfiles/dotops job-failure-hook --rollback` を実行する。
-  それぞれ登録した完全一致のグループだけを従来のコマンドに戻す。
-  旧実装は現在のツリーに置かず、Git の履歴から復元する。
+## 入れ方
 
-## 検証
+- `mise run automation:install` (本体は `install.sh`)。git のコミット済みのツリーからビルドし、置き換えたあと
+  Mac の `rex-dopa-monitor` と OCI の `home` は起こし直す。
+- `mise bootstrap` では post-dotfiles で Go を入れてからこれを動かすので、launchd・systemd より先に置かれる。
+  `mise run update` でも動く。
+- Mac では Developer ID Application の署名が要る。署名の ID が複数あれば `DOTOPS_CODESIGN_IDENTITY` で選ぶ。
+  新しい Mac で証明書をまだ戻していなければ、[復元ガイド](../restore/macos.md) の手順を先に進める。
+- 戻すときは git で前のコミットに戻して入れ直す。
 
-`cd automation && go test -mod=readonly ./... && go vet -mod=readonly ./...`。
-リポジトリのルートから `sh tests/dotops_install.sh` で空のホームへの導入と正しいリビジョンのスキル一覧を確認できる。
-GitHub Actions は使わず、変更した範囲に応じて `sh tests/check.sh automation`、`restore`、`relay`、`guard` を手元で実行する。Mac 固有の変更は必要に応じて Mac 上で検証し、型やテストの確認と launchd / dopa の実動作を区別する。
+## 確かめる
+
+```sh
+sh tests/check.sh automation    # リポジトリのルートで。go test・go vet と、空のホームへの導入 (Linux)
+cd automation && GOOS=darwin go vet ./...   # Mac だけのコードの型
+```
+
+テストは型と振る舞いまで。launchd・dopa・実際の家電の動きは、そのマシンで確かめる。
