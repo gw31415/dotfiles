@@ -13,6 +13,17 @@ if [ "$mode" != rex ] && [ "$#" -ne 0 ]; then
     exit 2
 fi
 
+if [ "$mode" = rex ]; then
+    for arg do
+        case "$arg" in
+            --) break ;;
+            --server|--server=*|--autostart|--autostart=*|-S*|-[!-]*S*)
+                echo 'mac-rex: 接続先と自動起動は変更できません' >&2
+                exit 2 ;;
+        esac
+    done
+fi
+
 probe() {
     timeout --kill-after=1s 6s rex -S mac --autostart=false whoami >/dev/null 2>&1
 }

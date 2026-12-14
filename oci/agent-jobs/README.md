@@ -8,8 +8,8 @@
 | 未完了案件の引き継ぎ宣言 | `claude/continuation-check.py` | 実行中かどうかの推測 |
 | 担当・提出・合否の分離 | `oci/agent-jobs/ledger.py` | CI や本番への自動接続 |
 | Rex の稼働・入力待ち | `oci/agent-jobs/rex_observe.py` | 成功、失敗、Ama の承認待ちの判定 |
-| 並行編集の分離 | `oci/agent-worktree.py` | 同じ Unix ユーザーの権限分離 |
-| Mac の起床 | Amas MCP の tailnet-relay の Mac 入口 | 直接呼ばれた別の GUI コネクタの制御 |
+| 並行編集の分離 | `oci/agent-worktree.py` | 同じ Unix ユーザーの権限分離。実行係が選んだ信頼済み repo と環境だけで、非特権ユーザーとして実行する |
+| Mac の起床 | Amas MCP の tailnet-relay の標準 `server=mac` と OCI の `mac-rex` | 別名やアドレスを直接渡した Rex 呼び出し、別の GUI コネクタの制御 |
 
 ## 案件台帳の契約
 
