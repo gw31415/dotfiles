@@ -262,16 +262,6 @@ exec_stop = "{{ env.HOME }}/.local/bin/juicefs umount {{ env.HOME }}/ynotes-view
 type = "simple"
 restart = "on-failure"
 restart_sec = "5"
-[tasks.tailnet-relay]
-description = "Build and run the MCP server that reaches into the tailnet"
-dir = "{{ env.HOME }}/.config/mise/config/tailnet-relay"
-run = '''
-set -eu
-bin="${XDG_CACHE_HOME:-$HOME/.cache}/tailnet-relay/tailnet-relay"
-CGO_ENABLED=0 go build -trimpath -o "$bin" .
-exec "$bin" -local 127.0.0.1:8810 -wake mac=iwd-homectl:wake-mac -access-team gw31415.cloudflareaccess.com \
-  -access-aud cf08f412e7cdadbcaa16f942de68bb81d8f37cfa9da4dba06b0e1b5362560e6a
-'''
 
 [tasks."tailnet-relay:tunnel"]
 description = "Run the Cloudflare Tunnel in front of tailnet-relay"
@@ -320,9 +310,10 @@ description = "Sync the MCP server portal's upstream servers now and show their 
 dir = "{{ env.HOME }}/.config/mise"
 run = "sh oci/mcp-portal/sync.sh"
 
+# バイナリは config.toml の tasks."services:build" が作る。AUD は Access アプリ tailnet-relay のもの。
 [bootstrap.linux.systemd.units.tailnet-relay]
 description = "MCP server that reaches into the tailnet"
-exec_start = "/usr/local/bin/mise run tailnet-relay"
+exec_start = "{{ env.HOME }}/.local/libexec/dotfiles/tailnet-relay -local 127.0.0.1:8810 -wake mac=iwd-homectl:wake-mac -access-team gw31415.cloudflareaccess.com -access-aud cf08f412e7cdadbcaa16f942de68bb81d8f37cfa9da4dba06b0e1b5362560e6a"
 environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
 working_directory = "{{ env.HOME }}"
 restart = "always"
