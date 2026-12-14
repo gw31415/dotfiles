@@ -73,7 +73,7 @@ function __fish_prompt_simplegit
         set icon "↻"
         set color $fish_color_prompt_orange
     else if test -f "$gitdir/CHERRY_PICK_HEAD"
-        set icon "CP"
+        set icon ""
         set color $fish_color_prompt_orange
     else if test -f "$gitdir/BISECT_LOG"
         set icon "∵"

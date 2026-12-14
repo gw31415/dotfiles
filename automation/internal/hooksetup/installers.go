@@ -171,8 +171,8 @@ func ensureGroup(doc object, event string, want any) (bool, error) {
 	return err == nil, err
 }
 
-// managedSettings lists everything dotops keeps in ~/.claude/settings.json for this host.
-func managedSettings(home, executable, goos string) []func(object) (bool, error) {
+// managedSettings はこのマシンの ~/.claude/settings.json に入れる設定をまとめる。
+func managedSettings(executable, goos string, mekiki bool) []func(object) (bool, error) {
 	self := shellQuote(executable)
 	group := func(event, command string, timeout int) func(object) (bool, error) {
 		return func(doc object) (bool, error) {
@@ -184,7 +184,7 @@ func managedSettings(home, executable, goos string) []func(object) (bool, error)
 		group("SessionStart", "job-failure-hook", 8),
 	}
 	// mekiki が入っているときだけ、パッケージを入れる前の検査を足す。
-	if meta, err := os.Stat(filepath.Join(home, mekikiRelative)); err == nil && meta.Mode().IsRegular() && meta.Mode().Perm()&0111 != 0 {
+	if mekiki {
 		changes = append(changes, configureMekiki)
 	}
 	if goos == "darwin" {
@@ -195,8 +195,22 @@ func managedSettings(home, executable, goos string) []func(object) (bool, error)
 	return changes
 }
 
-func apply(home, executable, goos string) (bool, error) {
-	changes := managedSettings(home, executable, goos)
+func apply(home, executable, goos string, stderr io.Writer) (bool, error) {
+	path := filepath.Join(home, mekikiRelative)
+	meta, err := os.Stat(path)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		// リンクだけ残っているときは未導入と区別する。
+		if _, linkErr := os.Lstat(path); !errors.Is(linkErr, os.ErrNotExist) {
+			return false, err
+		}
+		fmt.Fprintln(stderr, "dotops claude-settings: mekiki が無いので PreToolUse の追加を飛ばす")
+	case err != nil:
+		return false, err
+	case !meta.Mode().IsRegular() || meta.Mode().Perm()&0111 == 0:
+		return false, fmt.Errorf("%s は実行できる通常のファイルではない", path)
+	}
+	changes := managedSettings(executable, goos, meta != nil)
 	return updateSettings(home, func(doc object) (bool, error) {
 		changed := false
 		for _, change := range changes {
@@ -223,7 +237,7 @@ func ClaudeSettings(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	}
 	var changed bool
 	if err == nil {
-		changed, err = apply(home, executable, runtime.GOOS)
+		changed, err = apply(home, executable, runtime.GOOS, stderr)
 	}
 	if err != nil {
 		fmt.Fprintln(stderr, "dotops claude-settings: settings.json を変えなかった:", err)

@@ -3,6 +3,7 @@
 package disktidy
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -47,4 +48,50 @@ func TestSkipLinkedCache(t *testing.T) {
 	if _, err := os.Stat(old); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestNotify(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	t.Setenv("HOME", dir)
+	script := `#!/bin/sh
+echo "$2" >> "$HOME/calls"
+case "$2" in
+  list) [ "$RESULT" != fail ] || exit 1; echo "$RESULT" ;;
+  create) echo https://example.org/issues/42 ;;
+  view) echo '{"state":"OPEN"}' ;;
+  close) echo closed ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	statePath := filepath.Join(dir, "state.json")
+	check := func(use, code int, calls string) {
+		t.Helper()
+		got := notify(statePath, use, 0, 90, io.Discard, io.Discard)
+		b, err := os.ReadFile(filepath.Join(dir, "calls"))
+		if err != nil || got != code || string(b) != calls {
+			t.Fatalf("%d %q %v", got, b, err)
+		}
+		if err := os.Truncate(filepath.Join(dir, "calls"), 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, bad := range []string{"fail", "[", "null"} {
+		t.Setenv("RESULT", bad)
+		check(95, 1, "list\n")
+	}
+	t.Setenv("RESULT", "[]")
+	check(40, 0, "list\n")
+	check(40, 0, "")
+	check(95, 1, "create\n")
+	check(95, 1, "view\n")
+	check(40, 0, "view\nclose\n")
+	check(40, 0, "")
+	if err := os.Remove(statePath); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("RESULT", `[{"number":42,"title":"`+title+`"}]`)
+	check(40, 0, "list\nclose\n")
 }

@@ -59,7 +59,7 @@ func TestSettingsAddsManagedHooksOnceAndKeepsOthers(t *testing.T) {
 	put(t, path, input, 0644)
 	bin := filepath.Join(home, mekikiRelative)
 	put(t, bin, "#!/bin/sh\ntouch \"$HOME/unexpected-run\"\n", 0700)
-	changed, err := apply(home, exe, "darwin")
+	changed, err := apply(home, exe, "darwin", io.Discard)
 	if err != nil || !changed {
 		t.Fatalf("apply: %v %v", changed, err)
 	}
@@ -86,7 +86,7 @@ func TestSettingsAddsManagedHooksOnceAndKeepsOthers(t *testing.T) {
 	if !bytes.Contains(decode(t, after)["sandbox"], []byte("allowNewRepositories")) {
 		t.Fatal("sandbox opt-in missing")
 	}
-	if changed, err := apply(home, exe, "darwin"); err != nil || changed || !bytes.Equal(after, get(t, path)) {
+	if changed, err := apply(home, exe, "darwin", io.Discard); err != nil || changed || !bytes.Equal(after, get(t, path)) {
 		t.Fatal("second run not idempotent")
 	}
 }
@@ -94,7 +94,7 @@ func TestSettingsAddsManagedHooksOnceAndKeepsOthers(t *testing.T) {
 func TestSettingsLinuxSkipsMacOnlyAndMissingMekiki(t *testing.T) {
 	home := setHome(t)
 	path := filepath.Join(home, ".claude", "settings.json")
-	if _, err := apply(home, exe, "linux"); err != nil {
+	if _, err := apply(home, exe, "linux", io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	hooks := events(t, path)
@@ -112,7 +112,7 @@ func TestSettingsKeepsCustomizedGroups(t *testing.T) {
 	put(t, filepath.Join(home, mekikiRelative), "fixture", 0700)
 	custom := `{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"` + mekikiCommand + `","timeout":4},{"type":"command","command":"custom"}]}]},"sandbox":{"allowNewRepositories":false}}`
 	put(t, path, custom, 0600)
-	if _, err := apply(home, exe, "darwin"); err != nil {
+	if _, err := apply(home, exe, "darwin", io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	after := get(t, path)
@@ -136,7 +136,7 @@ func TestSettingsRejectMalformedAndLinked(t *testing.T) {
 		`{"sandbox":{}`,
 	} {
 		put(t, path, data, 0600)
-		if _, err := apply(home, exe, "darwin"); err == nil || string(get(t, path)) != data {
+		if _, err := apply(home, exe, "darwin", io.Discard); err == nil || string(get(t, path)) != data {
 			t.Fatalf("invalid input changed: %q", data)
 		}
 	}
@@ -148,7 +148,7 @@ func TestSettingsRejectMalformedAndLinked(t *testing.T) {
 	if err := os.Symlink(target, path); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := apply(home, exe, "linux"); err == nil || string(get(t, target)) != `{"shouldRemain":true}` {
+	if _, err := apply(home, exe, "linux", io.Discard); err == nil || string(get(t, target)) != `{"shouldRemain":true}` {
 		t.Fatal("installer followed linked settings")
 	}
 }
@@ -161,4 +161,30 @@ func TestSettingsUsage(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(home, ".claude")); !os.IsNotExist(err) {
 		t.Fatal("usage error created settings")
 	}
+}
+
+func TestMekikiInstall(t *testing.T) {
+	home := setHome(t)
+	path := filepath.Join(home, ".claude/settings.json")
+	bin := filepath.Join(home, mekikiRelative)
+	var stderr bytes.Buffer
+	if _, err := apply(home, "dotops", "linux", &stderr); err != nil || !bytes.Contains(stderr.Bytes(), []byte("mekiki")) {
+		t.Fatal(err, stderr.String())
+	}
+	put(t, path, "{}", 0600)
+	check := func() {
+		t.Helper()
+		if _, err := apply(home, "dotops", "linux", io.Discard); err == nil || string(get(t, path)) != "{}" {
+			t.Fatal("壊れた mekiki を見逃した")
+		}
+	}
+	put(t, bin, "", 0600)
+	check()
+	if err := os.Remove(bin); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(bin, 0700); err != nil {
+		t.Fatal(err)
+	}
+	check()
 }

@@ -88,25 +88,28 @@ func readJSON(path string, v any) error {
 	if err != nil {
 		return err
 	}
+	if bytes.Equal(bytes.TrimSpace(b), []byte("null")) {
+		return fmt.Errorf("%s が null", path)
+	}
 	return json.Unmarshal(b, v)
 }
 
 func logf(format string, a ...any) { fmt.Fprintf(os.Stderr, "home: "+format+"\n", a...) }
 
 // piRunner は Pi の家電コマンドを ssh で呼ぶ。返事は最後の行の JSON。
-func piRunner(base []string, dry bool) func(args ...string) []byte {
+func piRunner(base []string, dry bool) func(args ...string) ([]byte, bool) {
 	base = expandAll(base)
-	return func(args ...string) []byte {
+	return func(args ...string) ([]byte, bool) {
 		if len(base) == 0 || strings.TrimSpace(base[0]) == "" {
 			logf("pi にコマンドが無い")
-			return nil
+			return nil, false
 		}
 		if dry {
 			logf("(dry) %s", strings.Join(args, " "))
 			if len(args) == 2 && args[0] == "aircon" && args[1] == "status" {
-				return []byte(`{"power":"off","room_temp":null}`)
+				return []byte(`{"power":"off","room_temp":null}`), true
 			}
-			return nil
+			return nil, true
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
@@ -115,14 +118,14 @@ func piRunner(base []string, dry bool) func(args ...string) []byte {
 		cmd.Stdout, cmd.Stderr = &stdout, &stderr
 		if err := cmd.Run(); err != nil {
 			logf("%s: %v %s", strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
-			return nil
+			return nil, false
 		}
 		lines := strings.Split(strings.TrimSpace(stdout.String()), "\n")
 		last := []byte(lines[len(lines)-1])
 		if !json.Valid(last) {
-			return nil
+			return nil, true
 		}
-		return last
+		return last, true
 	}
 }
 
@@ -173,22 +176,50 @@ func fetchWeather(st *rulesState, home *homePos) *forecast {
 }
 
 // loadRules は rules.json と状態を毎回読み直す (手で直したものを次のイベント・時刻から効かせる)。
-func loadRules() (RulesConfig, *rulesState) {
-	c := DefaultRules()
-	if b, err := os.ReadFile(expand(rulesConfigPath)); err == nil {
-		if c, err = parseRules(b); err != nil {
-			logf("rules.json を読めない (既定で動く): %v", err)
-			c = DefaultRules()
+func loadRules() (RulesConfig, *rulesState, error) {
+	var c RulesConfig
+	b, err := os.ReadFile(expand(rulesConfigPath))
+	if errors.Is(err, os.ErrNotExist) {
+		c = DefaultRules()
+	} else {
+		if err == nil {
+			c, err = parseRules(b)
 		}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		logf("rules.json を読めない (既定で動く): %v", err)
+		if err != nil {
+			return RulesConfig{}, nil, fmt.Errorf("rules.json を読めない: %w", err)
+		}
 	}
 	st := &rulesState{}
 	if err := readJSON(rulesStatePath, st); err != nil && !errors.Is(err, os.ErrNotExist) {
-		logf("ルールの状態を読めない (空から): %v", err)
-		st = &rulesState{}
+		return RulesConfig{}, nil, fmt.Errorf("ルールの状態を読めない: %w", err)
 	}
-	return c, st
+	return c, st, nil
+}
+
+// runRules はイベント 1 件か定時の処理 (v が nil) を行う。読めなかった状態は上書きしない。
+func runRules(p *Presence, dry bool, v *View, at time.Time) error {
+	c, st, err := loadRules()
+	if err != nil {
+		return err
+	}
+	// 待っているあいだに在宅状態が変わるので、イベントの写しではなく今の状態で判定する。
+	cur := p.saved()
+	r := &Rules{c: c, st: st, home: cur.Home, run: piRunner(c.Pi, dry),
+		log:     func(m string) { logf("%s", m) },
+		weather: func() *forecast { return fetchWeather(st, cur.Home) },
+	}
+	now := float64(at.UnixNano()) / 1e9
+	if v != nil {
+		r.handle(ruleEvent{v.Event, cur.State, cur.Since, v.Location}, now)
+	} else if t := at.In(jst); t.Hour() == 6 && t.Minute() < 30 {
+		r.morning(cur.State, now)
+	} else {
+		r.adjust(now)
+	}
+	if err := statefile.WriteJSON(expand(rulesStatePath), st); err != nil {
+		return fmt.Errorf("ルールの状態を残せない: %w", err)
+	}
+	return nil
 }
 
 // hub は GET /presence/events でつないでいる相手に配る。読まない相手は切る。
@@ -423,8 +454,14 @@ func serve(ctx context.Context) error {
 		cfg.StateFile = "~/.local/state/home-presence.json"
 	}
 	var saved *presenceState
-	if s := new(presenceState); readJSON(cfg.StateFile, s) == nil && s.State != "" {
+	s := new(presenceState)
+	if err := readJSON(cfg.StateFile, s); err == nil {
+		if s.State == "" {
+			return fmt.Errorf("%s に在宅状態が無い", cfg.StateFile)
+		}
 		saved = s
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("在宅状態を読めない: %w", err)
 	}
 
 	ln, err := net.Listen("tcp", cfg.Listen)
@@ -456,30 +493,15 @@ func serveOn(ctx context.Context, ln net.Listener, cfg Config, saved *presenceSt
 	})
 
 	// ルールは 1 つの goroutine で順に動かす (状態ファイルも 1 か所で書く)。
-	var rulesSaveErr error
+	var rulesErr error
 	rulesDone := make(chan struct{})
 	go func() {
 		defer close(rulesDone)
-		rules := &Rules{log: func(m string) { logf("%s", m) }}
-		// 動くたびに rules.json と状態を読み直す (旧 home-rules と同じ。再起動せずに設定の変更が効く)
-		reload := func() {
-			rc, rs := loadRules()
-			rules.c, rules.st, rules.run = rc, rs, piRunner(rc.Pi, dry)
-			rules.weather = func() *forecast { return fetchWeather(rs, p.saved().Home) }
-		}
-		save := func() {
-			rulesSaveErr = statefile.WriteJSON(expand(rulesStatePath), rules.st)
-			if rulesSaveErr != nil {
-				logf("ルールの状態を残せない: %v", rulesSaveErr)
+		handle := func(v *View, at time.Time) {
+			rulesErr = runRules(p, dry, v, at)
+			if rulesErr != nil {
+				logf("%v", rulesErr)
 			}
-		}
-		handle := func(v View) {
-			reload()
-			cur := p.saved()
-			rules.home = cur.Home
-			// 待っているあいだに state が変わっていることがある。イベントの写しではなく今の state で判定する
-			rules.handle(ruleEvent{v.Event, cur.State, cur.Since, v.Location}, float64(time.Now().UnixNano())/1e9)
-			save()
 		}
 		timer := time.NewTimer(time.Until(nextTick(time.Now())))
 		defer timer.Stop()
@@ -489,21 +511,12 @@ func serveOn(ctx context.Context, ln net.Listener, cfg Config, saved *presenceSt
 				if !ok {
 					return
 				}
-				handle(v)
+				handle(&v, time.Now())
 			case at := <-timer.C:
 				if ctx.Err() != nil {
 					continue
 				}
-				reload()
-				cur := p.saved()
-				rules.home = cur.Home
-				now := float64(at.UnixNano()) / 1e9
-				if t := at.In(jst); t.Hour() == 6 && t.Minute() < 30 {
-					rules.morning(cur.State, now)
-				} else {
-					rules.adjust(now)
-				}
-				save()
+				handle(nil, at)
 				timer.Reset(time.Until(nextTick(time.Now())))
 			}
 		}
@@ -531,7 +544,7 @@ func serveOn(ctx context.Context, ln net.Listener, cfg Config, saved *presenceSt
 	<-watchDone
 	close(events)
 	<-rulesDone
-	return errors.Join(serveErr, shutdownErr, rulesSaveErr, statefile.WriteJSON(expand(cfg.StateFile), p.saved()))
+	return errors.Join(serveErr, shutdownErr, rulesErr, statefile.WriteJSON(expand(cfg.StateFile), p.saved()))
 }
 
 func plan(stdout io.Writer) error {
@@ -541,8 +554,11 @@ func plan(stdout io.Writer) error {
 	if readJSON(configPath, &cfg) == nil && cfg.StateFile != "" {
 		_ = readJSON(cfg.StateFile, &ps)
 	}
-	rc, rs := loadRules()
-	r := &Rules{c: rc, st: rs, home: ps.Home, log: func(string) {}, run: func(...string) []byte { return nil }}
+	rc, rs, err := loadRules()
+	if err != nil {
+		return err
+	}
+	r := &Rules{c: rc, st: rs, home: ps.Home, log: func(string) {}}
 	r.weather = func() *forecast { return fetchWeather(rs, ps.Home) }
 	for _, l := range r.plan(float64(time.Now().Unix())) {
 		fmt.Fprintln(stdout, l)

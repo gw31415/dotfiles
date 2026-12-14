@@ -40,27 +40,42 @@ import (
 	"time"
 )
 
+type setRange [2]int
+
+// 固定長の配列に直接読むと、足りない分は 0 になり、余分な分は捨てられる。
+func (r *setRange) UnmarshalJSON(b []byte) error {
+	var a []*int
+	if err := json.Unmarshal(b, &a); err != nil {
+		return err
+	}
+	if len(a) != 2 || a[0] == nil || a[1] == nil || *a[0] > *a[1] {
+		return fmt.Errorf("set_range は [下限, 上限] で指定する: %s", b)
+	}
+	*r = setRange{*a[0], *a[1]}
+	return nil
+}
+
 type RulesConfig struct {
-	A          float64            `json:"a"`
-	B          float64            `json:"b"`
-	FreeGain   float64            `json:"free_gain"`
-	FreeSun    float64            `json:"free_sun"`
-	Goal       map[string]float64 `json:"goal"`
-	GoalOffset map[string]float64 `json:"goal_offset"`
-	SetRange   map[string][2]int  `json:"set_range"`
-	Comfort    float64            `json:"comfort"`
-	CeilGain   float64            `json:"ceil_gain"`
-	CeilMax    float64            `json:"ceil_max"`
-	CeilLearn  float64            `json:"ceil_learn"`
-	CeilSettle float64            `json:"ceil_settle_s"`
-	MinPerDeg  float64            `json:"min_per_degree"`
-	LeadMin    float64            `json:"lead_min"`
-	LeadMax    float64            `json:"lead_max"`
-	MaxKm      float64            `json:"max_km"`
-	ArriveM    float64            `json:"arrive_m"`
-	CancelM    float64            `json:"cancel_m"`
-	CheckEvery float64            `json:"check_every_s"`
-	Pi         []string           `json:"pi"` // この後ろに aircon などを付ける
+	A          float64             `json:"a"`
+	B          float64             `json:"b"`
+	FreeGain   float64             `json:"free_gain"`
+	FreeSun    float64             `json:"free_sun"`
+	Goal       map[string]float64  `json:"goal"`
+	GoalOffset map[string]float64  `json:"goal_offset"`
+	SetRange   map[string]setRange `json:"set_range"`
+	Comfort    float64             `json:"comfort"`
+	CeilGain   float64             `json:"ceil_gain"`
+	CeilMax    float64             `json:"ceil_max"`
+	CeilLearn  float64             `json:"ceil_learn"`
+	CeilSettle float64             `json:"ceil_settle_s"`
+	MinPerDeg  float64             `json:"min_per_degree"`
+	LeadMin    float64             `json:"lead_min"`
+	LeadMax    float64             `json:"lead_max"`
+	MaxKm      float64             `json:"max_km"`
+	ArriveM    float64             `json:"arrive_m"`
+	CancelM    float64             `json:"cancel_m"`
+	CheckEvery float64             `json:"check_every_s"`
+	Pi         []string            `json:"pi"` // この後ろに aircon などを付ける
 }
 
 func DefaultRules() RulesConfig {
@@ -68,7 +83,7 @@ func DefaultRules() RulesConfig {
 		A: 0.2, B: 0.5, FreeGain: 4, FreeSun: 1.0,
 		Goal:       map[string]float64{"heat": 23.5, "cool": 26.5},
 		GoalOffset: map[string]float64{"0": -1.5, "6": 0.5, "10": 0},
-		SetRange:   map[string][2]int{"heat": {18, 28}, "cool": {22, 30}},
+		SetRange:   map[string]setRange{"heat": {18, 28}, "cool": {22, 30}},
 		Comfort:    1.0,
 		CeilGain:   0.5, CeilMax: 2.0, CeilLearn: 0.1, CeilSettle: 1500,
 		MinPerDeg: 3, LeadMin: 10, LeadMax: 40,
@@ -85,6 +100,9 @@ func parseRules(b []byte) (RulesConfig, error) {
 	if err := json.Unmarshal(b, &keys); err != nil {
 		return c, err
 	}
+	if keys == nil {
+		return c, fmt.Errorf("rules.json が null")
+	}
 	if _, ok := keys["goal"]; ok {
 		c.Goal = nil
 	}
@@ -99,6 +117,9 @@ func parseRules(b []byte) (RulesConfig, error) {
 	}
 	if err := json.Unmarshal(b, &c); err != nil {
 		return c, err
+	}
+	if c.A == 1 {
+		return c, fmt.Errorf("a が 1 だと設定温度を計算できない")
 	}
 	if len(c.Pi) == 0 || strings.TrimSpace(c.Pi[0]) == "" {
 		return c, fmt.Errorf("pi にコマンドが要る")
@@ -145,7 +166,9 @@ func (c *ceilCorr) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &a); err != nil || len(a) != 2 {
 		return fmt.Errorf("ceil_corr: %s", b)
 	}
-	_ = json.Unmarshal(a[0], &c.Season) // null は ""
+	if err := json.Unmarshal(a[0], &c.Season); err != nil {
+		return err
+	}
 	return json.Unmarshal(a[1], &c.Corr)
 }
 
@@ -234,11 +257,11 @@ func sunElevation(lat, lon, t float64) float64 {
 	return math.Asin(math.Sin(la)*math.Sin(decl)+math.Cos(la)*math.Cos(decl)*math.Cos(ha)) * 180 / math.Pi
 }
 
-// Rules は判定だけ。家電へのコマンドは run (引数 → 返事の JSON か nil) に任せる。
+// Rules は判定だけ。家電へのコマンドは run (引数 → 返事の JSON か nil、実行の成否) に任せる。
 type Rules struct {
 	c       RulesConfig
 	st      *rulesState
-	run     func(args ...string) []byte
+	run     func(args ...string) ([]byte, bool)
 	home    *homePos
 	now     float64
 	log     func(string)
@@ -246,8 +269,8 @@ type Rules struct {
 }
 
 func (r *Rules) status() *acStatus {
-	b := r.run("aircon", "status")
-	if b == nil {
+	b, ok := r.run("aircon", "status")
+	if !ok || b == nil {
 		return nil
 	}
 	var s acStatus
@@ -424,7 +447,9 @@ func (r *Rules) acOnIfNeeded(why string, eta float64) bool {
 		msg += fmt.Sprintf(" (着くまで約 %.0f 分、要る時間 %.0f 分)", eta, lead)
 	}
 	r.log(msg)
-	r.run("aircon", "on", "--mode", season, "--temp", strconv.Itoa(ts))
+	if _, ok := r.run("aircon", "on", "--mode", season, "--temp", strconv.Itoa(ts)); !ok {
+		return false
+	}
 	r.st.Set, r.st.SetT = ptr(ts), ptr(r.now)
 	return true
 }
@@ -433,8 +458,13 @@ func (r *Rules) acOnIfNeeded(why string, eta float64) bool {
 func (r *Rules) adjust(now float64) {
 	r.now = now
 	s := r.status()
-	if s == nil || s.Power != "on" || s.TargetTemp == nil {
+	if s == nil {
+		return
+	}
+	if s.Power == "off" {
 		r.st.Set, r.st.SetT, r.st.CeilCorr = nil, nil, nil
+	}
+	if s.Power != "on" || s.TargetTemp == nil {
 		return
 	}
 	mode, cur := s.Mode, *s.TargetTemp
@@ -492,10 +522,12 @@ func (r *Rules) adjust(now float64) {
 		low, _ := r.lower(float64(ts), now)
 		r.log(fmt.Sprintf("外 %.1f ℃・西日 %.0f W/m²・目標 %.1f ℃%s → %s %d ℃ (下のほう %.1f ℃。今は %s %g ℃)",
 			to, w, g, ceil, season, ts, low, mode, cur))
+		args := []string{"aircon", "set"}
 		if mode == "auto" {
-			r.run("aircon", "set", "--mode", season, "--temp", strconv.Itoa(ts))
-		} else {
-			r.run("aircon", "set", "--temp", strconv.Itoa(ts))
+			args = append(args, "--mode", season)
+		}
+		if _, ok := r.run(append(args, "--temp", strconv.Itoa(ts))...); !ok {
+			return
 		}
 		r.st.SetT = ptr(now)
 	} else if r.st.SetT == nil || manual {
@@ -584,13 +616,15 @@ func (r *Rules) handle(v ruleEvent, now float64) {
 
 	if st.Phase == "in" {
 		if v.State == "away" {
-			st.Phase, st.AC = "out", acOwner{present: true}
+			st.Phase = "out"
 			dist := "?"
 			if d != nil {
 				dist = fmt.Sprintf("%.0f", *d)
 			}
 			r.log("出かけた (" + dist + " m): エアコンと照明を消す")
-			r.run("aircon", "off")
+			if _, ok := r.run("aircon", "off"); ok {
+				st.AC = acOwner{present: true}
+			}
 			r.lights("off")
 		}
 		return
@@ -626,8 +660,9 @@ func (r *Rules) handle(v ruleEvent, now float64) {
 	}
 	if st.AC.owner == "rules" && *d > acD+c.CancelM {
 		r.log(fmt.Sprintf("エアコンをつけたあと離れた (%.0f m): 消す", *d))
-		r.run("aircon", "off")
-		st.AC = acOwner{present: true}
+		if _, ok := r.run("aircon", "off"); ok {
+			st.AC = acOwner{present: true}
+		}
 		return
 	}
 	if st.AC.owner != "" || speed == nil || *speed < 0.5 || *d > c.MaxKm*1000 {

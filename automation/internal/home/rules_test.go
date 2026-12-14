@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
@@ -46,10 +48,10 @@ func newFake(t *testing.T) *fakeAC {
 	return x
 }
 
-func (x *fakeAC) run(args ...string) []byte {
+func (x *fakeAC) run(args ...string) ([]byte, bool) {
 	if reflect.DeepEqual(args, []string{"aircon", "status"}) {
 		b, _ := json.Marshal(x.ac)
-		return b
+		return b, true
 	}
 	x.sent = append(x.sent, strings.Join(args, " "))
 	if len(args) >= 2 && args[0] == "aircon" && (args[1] == "on" || args[1] == "set") {
@@ -66,7 +68,7 @@ func (x *fakeAC) run(args ...string) []byte {
 			}
 		}
 	}
-	return nil
+	return nil, true
 }
 
 func isoUTC(t float64) string { return time.Unix(int64(t), 0).UTC().Format(time.RFC3339) }
@@ -367,12 +369,15 @@ func TestParseRulesNeedsBothSeasons(t *testing.T) {
 }
 
 func TestRulesInputs(t *testing.T) {
-	for _, raw := range []string{`{"pi":[]}`, `{"pi":null}`, `{"pi":["  "]}`, `{"goal_offset":{"06":1,"6":0}}`} {
+	for _, raw := range []string{
+		`null`, `{"a":1}`, `{"set_range":{"heat":[null,28],"cool":[22,30]}}`, `{"set_range":{"heat":[18],"cool":[22,30]}}`,
+		`{"set_range":{"heat":[18,28],"cool":[22,30,32]}}`, `{"set_range":{"heat":[28,18],"cool":[22,30]}}`,
+		`{"pi":[]}`, `{"pi":null}`, `{"pi":["  "]}`, `{"goal_offset":{"06":1,"6":0}}`} {
 		if _, err := parseRules([]byte(raw)); err == nil {
 			t.Fatalf("読めてしまった: %s", raw)
 		}
 	}
-	if piRunner(nil, false)("aircon", "status") != nil {
+	if _, ok := piRunner(nil, false)("aircon", "status"); ok {
 		t.Fatal("空の pi")
 	}
 	c, err := parseRules([]byte(`{"goal_offset":{"00":-1.5,"06":0.5,"10":0}}`))
@@ -392,13 +397,104 @@ func TestUnknownPower(t *testing.T) {
 		x := newFake(t)
 		x.r.now = at(4, 12, 0)
 		checked := false
-		x.r.run = func(args ...string) []byte {
+		x.r.run = func(args ...string) ([]byte, bool) {
 			eq(t, args, []string{"aircon", "status"})
 			checked = true
-			return []byte(reply)
+			return []byte(reply), true
 		}
 		if x.r.acOnIfNeeded("着いた", -1) || !checked {
 			t.Fatal(reply)
+		}
+	}
+}
+
+func TestRunRulesReadFailure(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", home)
+	write := func(path, body string) {
+		t.Helper()
+		path = expand(path)
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("~/ssh", "#!/bin/sh\necho \"$@\" >> \"$HOME/sent\"\n")
+	p := NewPresence(nil, nil, nil)
+	check := func(state string) {
+		t.Helper()
+		write(rulesStatePath, state)
+		for _, v := range []*View{{Event: "region"}, nil} {
+			if err := runRules(p, false, v, time.Now()); err == nil {
+				t.Fatal("読み込み失敗を見逃した")
+			}
+		}
+		if _, err := os.Stat(expand("~/sent")); !os.IsNotExist(err) {
+			t.Fatal("家電を操作した")
+		}
+		b, err := os.ReadFile(expand(rulesStatePath))
+		if err != nil {
+			t.Fatal(err)
+		}
+		eq(t, string(b), state)
+	}
+	write(rulesConfigPath, `{"pi":["test"],"goal":{"heat":23}}`)
+	check(`{"phase":"in"}`)
+	if err := os.Remove(expand(rulesConfigPath)); err != nil {
+		t.Fatal(err)
+	}
+	check(`{"phase":"in","goal":{"heat":"?"}}`)
+	write(rulesStatePath, `{"phase":"in"}`)
+	if err := runRules(p, false, &View{Event: "region"}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(expand("~/sent"))
+	if err != nil || !strings.Contains(string(b), "aircon off") {
+		t.Fatalf("%s: %v", b, err)
+	}
+
+	write(configPath, `{"listen":"127.0.0.1:0","mac":"m","users":{"u":"p"},"region":"家","state_file":"~/presence.json"}`)
+	write("~/presence.json", `{"state":"home","home":false}`)
+	if err := serve(t.Context()); err == nil || !strings.Contains(err.Error(), "在宅状態を読めない") {
+		t.Fatal(err)
+	}
+}
+
+func TestAirconCommandFailure(t *testing.T) {
+	x := newFake(t)
+	x.r.run = func(args ...string) ([]byte, bool) {
+		if args[1] == "status" {
+			return x.run(args...)
+		}
+		x.sent = append(x.sent, args[1])
+		return nil, false
+	}
+	now := at(4, 12, 0)
+	x.r.handle(ev("location", "away", 20000, now, ""), now)
+	x.r.handle(ev("location", "away", 15000, now+600, ""), now+600)
+	eq(t, x.sent, []string{"on"})
+	if x.st.AC.owner != "" || x.st.Set != nil || x.st.SetT != nil {
+		t.Fatal(x.st)
+	}
+	x.ac = acStatus{Power: "on", Mode: "heat", TargetTemp: f(25)}
+	x.st.Set, x.st.SetT = ptr(25), ptr(now)
+	x.r.adjust(now + 700)
+	x.r.adjust(now + 800)
+	eq(t, x.sent, []string{"on", "set", "set"})
+	eq(t, *x.st.Set, 25)
+	eq(t, *x.st.SetT, now)
+	eq(t, len(x.st.Goal), 0)
+}
+
+func TestPiRunnerExitStatus(t *testing.T) {
+	for _, success := range []bool{true, false} {
+		run := piRunner([]string{"sh", "-c", strconv.FormatBool(success)}, false)
+		b, ok := run("aircon", "on")
+		if b != nil || ok != success {
+			t.Fatalf("%v: %q, %v", success, b, ok)
 		}
 	}
 }

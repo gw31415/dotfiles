@@ -104,7 +104,8 @@ func run(stderr io.Writer, name string, args ...string) []byte {
 }
 
 type state struct {
-	Issue int `json:"issue,omitempty"`
+	Issue  int  `json:"issue,omitempty"`
+	Normal bool `json:"normal,omitempty"`
 }
 
 func Run(args []string, _ io.Reader, stdout, stderr io.Writer) int {
@@ -144,7 +145,10 @@ func Run(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintf(stdout, "disk-tidy: 使用 %d%% → %d%% (空き %s)\n", before, use, human(avail))
 
-	statePath := filepath.Join(home, ".local", "state", "disk-tidy.json")
+	return notify(filepath.Join(home, ".local", "state", "disk-tidy.json"), use, avail, limit, stdout, stderr)
+}
+
+func notify(statePath string, use int, avail uint64, limit int, stdout, stderr io.Writer) int {
 	var st state
 	b, err := os.ReadFile(statePath)
 	if err == nil {
@@ -162,26 +166,38 @@ func Run(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		return true
 	}
 
-	// 覚えている番号が手で閉じられていたら忘れる。番号が無ければ、開いているものを題で探す。
-	if st.Issue != 0 {
-		if out := run(stderr, "gh", "issue", "view", "-R", repo, strconv.Itoa(st.Issue), "--json", "state"); out != nil {
-			var v struct {
-				State string `json:"state"`
-			}
-			if json.Unmarshal(out, &v) == nil && v.State != "OPEN" {
-				st.Issue = 0
-				if !save() {
-					return 1
-				}
-			}
-		}
+	// 平常を確認済みなら毎時 GitHub に聞かない。状態が無いときだけ題で探し直す。
+	if st.Issue == 0 && st.Normal && use < limit {
+		return 0
 	}
-	if st.Issue == 0 {
-		st.Issue = findOpen(stderr)
+	if st.Issue != 0 {
+		out := run(stderr, "gh", "issue", "view", "-R", repo, strconv.Itoa(st.Issue), "--json", "state")
+		var v struct {
+			State string `json:"state"`
+		}
+		if json.Unmarshal(out, &v) != nil || (v.State != "OPEN" && v.State != "CLOSED") {
+			fmt.Fprintln(stderr, "disk-tidy: イシューの状態を確認できない")
+			return 1
+		}
+		if v.State == "CLOSED" {
+			st.Issue = 0
+		}
+	} else if !st.Normal {
+		st.Issue, err = findOpen(stderr)
+		if err != nil {
+			fmt.Fprintln(stderr, "disk-tidy:", err)
+			return 1
+		}
 	}
 
 	if use >= limit {
 		if st.Issue == 0 {
+			// 作成後に番号を残せなくても、次回は検索からやり直せるようにする。
+			if err := os.Remove(statePath); err != nil && !errors.Is(err, os.ErrNotExist) {
+				fmt.Fprintln(stderr, "disk-tidy:", err)
+				return 1
+			}
+			st.Normal = false
 			body := fmt.Sprintf("OCI のディスクの使用が %d%% (空き %s) で、%d%% 以上のまま。\n"+
 				"一時フォルダ、mise の古い版、Go と npm のキャッシュは消したうえでこの値。何が場所を取っているかは OCI で:\n"+
 				"`sudo du -xh --max-depth=3 / 2>/dev/null | sort -h | tail -20`\n(dotops disk-tidy、%s)",
@@ -189,10 +205,16 @@ func Run(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 			if out := run(stderr, "gh", "issue", "create", "-R", repo, "--label", "job-failure", "--title", title, "--body", body); out != nil {
 				u := strings.TrimSpace(string(out))
 				st.Issue, _ = strconv.Atoi(u[strings.LastIndex(u, "/")+1:])
+				if st.Issue <= 0 {
+					fmt.Fprintln(stderr, "disk-tidy: 作ったイシューの番号を読めない")
+					return 1
+				}
 				fmt.Fprintf(stdout, "disk-tidy: %d%% 以上なのでイシュー #%d で知らせた\n", limit, st.Issue)
 			}
 		}
-		save()
+		if st.Issue != 0 {
+			save()
+		}
 		return 1
 	}
 	if st.Issue != 0 {
@@ -201,26 +223,38 @@ func Run(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stdout, "disk-tidy: イシュー #%d を閉じた\n", st.Issue)
 			st.Issue = 0
 		}
-		if !save() {
-			return 1
-		}
+	}
+	st.Normal = st.Issue == 0
+	if !save() || !st.Normal {
+		return 1
 	}
 	return 0
 }
 
 // findOpen は開いている disk-tidy のイシューの番号を返す (無ければ 0)。
-func findOpen(stderr io.Writer) int {
+func findOpen(stderr io.Writer) (int, error) {
 	out := run(stderr, "gh", "issue", "list", "-R", repo, "--label", "job-failure", "--state", "open",
 		"--limit", "50", "--json", "number,title")
 	var issues []struct {
 		Number int    `json:"number"`
 		Title  string `json:"title"`
 	}
-	json.Unmarshal(out, &issues)
+	if out == nil {
+		return 0, errors.New("イシューを検索できない")
+	}
+	if err := json.Unmarshal(out, &issues); err != nil {
+		return 0, fmt.Errorf("イシューの一覧を読めない: %w", err)
+	}
+	if issues == nil {
+		return 0, errors.New("イシューの一覧が null")
+	}
 	for _, i := range issues {
+		if i.Number <= 0 || i.Title == "" {
+			return 0, errors.New("イシューの番号か題が無い")
+		}
 		if i.Title == title {
-			return i.Number
+			return i.Number, nil
 		}
 	}
-	return 0
+	return 0, nil
 }

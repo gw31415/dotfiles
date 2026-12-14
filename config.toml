@@ -238,15 +238,14 @@ build() ( # <名前> <ディレクトリ> <CGO_ENABLED> <go build の引数...>
   tmp=$(mktemp -d "$dest/.build.XXXXXXXX") || return 1
   trap 'rm -f "$tmp/$name"; rmdir "$tmp"' EXIT
   (cd "$dir" && CGO_ENABLED=$cgo go build -trimpath -o "$tmp/$name" "$@") || return 1
-  changed=0
   if cmp -s "$tmp/$name" "$dest/$name"; then
     echo "$dest/$name は変わらない"
   else
+    if [ "$name" = neoskkd ]; then mark_neoskkd_restart || return 1; fi
     mv -f "$tmp/$name" "$dest/$name" || return 1
-    changed=1
     echo "built $dest/$name"
   fi
-  start_service "$name" "$changed"
+  start_service "$name"
 )
 if [ "$platform" = Linux ]; then
   build tailnet-relay config/tailnet-relay 0 . || failed="$failed tailnet-relay"
@@ -296,12 +295,13 @@ run = [
 ]
 
 # gw31415/myhugejisyo の最新 Release から UTF-8 の SKK 辞書を ~/.skk へ置く。
-# SHA256SUMS と一致していれば何もしない。goda-skk と amacSKK は neoskkd (下の tasks.neoskkd) 経由で引く
+# SHA256SUMS と一致していれば取り直さない。goda-skk と amacSKK は neoskkd (下の tasks.neoskkd) 経由で引く
 # (neoskkd は起動時に読むので、置き換えたら再起動する)。
 [tasks.jisyo]
 description = "Download the latest myhugejisyo SKK dictionary into ~/.skk"
 run = '''
 set -eu
+. "$MISE_CONFIG_ROOT/automation/services.sh"
 name=SKK-JISYO.myhugejisyo.utf8
 base=https://github.com/gw31415/myhugejisyo/releases/latest/download
 dir="$HOME/.skk"
@@ -316,11 +316,11 @@ if [ -f "$dir/$name" ] && [ "$(sum "$dir/$name")" = "$want" ]; then
 else
   curl -fL --retry 3 -o "$tmp" "$base/$name"
   [ "$(sum "$tmp")" = "$want" ] || { echo "$name の SHA-256 が一致しない (Release 更新中なら再実行)" >&2; exit 1; }
+  mark_neoskkd_restart
   mv "$tmp" "$dir/$name"
   echo "updated $dir/$name"
-  . "$MISE_CONFIG_ROOT/automation/services.sh"
-  start_service neoskkd 1
 fi
+if [ -f "$restart_file" ]; then start_service neoskkd; fi
 '''
 
 # neoskkd (github.com/gw31415/neoskkd): myhugejisyo の候補を、カーソルの前の文に合わせて

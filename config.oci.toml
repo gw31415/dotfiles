@@ -12,7 +12,7 @@
 #  bot の .env と DB → 手順 5、そのほか → cloudflare/machine-secrets/secrets.json の一覧
 #  (`mise run secrets:restore`、Pi の分は Mac の pi:secrets-restore)。
 #  取り出しの Worker は公開の入口が無く、Tunnel rex-oci 経由で tailnet 上のこのサーバーに値を送る。
-#  なので restore は Tailscale (手順 3) のあとで、rex-oci が Mac かこのサーバーのどちらかで動いているときに行う。
+#  なので restore は Tailscale (手順 2) のあとで、rex-oci が Mac かこのサーバーのどちらかで動いているときに行う。
 #  ログインや、発行し直すのが簡単なトークンは控えず、作り直すときに発行し直す)
 #
 # 0. 新しいインスタンス (Ubuntu, arm64)。ユーザーは ubuntu (uid 1001)。
@@ -20,14 +20,8 @@
 #      /etc/iptables/rules.v4 の `--dport 22` の次に
 #      `-A INPUT -p udp -m udp --dport 61001:61999 -j ACCEPT` を足し、
 #      OCI の Security List でも同じ範囲を開ける。
-# 1. dotfiles: 先に手順 2 の apt のうち build-essential を入れる (neoskkd のビルドに g++ が要る)。
-#    mise を /usr/local/bin に入れ、このリポジトリを ~/.config/mise に clone し、
-#    ~/.config/mise/miserc.local.toml に `env = ["oci"]` を書いて `mise trust` と `mise bootstrap --dry-run`、
-#    `mise bootstrap` (dotops・neoskkd・tailnet-relay のビルドと user unit まで入る)。
-#    共通の brew:nixfmt は初回に /home/linuxbrew/.linuxbrew の作成で sudo を使う。
-#    Homebrew 本体は不要。再ログイン後に `nixfmt --version` で確認する。
-#    そのあと `sudo loginctl enable-linger ubuntu` (user unit をログアウト後も動かすため)。
-# 2. apt: oci/apt/*.sources を /etc/apt/sources.list.d/ に置き、鍵を取ってから
+#    このリポジトリを ~/.config/mise に clone し、そこに移る。
+# 1. apt: oci/apt/*.sources を /etc/apt/sources.list.d/ に置き、鍵を取ってから
 #      sudo apt install cloudflared tailscale bubblewrap acl uidmap fish earlyoom \
 #        build-essential pkg-config libssl-dev libbsd-dev mmdebstrap fonts-noto-cjk fonts-noto-color-emoji
 #    (2 行目は apt の履歴にある手で入れたもの。ビルド用・wasm-compiler の rootfs・描画用のフォント)
@@ -38,8 +32,15 @@
 #    鍵: https://pkg.cloudflare.com/cloudflare-main.gpg → /usr/share/keyrings/cloudflare-main.gpg
 #        tailscale-archive-keyring は https://pkgs.tailscale.com/stable/ubuntu/ の手順どおり。
 #    tsshd は trzsz の PPA (https://launchpad.net/~trzsz/+archive/ubuntu/ppa)。
-# 3. ★ Tailscale: `sudo tailscale up` でログインし直す (ノード名 oci-ama-private-work)。
+# 2. ★ Tailscale: `sudo tailscale up` でログインし直す (ノード名 oci-ama-private-work)。
 #    出口ノードにはしない (2026-12-05 にやめた。--advertise-exit-node は付けない)。
+#    neoskkd が起動時に同期に使うので、先に `tailscale ip -4` で IP が出ることを確かめる。
+# 3. dotfiles: mise を /usr/local/bin に入れ、
+#    ~/.config/mise/miserc.local.toml に `env = ["oci"]` を書いて `mise trust` と `mise bootstrap --dry-run`、
+#    `mise bootstrap` (dotops・neoskkd・tailnet-relay のビルドと user unit まで入る)。
+#    共通の brew:nixfmt は初回に /home/linuxbrew/.linuxbrew の作成で sudo を使う。
+#    Homebrew 本体は不要。再ログイン後に `nixfmt --version` で確認する。
+#    そのあと `sudo loginctl enable-linger ubuntu` (user unit をログアウト後も動かすため)。
 # 4. SideStore のリフレクター (tailnet に別ノードを作らず、このサーバーの tailscaled の上で netfilter で行う):
 #      sudo install -m755 oci/sidestore-reflect/sidestore-reflect /usr/local/sbin/
 #      sudo install -m644 oci/systemd/sidestore-reflect.service /etc/systemd/system/
@@ -81,7 +82,7 @@
 #        sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile
 #        sudo mkswap /swapfile && sudo swapon /swapfile
 #        echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
-#    - earlyoom (手順 2 で入れる): oci/earlyoom/earlyoom → /etc/default/earlyoom (0644)。
+#    - earlyoom (手順 1 で入れる): oci/earlyoom/earlyoom → /etc/default/earlyoom (0644)。
 #      ssh・tailscale・cloudflared は避け、rustc・ld・mbx 等のビルドを先に落とす。
 #        sudo systemctl enable --now earlyoom (設定を変えたら restart)
 #    - bot を守る: oci/systemd/discord-secretary-bot@.service.d/ → /etc/systemd/system/ の同名へ
@@ -191,7 +192,7 @@ login_shell = "{{ env.HOME }}/.local/share/mise/installs/aqua-fish-shell-fish-sh
 # 新しい世代が公開されると、起動中の Neovim は require('rsplug').watch() で気づく。
 # unit には mise の activate が効かないので、ビルドで使う nvim・git を shims から渡す。
 # 非公開のリポジトリ (goda-filer.vim) を取るため、files/rsplug-gh で gh のトークンを rsplug だけに渡す。
-# ログアウト後も動かすのは手順 1 の enable-linger。
+# ログアウト後も動かすのは手順 3 の enable-linger。
 [bootstrap.linux.systemd.units.rsplug-watch]
 description = "rsplug config watcher"
 exec_start = "/bin/sh {{ env.HOME }}/.config/mise/files/rsplug-gh --watch -i {{ env.HOME }}/.config/mise/config/nvim_rsplug/*.toml"
@@ -290,7 +291,7 @@ run = 'exec cloudflared tunnel --no-autoupdate run --token-file "$HOME/.config/t
 # Pomerado (gw31415/pomerado、private。Pomerado/pomerado (MIT) の道具作りを Claude Code (claude -p) で動かすフォーク)。
 # Web サイトでの作業を MCP の道具にする。mint (道具作り) と、作った道具 (~/.local/state/pomerado/integrations の各フォルダ) を
 # 1 つの MCP サーバーとして 127.0.0.1:8820/mcp に出す (mcp-hub.js)。道具作りは OCI の Claude Code のログインで動く。
-# ブラウザは Playwright の Chromium (要る共有ライブラリは上の手順 2)。
+# ブラウザは Playwright の Chromium (要る共有ライブラリは上の手順 1)。
 # claude.ai からの入口は https://pomerado.amas.dev/mcp: Tunnel tailnet-relay に経路を足して 127.0.0.1:8820 へ流し、
 # Access アプリ pomerado (self_hosted、managed OAuth、ポリシーは tailnet-relay と同じ再利用のもの) が認証する。
 # cloudflared もサーバーも Access の JWT (下の AUD) を確かめる。MCP ポータル mcp.amas.dev に上流 pomerado として載せ、
