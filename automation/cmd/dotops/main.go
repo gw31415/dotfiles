@@ -34,6 +34,7 @@ func main() {
 		"claude-sandbox":     hooksetup.Sandbox,
 		"agent-worktree":     noInput(agentworktree.Run),
 		"continuation-check": continuation.Run,
+		"outcome-check":      continuation.RunOutcome,
 		"job-failure-hook":   jobfailure.Hook,
 		"job-failure-intake": noInput(jobfailure.Run),
 		"research-dispatch":  researchdispatch.Run,

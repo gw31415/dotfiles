@@ -91,6 +91,28 @@ git -C "$COORDINATOR" --no-pager --no-replace-objects show "$RESEARCH_RECORD_REF
 
 根拠の妥当性や担当者の権限はこの補助コマンドでは判定しない。信頼できるローカル checkout と Git 設定を使い、照合中に同じ checkout や設定を並行変更しない。実行の隔離境界ではないため、コード側の基準コミットまたはインデックスにサブモジュールがあるか、`clean`・`process` の設定と追跡ファイルの `filter` 属性が共存する場合は `git status` の前に停止する。checkout の絶対パスや記録の本文を出力せず、エージェントの起動や外部取得もしない。読み取り専用のレビュー・調査や、この claim を使わない作業は従来どおり。
 
+## 完了前に到達点を照合する
+
+成果が利用先に届くまでに複数工程がある作業は、完了・待機・引き継ぎの前に、既存の非公開作業記録で条件を照合する。対象はリリースに限らない。設定なら対象端末の実際の状態、修正なら該当する入口での動作、引き渡しなら受け手が開ける場所まで確かめる。単純な問い合わせや、下流工程のない会話内の作業には追加しない。
+
+```sh
+"$HOME/.local/libexec/dotfiles/dotops" outcome-check "$OUTCOME_JSON"
+```
+
+JSON は `schema: 1`、`goal_ref`（元の目的の参照）、`criteria`（依存する順に並べた1〜64件）。各条件は英小文字で始まる一意の `id` と次の `state` および該当する項目だけを持つ。
+
+| 状態 | 項目 | 未完の場合の出力 |
+|---|---|---|
+| `verified` | `evidence_ref`、`observed_at`（確認の時刻、時差付き） | 次の条件へ |
+| `unverified` | `next_ref`（確認する対象） | `inspect` |
+| `running` | `evidence_ref`、`observed_at`、継続宣言と同じ `trigger` | `wait` |
+| `blocked` | `reason_ref`、`next_ref` | `blocked` |
+| `not_started` | `next_ref`、`intent`、`scope`、`permission`、`confirmation`、`basis_refs` | `act` または `propose` |
+
+未開始なら、`intent` は `explicit / strong / uncertain`、`scope` は `same / expanded`、`permission` は `granted / not_granted`、`confirmation` は `satisfied / required`。既存の承認範囲で追加確認が要らないときだけ `satisfied` を使う。根拠 `basis_refs` には依頼・既存経路・許可などの参照を1〜8件。強い推定には別々の根拠を2件以上置く。権限の根拠がないときは `not_granted`。実行先や公開範囲が広がる場合は `expanded`。
+
+終了コードは全件が確認済みなら 0、妥当な記録だが未完なら 3、記録不正なら 1、使い方違反なら 2。コード 3 では最初の未完条件の識別子だけを判定とともに出す。後続を先回りして起動しない。記録本文は公開しない。検査は記録の形式と判定だけであり、実行・照会・権限の自動付与はしない。
+
 ## 作業を渡す前に次の実行を照合する
 
 会話・担当・実行先をまたぐ未完作業は、調整担当が既存の非公開の引き継ぎ記録に継続宣言を残す。完了通知で次の工程へ進むのを基本とし、その通知を当てにできないときだけ、一度限りの確認を登録する。作業者を解放する前に、誰が何をきっかけに再開するかと、実行先で読み戻した記録を照合する。依頼を送っただけなら実行中にしない。

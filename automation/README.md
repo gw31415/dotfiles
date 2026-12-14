@@ -9,7 +9,7 @@ Linux と macOS の常駐・定期ジョブは、ホストごとにビルドし�
 | `awake`・`rexreap` | macOS のスリープ抑止、macOS/OCI の Rex 回収 |
 | `jobfailure`・`hooksetup` | OCI の失敗取り込み、Claude の通知・設定 |
 | `agentworktree`・`agentledger`・`rexobserve` | 隔離・状態照合・台帳。台帳は Linux の既存パイロットだけ |
-| `continuation`・`researchdispatch`・`skillcatalog` | 続行条件と着手時の検査、スキル一覧 |
+| `continuation`・`researchdispatch`・`skillcatalog` | 完了条件・続行条件と着手時の検査、スキル一覧 |
 | `adhocindex` | 配布ページのローカル生成だけ。署名・配置先や公開方法は既存のまま |
 
 ## 導入と復元

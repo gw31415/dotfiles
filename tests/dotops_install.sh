@@ -29,6 +29,9 @@ test -x "$bin"
 "$bin" --help >"$tmp/help"
 grep -F 'awake-monitor' "$tmp/help" >/dev/null
 grep -F 'job-failure-intake' "$tmp/help" >/dev/null
+grep -F 'outcome-check' "$tmp/help" >/dev/null
+printf '%s\n' '{"schema":1,"goal_ref":"fixture","criteria":[{"id":"delivery","state":"verified","evidence_ref":"fixture-destination","observed_at":"2025-01-01T00:00:00Z"}]}' |
+    "$bin" outcome-check - | grep -x complete >/dev/null
 revision=$(git -C "$root" rev-parse HEAD)
 HOME="$home" sh "$root/claude/skills-check.sh" --revision "$revision" >"$tmp/go-catalog"
 test -s "$tmp/go-catalog"
