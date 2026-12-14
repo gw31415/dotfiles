@@ -62,12 +62,9 @@ Mac・OCI の Claude Code の起動時（dotops job-failure-hook の SessionStar
 
 ## 点検
 
-仕組みが動くかは dotfiles の手動ワークフローで確かめる（OCI で）。`-f fail=true` でイシュー「定期ジョブの失敗: job-failure-selftest / boom」が開き、次の取得後に OCI の一覧に載る。`-f fail=false` でそれが閉じる。
-
-```sh
-gh workflow run job-failure-selftest.yml -R gw31415/dotfiles -f fail=true
-gh workflow run job-failure-selftest.yml -R gw31415/dotfiles -f fail=false
-```
+取り込みと通知の契約は dotfiles の checkout で `sh tests/check.sh automation` で検査する。
+dotfiles からテスト用イシューや GitHub Actions のテスト実行は作らない。
+他のリポジトリが呼ぶ共通の通知ワークフローだけを残しており、dotfiles 自身では起動しない。
 
 ## 決まり
 

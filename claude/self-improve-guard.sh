@@ -1,7 +1,7 @@
 #!/bin/sh
 # self-improve スキル (claude/plugins/dotfiles/skills/self-improve) が自分で書いた変更を確かめる。repo のルートで実行する。
 #   sh claude/self-improve-guard.sh                      ステージした差分を見る (コミット前)
-#   sh claude/self-improve-guard.sh <commit>             そのコミットの差分を見る (CI)
+#   sh claude/self-improve-guard.sh <commit>             そのコミットの差分を見る (push 前)
 #   sh <dotfiles>/claude/self-improve-guard.sh --project [<commit>]
 #                                                         dotfiles 以外の repo のルートで、その repo のスキル (.claude/skills/) を見る
 # 次のどれかに当たれば exit 1:

@@ -220,6 +220,7 @@ run = 'sh "$MISE_CONFIG_ROOT/automation/install.sh"'
 run = [
     'mise -C "$HOME/.config/mise" install --locked go',
     'MISE_EXEC_AUTO_INSTALL=0 mise -C "$HOME/.config/mise" exec go -- /bin/sh "$HOME/.config/mise/automation/install.sh"',
+    'git -C "$HOME/.config/mise" rev-parse --is-inside-work-tree >/dev/null && cd "$HOME/.config/mise" && sh claude/self-improve-pre-push.sh --install',
 ]
 
 # [tools] を導入した後だけ必要な pez 操作は native bootstrap hook に置く。

@@ -79,7 +79,7 @@ description: Ama に直された・やり直しを頼まれた・👎 を付け�
 - 繰り返しが特定の repo の作業の中で出たら、その repo のスキル `.claude/skills/<skill>/SKILL.md`（プロジェクトのスキル）に置く。その repo を開いた会話にだけ読み込まれ、他の会話の文脈を食わない。
   - Ama の repo（gw31415 のもの）だけ。他人の repo には置かず、提案として Ama に渡す。
   - コミットと push はその repo の運用（`git-workflow-by-stage`）に従う。メッセージは `skill-learn(project:<skill>): 新規 — <場面>`。
-  - ガードは、その repo のルートで `sh <dotfiles>/claude/self-improve-guard.sh --project`（dotfiles は OCI・Mac では `~/.config/mise`、クラウドでは clone したもの）。CI の見張りは dotfiles にしか無いので、コミット前のこのガードが線になる。止められたら「触らないもの」に従う。
+  - ガードは、その repo のルートで `sh <dotfiles>/claude/self-improve-guard.sh --project`（dotfiles は OCI・Mac では `~/.config/mise`、クラウドでは clone したもの）。push 前に動く専用フックは dotfiles の構成済み checkout にしか無いので、コミット前のこのガードが線になる。止められたら「触らないもの」に従う。
   - 記録はその repo のコミットだけ。dotfiles の `claude/lessons.md` には書かない（dotfiles は public で、非公開の repo の名前を出さないため）。
 - repo の外（claude.ai のチャットやプロジェクト、Claude Duet）で出たら、プロジェクトのスキルの置き場が無いので、はじめから共有のスキルとして目録の既存プラグインに置く（場所は `publish-skill` の表）。
 - dotfiles 自体の作業で出たら `dotfiles` プラグイン（dotfiles の `.claude/` は守るファイル）。
@@ -114,7 +114,7 @@ description: Ama に直された・やり直しを頼まれた・👎 を付け�
 
 ## どこから書くか
 
-- クラウドのセッション（GitHub につながるもの）: `add_repo` で gw31415/dotfiles を push 権限でつなぎ、clone して直し、push する。
+- クラウドのセッションで差分を作る場合も、dotfiles への自己改善の push は送信前ガードを配置した OCI・Mac の checkout から行う。そこに届かなければ差分を Ama に渡す。
 - Mac・OCI の Claude Code: 手元の dotfiles（`~/.config/mise`）で直し、push する。
 - claude.ai のチャット（シェル無し）: `reach` スキルの手順で OCI の `~/.config/mise` に入り、そこで直して push する。どこにも届かないときは差分を Ama に渡す。
 
@@ -126,4 +126,4 @@ Ama が「さっきの学習を戻して」「その直しは要らない」「�
 
 ## 見張り
 
-push のたびに GitHub Actions（`.github/workflows/self-improve-guard.yml`）が dotfiles の `skill-learn` で始まるコミットにガードをかけ、通らなかったものを自動で revert する。プロジェクトの repo にはこの見張りが無い。
+dotfiles の標準 checkout では `sh claude/self-improve-pre-push.sh --install` で Git のローカル `pre-push` を置く。main に送る `skill-learn` で始まるコミットは、送信先 main のガードで送出前に検査する。違反した push は止める。GitHub 側での自動取り消しは行わない。フックがない環境では、自己改善の push 前にステージした差分を上の手順で検査する。

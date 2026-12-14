@@ -52,6 +52,12 @@ user-level のツール・dotfiles・シェルは mise と Homebrew に寄せ、
   同じ nixpkgs で揃えたいもの → nix-darwin の `systemPackages` と `.#shared`
 - Nix 専用ツール (comma、nixfmt)
 
+## 変更を確かめる
+
+dotfiles 自身のテストは GitHub Actions で実行しない。変更した範囲を OCI で確認し、Mac 固有の動作は必要に応じて Mac 実機で確認する。
+リポジトリのルートから `sh tests/check.sh automation`、`restore`、`relay`、`guard` の必要なものを実行する。
+他のリポジトリ向けの失敗通知は、呼び出されたときだけ動く。
+
 ## Installation
 
 ### 新しい Mac

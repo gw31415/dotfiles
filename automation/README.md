@@ -36,4 +36,4 @@ Linux と macOS の常駐・定期ジョブは、ホストごとにビルドし�
 
 `cd automation && go test -mod=readonly ./... && go vet -mod=readonly ./...`。
 リポジトリのルートから `sh tests/dotops_install.sh` で空のホームへの導入と正しいリビジョンのスキル一覧を確認できる。
-CI の Mac 向けビルド成功と、実機の launchd / dopa 動作確認は区別する。
+GitHub Actions は使わず、変更した範囲に応じて `sh tests/check.sh automation`、`restore`、`relay`、`guard` を手元で実行する。Mac 固有の変更は必要に応じて Mac 上で検証し、型やテストの確認と launchd / dopa の実動作を区別する。
