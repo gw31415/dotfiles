@@ -150,6 +150,7 @@ GNCARDS_DATA = "{{ env.HOME }}/.local/share/goodnotes-cards/data"
 "~/.config/opencode/opencode.json" = { source = "oci/opencode/opencode.json", mode = "symlink" }
 # xkit のラッパー (手順 14)。
 "~/.local/bin/xkit" = { source = "files/xkit", mode = "symlink" }
+"~/.local/bin/mac-rex" = { source = "files/mac-rex", mode = "symlink" }
 
 [tools]
 # ynotes の検索 (手順 13)。trigram の索引で grep を速くする (microsoft/tgrep)。
