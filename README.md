@@ -1,6 +1,6 @@
 # dotfiles
 
-[mise](https://mise.jdx.dev/) で管理する個人用の macOS・Linux 設定です。fish、Neovim、Git、開発ツールの設定を共有し、アプリや常駐サービスはマシンごとに切り替えます。
+[mise](https://mise.jdx.dev/) で管理する個人用の macOS・Linux 設定です。fish、Neovim、Git、開発ツールの設定を共有し、アプリや常駐サービスはマシンごとに切り替えます。Mac のシステム設定は [nix-darwin](https://github.com/nix-darwin/nix-darwin) で管理します。
 
 ## クイックスタート
 
@@ -9,18 +9,15 @@ Apple Silicon の新しい Mac に Command Line Tools と [Homebrew](https://bre
 ```sh
 brew install mise
 mise -E macos bootstrap --adopt gw31415/dotfiles --only repos --save-env
-mise bootstrap --dry-run
 ```
 
-変更予定を確認したら、必要なものだけを適用できます。例えば `fd` とその除外設定を入れるには次を実行します。
+Mac 全体を構築するときは、次の順に進めます。
 
-```sh
-mise install --locked fd
-mise --no-hooks dot apply ~/.config/fd/ignore
-mise exec fd -- fd --version
-```
+1. [Nix と nix-darwin を導入する](restore/macos.md#nix-と-nix-darwin-を導入する)
+2. [Tailscale を認証する](restore/macos.md#tailscale-を認証する)
+3. [mise でアプリと開発環境をセットアップする](restore/macos.md#mise-で開発環境を構築する)
 
-[Mac 全体のセットアップ](restore/macos.md#設定を適用する) では、Git のユーザー情報やログインシェルも変更します。
+[一部の CLI や dotfiles だけを使う](restore/macos.md#一部のツールと設定だけを使う)場合は Nix を省けます。
 
 - [Mac の消去前に確認すること](restore/README.md)
 - [OCI サーバーのセットアップ](config.oci.toml)

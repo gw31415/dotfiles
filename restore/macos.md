@@ -4,39 +4,71 @@ Apple Silicon、標準ホーム、Homebrew の `/opt/homebrew` を想定する�
 
 ## 設定を取得する
 
-[クイックスタート](../README.md#クイックスタート) を済ませたら次の節へ。新しい Mac では Terminal で `xcode-select --install` を完了し、[Homebrew](https://brew.sh/ja/) を導入してから実行する。
+[クイックスタート](../README.md#クイックスタート) で設定を取得済みなら次の節へ。新しい Mac では Terminal で `xcode-select --install` を完了し、[Homebrew](https://brew.sh/ja/) を導入してから実行する。
 
 ```sh
 export PATH="/opt/homebrew/bin:$PATH"
 brew install mise
 mise -E macos bootstrap --adopt gw31415/dotfiles --only repos --save-env
 mise config ls
-mise bootstrap --dry-run
 ```
 
 [標準の bootstrap](https://mise.jdx.dev/cli/bootstrap.html) が `~/.config/mise` に clone し、`miserc.local.toml` に `env = ["macos"]` を保存する。このリポジトリは追加の `repos` を宣言していないため、初回はパッケージや dotfiles を適用しない。確認済みの checkout が既にある場合は `--adopt gw31415/dotfiles` を省く。共通と macos の設定だけが読み込まれていることを確認する。
 
-## 設定を適用する
-
 各コマンドが失敗したらそこで止め、原因を解消してから同じコマンドを再実行する。競合したファイルは内容を確認し、`--force` で上書きしない。
 
-### 一部のツールと設定だけを使う
+## Nix と nix-darwin を導入する
 
-必要なツールは名前で、[dotfiles](https://mise.jdx.dev/cli/dotfiles/apply.html) は配置先で指定する。以下の例では Go のビルドや Git フックの導入を省く。Python は復元の前提ではない。
+[一部のツールと設定だけを使う](#一部のツールと設定だけを使う)場合はこの節と Tailscale の認証を省ける。Mac 全体を構築する場合は、App Store のインストール判定に使う Spotlight と、Chrome MCP が使う Tailscale を先に用意する。
+
+Nix が未導入なら [公式の macOS 手順](https://nixos.org/download/) でマルチユーザー版をインストールし、Terminal を開き直す。既に導入済みならそのまま進む。
 
 ```sh
-mise install --locked fd fzf ripgrep jq bat
-mise --no-hooks dot apply --dry-run ~/.config/fd/ignore ~/.config/freeze
-mise --no-hooks dot apply ~/.config/fd/ignore ~/.config/freeze
-mise --no-hooks dot status --missing ~/.config/fd/ignore ~/.config/freeze
-mise which fd
+nix --version
+scutil --get LocalHostName
+id -un
 ```
 
-`~/.zshenv` を配置すると ssh と cargo のラッパーが PATH の先頭になる。[解決先と依存](README.md#ラッパーの検収) を確認する。fish の補完はディレクトリごとリンクする。以前の復元で個別リンクを作った場合は、既存の補完を確認してから移行する。
+[対象ホストとユーザー](../nix/env.nix) は `AmacBook` と `ama`。実機と異なる場合はここで止め、対象に合わせて設定と以下のホスト名を変更する。まず [flake.lock](../flake.lock) の固定版でビルドする。この段階ではシステム設定は切り替わらない。
 
-### Mac 全体をセットアップする
+```sh
+cd "$HOME/.config/mise"
+system=$(nix --extra-experimental-features 'nix-command flakes' build \
+  --no-link --no-write-lock-file --print-out-paths '.#darwinConfigurations.AmacBook.system') &&
+  test -x "$system/sw/bin/darwin-rebuild" && echo "$system"
+```
+
+出力されたストアパスと [適用内容](../nix/darwin.nix) を確認する。フォント、nil、nixfmt、Tailscale に加え、Nix の信頼ユーザー、sudo の生体認証、画面共有、Spotlight、OS 更新のバックグラウンド取得も設定する。
+
+初回は同じ Terminal でビルド済みの `darwin-rebuild` を使う。これで [nix-darwin](https://github.com/nix-darwin/nix-darwin#installation) を適用できる。
+
+```sh
+sudo "${system:?}/sw/bin/darwin-rebuild" switch --flake "$HOME/.config/mise#AmacBook"
+```
+
+次回以降は `sudo darwin-rebuild switch --flake "$HOME/.config/mise#AmacBook"` で再適用できる。
+
+## Tailscale を認証する
+
+Terminal を開き直し、初回は [tailscale up](https://tailscale.com/docs/reference/tailscale-cli/up) で表示される URL から認証する。接続済みなら `sudo tailscale up` は省く。
+
+```sh
+sudo tailscale up
+tailscale ip -4
+```
+
+`chrome-mcp` はこの IPv4 アドレスで待ち受ける。取得できない場合は接続を確認してから LaunchAgent を有効にする。
+
+## mise で開発環境を構築する
 
 [変更対象と必要な権限](README.md#mac-の追加機能と停止条件) を確認し、App Store にサインインする。以下は GUI アプリ、Git の個人設定、Claude の設定とフックも含む。初回は [mise の実行順](https://mise.jdx.dev/bootstrap.html#how-it-runs) を考慮し、launchd とログインシェルの変更を後に回す。
+
+```sh
+mise config ls
+mise bootstrap --dry-run
+```
+
+共通と macos の設定だけが読み込まれ、変更予定に問題がなければ適用する。
 
 ```sh
 mise bootstrap --only packages,dotfiles,tools
@@ -68,7 +100,21 @@ mise bootstrap --only user
 mise bootstrap status
 ```
 
-再ログインして fish と各アプリの動作を確認する。以後は `mise bootstrap --dry-run` で確認してから `mise bootstrap` で全体を再適用できる。フックは毎回実行される。管理者権限が必要な設定は [nix-darwin の対象ホスト](../nix/env.nix) を確認してから `sudo darwin-rebuild switch --flake ~/.config/mise` で適用する。
+再ログインして fish と各アプリの動作を確認する。以後は `mise bootstrap --dry-run` で確認してから `mise bootstrap` で全体を再適用できる。フックは毎回実行される。
+
+## 一部のツールと設定だけを使う
+
+必要なツールは名前で、[dotfiles](https://mise.jdx.dev/cli/dotfiles/apply.html) は配置先で指定する。以下の例では Go のビルドや Git フックの導入を省く。Python は復元の前提ではない。
+
+```sh
+mise install --locked fd fzf ripgrep jq bat
+mise --no-hooks dot apply --dry-run ~/.config/fd/ignore ~/.config/freeze
+mise --no-hooks dot apply ~/.config/fd/ignore ~/.config/freeze
+mise --no-hooks dot status --missing ~/.config/fd/ignore ~/.config/freeze
+mise which fd
+```
+
+`~/.zshenv` を配置すると ssh と cargo のラッパーが PATH の先頭になる。[解決先と依存](README.md#ラッパーの検収) を確認する。fish の補完はディレクトリごとリンクする。以前の復元で個別リンクを作った場合は、既存の補完を確認してから移行する。
 
 ## テスト
 
