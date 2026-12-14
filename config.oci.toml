@@ -141,9 +141,11 @@
 #      検索は tgrep --index-path ~/tgrep-ynotes-index '検索語' ~/ynotes-view。
 #
 # 14. xkit (X の読み取り専用ツール。API キー・cookie は要らない):
-#    本体は Jonnyhlkw/muse-xkit を ~/custom-skills/muse-xkit に clone する:
-#      git clone https://github.com/Jonnyhlkw/muse-xkit.git ~/custom-skills/muse-xkit
-#      git -C ~/custom-skills/muse-xkit checkout --detach 65df9c5
+#    本体と README・SKILL は XDG_DATA_HOME 配下に置く。初回のみ sh で実行:
+#      case ${XDG_DATA_HOME-} in /*) data=$XDG_DATA_HOME ;; *) data=$HOME/.local/share ;; esac
+#      git clone https://github.com/Jonnyhlkw/muse-xkit.git "$data/muse-xkit" &&
+#        git -C "$data/muse-xkit" checkout --detach 65df9c5
+#    既存の環境では clone し直さず、移行先が未作成のときだけ作業ツリーごと移す。
 #    他人の repo で、このマシンの鍵と同じ所で動くので、読んで確かめた版に固定する。
 #    上げるときは差分を読んでからこの行の版を変える。
 #    実行は ~/.local/bin/xkit から (files/xkit の symlink で、[dotfiles] で入る)。

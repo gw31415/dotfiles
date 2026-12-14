@@ -10,12 +10,12 @@
       ".local/libexec",
       ".local/share",
       ".local/state",
+      ".local/state/dotfiles",
       ".go",
       ".go/pkg",
       ".cargo",
       ".npm",
       "work",
-      "custom-skills",
       "ghq",
       "ghq/github.com",
       ".agents",
@@ -32,7 +32,7 @@
       "juicefs",
       "ynotes-view",
       "tgrep-ynotes-index",
-      "custom-skills/muse-xkit",
+      ".local/share/muse-xkit",
       ".local/bin/juicefs"
     ]
   },
@@ -116,7 +116,8 @@
     "source": "OCI ホーム監査の明示的例外: 利用者所有の入力・作業引き継ぎ（内容は走査しない）",
     "paths": [
       "Documents",
-      "handoff"
+      "handoff",
+      ".local/state/dotfiles/handoff"
     ]
   },
   {

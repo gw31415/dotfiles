@@ -70,6 +70,26 @@ class Restore(unittest.TestCase):
         self.assertFalse((self.home / ".local/share/mise/installs/go").exists())
         self.assertEqual(self.command("git", "-C", self.repo, "status", "--porcelain"), "")
 
+    def test_xkit_data_home(self):
+        default = self.home / ".local/share"
+        custom = self.home / ".other data"
+        for base in (default, custom):
+            script = base / "muse-xkit/scripts/xkit.py"
+            script.parent.mkdir(parents=True)
+            script.write_text("import os, sys\n"
+                              "assert os.environ['XKIT_SEARXNG_AUTOSTART'] == '0'\n"
+                              "assert 'XKIT_SEARXNG_START_CMD' not in os.environ\n"
+                              "assert sys.argv[1:] == ['two words']\n"
+                              "print(__file__)\n")
+        self.env["XKIT_SEARXNG_START_CMD"] = "unused"
+        for value in (None, "", "relative", str(custom)):
+            with self.subTest(value=value):
+                if value is not None:
+                    self.env["XDG_DATA_HOME"] = value
+                base = custom if value == str(custom) else default
+                result = self.command(ROOT / "files/xkit", "two words")
+                self.assertEqual(result.strip(), str(base / "muse-xkit/scripts/xkit.py"))
+
     def test_rsplug(self):
         self.adopt()
         # 外部プラグインの取得を避け、実行時の引数だけを検査する。
