@@ -72,6 +72,8 @@
 #      旧版の個人サーバーは、最後のセッションとクライアント接続が終わるまでは旧版のまま。更新のために強制停止しない。
 #      公式手順: https://www.superlogical.com/rex/docs/linux/upgrading
 # 7. ★ 認証のやり直し: gh auth login (setup-git は不要。~/.gitconfig は [dotfiles] で入る)、Claude Code、Codex、Copilot、npm。
+#    OCI の Claude Code の設定を dotops が更新するには、~/.claude が実行ユーザー所有で、グループや他ユーザーに書けないこと。
+#    既存環境が 0775 なら、共有で使うグループではないと確認してから chmod g-w ~/.claude。設定ファイルの 0600 はそのまま。
 # 8. メモリ枯渇でのハング対策 (2026-12-03 に重いビルドで応答不能になったため):
 #    - スワップ 4GB (イメージ既定はスワップ無しで、溢れると OOM killer より先に固まる):
 #        sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile
