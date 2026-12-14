@@ -1,5 +1,8 @@
 """Use only a stub GitHub CLI; never run a model or connect to GitHub."""
 import json
+from contextlib import redirect_stdout
+from importlib.util import module_from_spec, spec_from_file_location
+from io import StringIO
 import os
 from pathlib import Path
 import stat
@@ -82,6 +85,26 @@ print(os.environ["FIXTURE"])
             self.assertEqual(result.returncode, 1)
             self.assertEqual(self.snapshot.read_bytes(), old)
             self.assertNotIn("fixture-private-error", result.stderr)
+
+    def test_sessionstart_does_not_emit_external_title_url_or_owners(self):
+        hook = ENTRY.parents[2] / "files/claude-job-failures.py"
+        spec = spec_from_file_location("job_hook", hook)
+        module = module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.OWNER = "fixture"
+        module.fetch = lambda: [
+            {**self.issue(), "title":"UNTRUSTED_TEST_DATA", "url":"https://untrusted.invalid/"},
+            self.issue("other/example"),
+            self.issue("fixture/example\nbad"),
+        ]
+        out = StringIO()
+        with redirect_stdout(out):
+            module.report()
+        self.assertIn("https://github.com/fixture/example/issues/1", out.getvalue())
+        self.assertNotIn("UNTRUSTED", out.getvalue())
+        self.assertNotIn("untrusted.invalid", out.getvalue())
+        self.assertNotIn("other/", out.getvalue())
+        self.assertNotIn("bad", out.getvalue())
 
     def test_symlink_directory_refused_without_changing_target(self):
         outside = self.root / "outside"

@@ -12,7 +12,7 @@
 # 失敗したジョブごとに、その repo にラベル job-failure のイシューを 1 つ開く (同じジョブがまた失敗したら、
 # 新しく開かずに回数と最後の実行を書き換える)。同じジョブが次に成功したら、そのイシューを閉じる。
 # スキップや取り消しでは何もしない (前のジョブが失敗して飛ばされたものを、直ったと見なさないため)。
-# 開いているイシューは OCI の job-failure-dispatch がエージェントに調べさせ (oci/job-failure/dispatch)、
+# 開いているイシューは OCI の job-failure-dispatch が非公開の一覧に取り込み (oci/job-failure/dispatch)、
 # Mac と OCI の Claude Code は起動時に一覧を受け取る (files/claude-job-failures.py)。
 name: job-failure
 
@@ -117,7 +117,7 @@ jobs:
                     echo "</details>"
                     echo
                   done
-                  echo "同じジョブが次に成功すると自動で閉じます。OCI のエージェント (job-failure-dispatch) が原因を調べ、結果をここにコメントします。仕組みは gw31415/dotfiles の dotfiles:job-failures スキル。"
+                  echo "同じジョブが次に成功すると自動で閉じます。失敗の実行はこのイシューから確認できます。仕組みは gw31415/dotfiles の dotfiles:job-failures スキル。"
                 } >body.md
                 gh issue create -R "${REPO}" --label job-failure --title "${title}" --body-file body.md
                 ;;

@@ -6,7 +6,7 @@
 取り、開いているものがあれば数行を出す (Claude Code はそれを会話の文脈として受け取る)。
 無ければ何も出さない。
 
-- 検索の結果は ~/.cache/claude-job-failures.json に 10 分置き、そのあいだは GitHub に聞かない。
+- 検索の結果は ~/.cache/claude-job-failures-v2.json に 10 分置き、そのあいだは GitHub に聞かない。
 - gh が無い・ログインしていない・時間切れのときは、古い控えを使うか何も出さない (起動を止めない)。
 - `--install` で ~/.claude/settings.json の SessionStart に足す (ほかの設定と hook はそのまま)。
   config.toml の [bootstrap.hooks.post-tools] から呼ぶ。何度実行してもよい。
@@ -14,6 +14,7 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -21,7 +22,7 @@ import time
 
 OWNER = "gw31415"
 SETTINGS = os.path.expanduser("~/.claude/settings.json")
-CACHE = os.path.expanduser("~/.cache/claude-job-failures.json")
+CACHE = os.path.expanduser("~/.cache/claude-job-failures-v2.json")
 SELF = "$HOME/.config/mise/files/claude-job-failures.py"
 TTL = 600
 
@@ -49,7 +50,7 @@ def fetch():
     try:
         out = subprocess.run(
             [bin, "search", "issues", "--owner", OWNER, "--label", "job-failure", "--state", "open",
-             "--limit", "20", "--json", "url,title,repository,labels"],
+             "--limit", "20", "--json", "number,repository"],
             capture_output=True, text=True, timeout=5, check=True,
         ).stdout
         issues = json.loads(out)
@@ -62,15 +63,28 @@ def fetch():
 
 
 def report():
-    issues = fetch() or []
-    if not issues:
+    issues = fetch()
+    if not isinstance(issues, list):
         return
-    print("未対応の定期ジョブの失敗があります (GitHub のラベル job-failure のイシュー、dotfiles:job-failures スキル):")
-    for i in issues:
-        checked = any(l.get("name") == "agent-checked" for l in i.get("labels", []))
-        note = "エージェントの調査がコメント済み" if checked else "エージェントの調査待ち"
-        print(f"- {i['repository']['nameWithOwner']}: {i['title']} ({note}) {i['url']}")
-    print("関係する作業のときや、聞かれたときに扱う。直ったかどうかは、同じジョブが次に成功するとイシューが閉じることで分かる。")
+    identifiers = set()
+    for row in issues:
+        if not isinstance(row, dict) or not isinstance(row.get("repository"), dict):
+            continue
+        repo = row["repository"].get("nameWithOwner")
+        number = row.get("number")
+        if not isinstance(repo, str) or type(number) is not int or not 0 < number < 2**63:
+            continue
+        owner, slash, name = repo.partition("/")
+        if (slash and owner.lower() == OWNER.lower() and name not in (".", "..")
+                and re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", name)):
+            identifiers.add((repo, number))
+    if not identifiers:
+        return
+    print("未対応の定期ジョブの失敗があります (dotfiles:job-failures スキル):")
+    # タイトル・本文・API が返した URL はモデルへのフック出力に含めない。
+    for repo, number in sorted(identifiers):
+        print(f"- {repo}#{number}: https://github.com/{repo}/issues/{number}")
+    print("関係する作業のときや、聞かれたときに扱う。成功時は CI がイシューを閉じる。")
 
 
 def install():
