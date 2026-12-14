@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // 1 回の呼び出しで済む道具。rex の CLI そのもの (rex 道具) でもできるが、
@@ -33,6 +34,7 @@ func (r *relay) rexExtraTools() []tool {
 				"command":         prop("string", "Shell command, run with sh -c in the login environment."),
 				"cwd":             prop("string", "Working directory (default: home)."),
 				"label":           prop("string", "Name of the new session, or of the tab with session. Use rei-1a2b-pi-apply for Ray / ChatGPT or claude-1a2b-pi-apply for Claude. Omit for a neutral rex-exec-<random> label."),
+				"title":           prop("string", "Short public-facing task or current step for people watching the terminal, e.g. 登録画面のテスト. Never include commands, paths, credentials or private data."),
 				"session":         prop("string", "An existing session (label or ID) to run in as a new tab, instead of opening a session. The session itself is left open."),
 				"timeout_seconds": prop("number", "How long to wait for it to finish (default 30, max 45)."),
 			}),
@@ -104,6 +106,7 @@ type execTerm struct {
 	window  string // set when the command runs in a tab of an existing session
 	block   string
 	label   string
+	heading string
 }
 
 func (t execTerm) capture() []string {
@@ -208,20 +211,22 @@ func (r *relay) rexExec(ctx context.Context, a args) ([]content, error) {
 		return nil, err
 	}
 	marker := "__relay_exit_" + randHex(4)
-	script := execScript(marker)
-	argv := []string{"new", label, "--json", "--keep-open"}
+	title := taskTitle(a.str("title"), label)
+	script := execScript(marker, title)
+	argv := []string{"new", label, "--json", "--keep-open", "--window", title}
 	if into != "" {
 		argv = []string{"window", "new", "-s", into, label, "--json", "--keep-open", "--focus=false"}
 	}
 	if cwd := a.str("cwd"); cwd != "" {
 		argv = append(argv, "--cwd", cwd)
 	}
-	argv = append(argv, "--", "sh", "-c", script, "sh", command)
+	argv = append(argv, "--", "sh", "-c", script, "sh", command, title)
 	created, err := r.rexOK(ctx, server, argv...)
 	if err != nil {
 		return nil, err
 	}
 	t := parseCreated(server, label, into, created)
+	t.heading = title
 	// From here on the terminal exists, so every way out of this call either
 	// removes it or leaves it to the reaper. A call the client cancels (it
 	// stopped waiting, or the portal gave up) would otherwise leave it behind.
@@ -230,6 +235,7 @@ func (r *relay) rexExec(ctx context.Context, a args) ([]content, error) {
 	deadline := time.Now().Add(time.Duration(wait * float64(time.Second)))
 	for {
 		code, out, err := r.rexRun(ctx, server, "", t.capture()...)
+		out = t.commandOutput(out, marker)
 		if err != nil {
 			reap()
 			return nil, err
@@ -328,6 +334,50 @@ func leftBehind(screen, marker string) int {
 	return 0
 }
 
+// コマンドや環境変数から見出しを作らない。タイトルは端末に公開する短い一行だけ。
+func taskTitle(title, label string) string {
+	if title == "" {
+		if strings.HasPrefix(label, "rex-exec-") {
+			return "コマンド"
+		}
+		parts := strings.SplitN(label, "-", 3)
+		if len(parts) == 3 && (parts[0] == "rei" || parts[0] == "claude") && len(parts[1]) == 4 {
+			label = parts[2]
+		}
+		title = strings.ReplaceAll(label, "-", " ")
+	}
+	title = strings.TrimSpace(title)
+	if title == "" || len([]rune(title)) > 48 {
+		return "コマンド"
+	}
+	for _, c := range title {
+		if !unicode.IsLetter(c) && !unicode.IsDigit(c) && !strings.ContainsRune(" _-・（）。、()", c) {
+			return "コマンド"
+		}
+	}
+	return title
+}
+
+// 端末の案内は、実出力と引き離せる位置にあるものだけを除く。
+func (t execTerm) commandOutput(out, marker string) string {
+	if t.heading == "" {
+		return out
+	}
+	first := "▶ 実行中　" + t.heading
+	if out == first {
+		return ""
+	}
+	out = strings.TrimPrefix(out, first+"\n")
+	if i := strings.LastIndex(out, marker+":"); i >= 0 {
+		for _, tag := range []string{"完了", "エラー終了", "子プロセスの終了待ち"} {
+			if prefix, ok := strings.CutSuffix(out[:i], "\n"+tag+"  "); ok {
+				return prefix + "\n" + out[i:]
+			}
+		}
+	}
+	return out
+}
+
 // execScript is the sh script rex_exec runs the command ($1) in. It is what
 // keeps a Mac awake for exactly as long as the command's work lives
 // (proof/ shows it, and lists what it assumes):
@@ -349,10 +399,11 @@ func leftBehind(screen, marker string) int {
 //
 // Processes that leave the process group and the terminal (setsid, a
 // daemon's double fork, launchctl, open) are not followed.
-func execScript(marker string) string {
+func execScript(marker, title string) string {
+	status := base64.StdEncoding.EncodeToString([]byte(title))
 	id := "relay-" + strings.TrimPrefix(marker, "__relay_exit_")
 	return `p=$$; t=$(tty 2>/dev/null); t=${t#/dev/}
-printf '\033]7501;state=working:id=` + id + `\007'
+printf '\033]7501;state=working:id=` + id + `:title=` + status + `:msg=` + status + `\007'
 if command -v pmset >/dev/null 2>&1; then
   a="$HOME/Library/Caches/rex-dopa-monitor/working"
   n=0
@@ -367,6 +418,7 @@ if command -v pmset >/dev/null 2>&1; then
   done
 fi
 # PTY があっても、対話しない依頼を既定の pager で止めない。
+printf '▶ 実行中　%s\n' "$2"
 GIT_PAGER=cat PAGER=cat sh -c "$1"; s=$?
 f=$(mktemp "${TMPDIR:-/tmp}/relay-left.XXXXXX")
 left() {
@@ -374,7 +426,10 @@ left() {
   n=$(awk -v p="$p" -v q="$q" -v t="$t" '$1!=p && $1!=q && ($2==p || (t!="" && t!="?" && $3==t)) {c++} END {print c+0}' "$f")
 }
 left
-printf '\n` + marker + `:%s bg=%s\n' "$s" "$n"
+tag=完了
+if [ "$s" -ne 0 ]; then tag=エラー終了; fi
+if [ "$n" -gt 0 ]; then tag=子プロセスの終了待ち; fi
+printf '\n%s  ` + marker + `:%s bg=%s\n' "$tag" "$s" "$n"
 while [ "$n" -gt 0 ]; do sleep 5; left; done
 rm -f "$f"
 printf '\033]7501;state=idle:id=` + id + `\007'
@@ -410,6 +465,7 @@ func (r *relay) reapWhenDone(t execTerm, marker, logPath string) {
 			r.rexRun(ctx, t.server, "", "wait", "-s", t.session, t.block)
 		}
 		code, out, err := r.rexRun(ctx, t.server, "", t.capture()...)
+		out = t.commandOutput(out, marker)
 		switch {
 		case err != nil && ctx.Err() != nil:
 			return

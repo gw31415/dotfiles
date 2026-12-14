@@ -31,6 +31,10 @@ claude.ai のように tailnet に入っていないクライアントから、t
 - `-wake mac=iwd-homectl:wake-mac`: `rex`・`rex_exec`・`rex_file_read`・`rex_file_write` は、mac に届ける前に `rex whoami` で確かめる (6 秒)。答えなければ iwd-homectl の `wake-mac` (Pi が USB でキーを押す) を送り、45 秒まで待つ。それでも答えなければ何もせずにエラーを返す。
 - 漏れが無いことの証明 (Lean 4) と、証明の外に置いた前提は [`proof/`](proof/README.md)。
 
+## 人が見ている端末
+
+`rex_exec` ではリダイレクトされた処理でも作業名と実行開始を端末に表示する。終了時は正常・異常・子プロセス待ちを区別する。任意の `title` は人に見せてよい短い作業名（最大 48 文字）。コマンド本文からタイトルを作らず、未指定時は既存のラベルか「コマンド」を使う。Rex の [Program Status](https://www.superlogical.com/rex/docs/build/program-status) にも同じ作業名を付ける。進捗率は推測しない。案内は `rex_exec` の戻り値・保存ログから除き、直接の `rex capture` には残す。別のクライアントや手動シェルの標準入出力は変えない。
+
 ## 後始末 (セッションを残さない)
 
 - 明示ラベルは Claude が `claude-<4文字>-<作業名>`、レイが `rei-<4文字>-<作業名>`。4 文字は英小文字・数字（レイは数字を 1 文字以上含む）、作業名は英小文字・数字の語をハイフンでつなぐ。呼出元のモデルを推定せず、未指定は中立の `rex-exec-<16桁の小文字16進数>`。

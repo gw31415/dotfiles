@@ -51,7 +51,7 @@ func TestExecScriptRunsGitWithoutPagerOnPTY(t *testing.T) {
 	}
 	const marker = "__relay_exit_pager"
 	t.Setenv("SHELL", "/bin/sh")
-	t.Setenv("RELAY_TEST_WRAPPER", execScript(marker))
+	t.Setenv("RELAY_TEST_WRAPPER", execScript(marker, "テスト"))
 	for _, tc := range []struct {
 		name     string
 		git      string
@@ -64,7 +64,7 @@ func TestExecScriptRunsGitWithoutPagerOnPTY(t *testing.T) {
 			t.Setenv("RELAY_TEST_PAYLOAD", "test -t 1 || exit 99; "+tc.git+" || exit 98; printf 'PAGER=%s\\n' "+`"$PAGER"`+"; exit 7")
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			cmd := exec.CommandContext(ctx, "script", "-qe", "-c", `unset GIT_PAGER; PAGER=fixture-pager exec sh -c "$RELAY_TEST_WRAPPER" sh "$RELAY_TEST_PAYLOAD"`, "/dev/null")
+			cmd := exec.CommandContext(ctx, "script", "-qe", "-c", `unset GIT_PAGER; PAGER=fixture-pager exec sh -c "$RELAY_TEST_WRAPPER" sh "$RELAY_TEST_PAYLOAD" テスト`, "/dev/null")
 			cmd.Dir = repo
 			out, err := cmd.CombinedOutput()
 			if err != nil {
@@ -72,7 +72,7 @@ func TestExecScriptRunsGitWithoutPagerOnPTY(t *testing.T) {
 			}
 			screen := strings.ReplaceAll(string(out), "\r", "")
 			_, ok := exitResult(screen, marker)
-			if !ok || !strings.Contains(screen, tc.wantLine+"\nPAGER=cat\n") || !strings.Contains(screen, "\n"+marker+":7 bg=0\n") {
+			if !ok || !strings.Contains(screen, tc.wantLine+"\nPAGER=cat\n") || !strings.Contains(screen, "\nエラー終了  "+marker+":7 bg=0\n") {
 				t.Fatalf("unexpected terminal output: %q", screen)
 			}
 		})
@@ -87,7 +87,7 @@ func TestExecScriptWaitsForLeftBehind(t *testing.T) {
 	m := "__relay_exit_test"
 	start := time.Now()
 	// setsid gives the script its own process group, as Rex does for a terminal's child.
-	out, err := exec.Command("setsid", "sh", "-c", execScript(m), "sh", "sleep 6 >/dev/null 2>&1 & echo started; exit 4").CombinedOutput()
+	out, err := exec.Command("setsid", "sh", "-c", execScript(m, "テスト"), "sh", "sleep 6 >/dev/null 2>&1 & echo started; exit 4", "テスト").CombinedOutput()
 	if err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
@@ -97,7 +97,44 @@ func TestExecScriptWaitsForLeftBehind(t *testing.T) {
 	if d := time.Since(start); d < 5*time.Second {
 		t.Fatalf("returned after %s, before the background job ended", d)
 	}
-	if !strings.Contains(string(out), "\033]7501;state=working:id=relay-test\007") || !strings.HasSuffix(string(out), "\033]7501;state=idle:id=relay-test\007") {
+	if !strings.Contains(string(out), "\033]7501;state=working:id=relay-test:title=44OG44K544OI:msg=44OG44K544OI\007") || !strings.HasSuffix(string(out), "\033]7501;state=idle:id=relay-test\007") {
 		t.Fatalf("working/clear reports missing: %q", out)
+	}
+}
+
+func TestVisibleTaskWithoutChangingCommandOutput(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("setsid")
+	}
+	const marker = "__relay_exit_readable"
+	title := taskTitle("契約テスト", "rei-1a2b-demo")
+	if title != "契約テスト" || taskTitle("", "rei-1a2b-test-client") != "test client" {
+		t.Fatal("作業名")
+	}
+	for _, bad := range []string{"a\nB", "a\033]2;foo", "'$(pwd)'", "x\u202ey", strings.Repeat("あ", 49)} {
+		if taskTitle(bad, "") != "コマンド" {
+			t.Fatalf("危険なタイトル: %q", bad)
+		}
+	}
+	for _, tc := range []struct{ cmd, tag, want string }{
+		{"echo hidden >/dev/null 2>&1", "完了", "\n[exit 0]"},
+		{"printf '{\"n\":1}'; exit 7", "エラー終了", "{\"n\":1}\n[exit 7]"},
+		{"echo '▶ 実行中　契約テスト'", "完了", "▶ 実行中　契約テスト\n[exit 0]"},
+	} {
+		data, err := exec.Command("setsid", "sh", "-c", execScript(marker, title), "sh", tc.cmd, title).CombinedOutput()
+		if err != nil {
+			t.Fatalf("開始失敗: %v", err)
+		}
+		screen := string(data)
+		if !strings.Contains(screen, "▶ 実行中　契約テスト\n") || !strings.Contains(screen, "\n"+tc.tag+"  "+marker) || strings.Contains(screen, "hidden") {
+			t.Fatal(screen)
+		}
+		_, screen, _ = strings.Cut(screen, "\007")
+		screen, _, _ = strings.Cut(screen, "\033]")
+		term := execTerm{heading: title}
+		got, ok := exitResult(term.commandOutput(screen, marker), marker)
+		if !ok || got != tc.want {
+			t.Errorf("出力が変化: %q != %q", got, tc.want)
+		}
 	}
 }
