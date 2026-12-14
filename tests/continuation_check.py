@@ -28,11 +28,14 @@ class ContinuationCheck(unittest.TestCase):
         return dict(self.common, state="running", run_ref=PRIVATE, observed_at=self.past,
                     trigger=self.trigger.copy())
 
-    def run_check(self, lanes=(), *, data=None, argument="-"):
+    def run_check(self, lanes=(), *, data=None, argument="-", previous=None):
         if data is None:
             data = json.dumps({"schema": 1, "lanes": lanes}).encode()
+        args = [sys.executable, "-I", str(CLI)]
+        if previous is not None:
+            args.extend(("--previous", str(previous)))
         result = subprocess.run(
-            [sys.executable, "-I", str(CLI), str(argument)], input=data, capture_output=True,
+            [*args, str(argument)], input=data, capture_output=True,
             text=False, timeout=3, check=False,
         )
         logs = (result.stdout + result.stderr).decode("utf-8")
@@ -65,6 +68,66 @@ class ContinuationCheck(unittest.TestCase):
             code, logs = self.run_check(data=b"", argument=path)
             self.assertEqual(code, 0, logs)
             self.assertEqual(path.read_bytes(), original)
+
+    def compare(self, previous_lanes, current_lanes, *, previous_data=None):
+        with tempfile.TemporaryDirectory() as root:
+            previous = Path(root) / f"{PRIVATE}.json"
+            if previous_data is None:
+                previous_data = json.dumps({"schema": 1, "lanes": previous_lanes}).encode()
+            previous.write_bytes(previous_data)
+            result = self.run_check(current_lanes, previous=previous)
+            self.assertEqual(previous.read_bytes(), previous_data)
+            return result
+
+    def test_four_valid_lanes_cannot_replace_five_previous_lanes(self):
+        previous = [dict(self.running(), id=f"synthetic-lane-{i}") for i in range(5)]
+        current = [*previous[:2], *previous[3:]]
+        code, logs = self.run_check(current)
+        self.assertEqual(code, 0, logs)
+        code, logs = self.compare(previous, current)
+        self.assertEqual(code, 1, logs)
+        self.assertIn("前回 $.lanes[2]", logs)
+        self.assertNotIn(previous[2]["id"], logs)
+
+    def test_expired_baseline_allows_verified_terminal_transition_and_new_id(self):
+        previous = dict(self.running(), trigger=dict(self.trigger, check_by=self.past))
+        terminal = dict(id=previous["id"], state="done", outcome="Verified",
+                        outcome_ref=PRIVATE)
+        new = dict(self.running(), id="new-synthetic-lane")
+        code, logs = self.compare([previous], [new, terminal])
+        self.assertEqual(code, 0, logs)
+        self.assertIn("2 件", logs)
+        code, logs = self.compare([previous], [previous, new])
+        self.assertEqual(code, 1, logs)
+        self.assertIn("期限が過ぎている", logs)
+
+    def test_previous_terminal_lane_cannot_be_dropped_or_made_active(self):
+        running = self.running()
+        terminal = dict(id=running["id"], state="cancelled", outcome="Stopped",
+                        outcome_ref=PRIVATE)
+        new = dict(running, id="new-synthetic-lane")
+        for current, expected in (([new], "今回の宣言に引き継がれていない"),
+                                  ([running, new], "終端の記録を残し")):
+            with self.subTest(expected=expected):
+                code, logs = self.compare([terminal], current)
+                self.assertEqual(code, 1, logs)
+                self.assertIn(f"前回 $.lanes[0]: {expected}", logs)
+
+    def test_invalid_previous_input_is_not_an_empty_baseline(self):
+        running = self.running()
+        for previous_data in (b"{broken", b'{"schema":1,"lanes":[]}'):
+            with self.subTest(previous_data=previous_data):
+                code, logs = self.compare([], [running], previous_data=previous_data)
+                self.assertEqual(code, 1, logs)
+                self.assertIn("前回 ", logs)
+        code, logs = self.compare([running, running], [running])
+        self.assertEqual(code, 1, logs)
+        self.assertIn("前回 $.lanes[1].id", logs)
+        with tempfile.TemporaryDirectory() as root:
+            absent = Path(root) / f"{PRIVATE}.json"
+            code, logs = self.run_check([running], previous=absent)
+            self.assertEqual(code, 1, logs)
+            self.assertIn("前回 ", logs)
 
     def test_rejects_missing_run_or_owner_or_next_step(self):
         for key in ("run_ref", "owner", "checkpoint", "next"):

@@ -96,8 +96,13 @@ git -C "$COORDINATOR" --no-pager --no-replace-objects show "$RESEARCH_RECORD_REF
 会話・担当・実行先をまたぐ未完作業は、調整担当が既存の非公開の引き継ぎ記録に継続宣言を残す。完了通知で次の工程へ進むのを基本とし、その通知を当てにできないときだけ、一度限りの確認を登録する。作業者を解放する前に、誰が何をきっかけに再開するかと、実行先で読み戻した記録を照合する。依頼を送っただけなら実行中にしない。
 
 ```sh
+# 初回
 python3 -I "$DOTFILES/claude/continuation-check.py" "$CONTINUATION_JSON"
+# 2 回目以降
+python3 -I "$DOTFILES/claude/continuation-check.py" --previous "$PREVIOUS_JSON" "$CONTINUATION_JSON"
 ```
+
+前回受理した宣言は、今回の編集前に別の非公開ファイルへ保存して比較に使う。同じ内容から両方を作ると漏れは見つからない。前回の期限切れは比較を妨げないが、今回の期限は検査する。前回の `id` は完了・中止の結果と裏付けも含めて残し、別の作業は新しい `id` で追加する。照合に通り、担当と実行先の記録を確認できるまで、前回受理版は更新しない。
 
 UTF-8 の JSON オブジェクトに `schema`（整数の `1`）と `lanes`（1〜256 件の配列、入力全体は 256 KiB まで）を置く。各件に重複しない `id` と以下の `state` を書く。未完の件には `owner`（次の担当）、`checkpoint`（保存地点）、`next`（次にすること）も必要。
 

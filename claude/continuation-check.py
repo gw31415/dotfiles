@@ -17,6 +17,7 @@ DATE_TIME = re.compile(
     r"(?:\.[0-9]{1,6})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])"
 )
 OPEN = ("owner", "checkpoint", "next")
+TERMINAL = {"done", "cancelled"}
 FIELDS = {
     "running": OPEN + ("run_ref", "observed_at", "trigger"),
     "waiting": OPEN + ("trigger",),
@@ -94,7 +95,8 @@ def check_trigger(trigger, path, now):
     recorded_text(trigger["receipt"], f"{path}.receipt")
     if kind == "event":
         recorded_text(trigger["event"], f"{path}.event")
-    if timestamp(trigger["check_by"], f"{path}.check_by") <= now:
+    check_by = timestamp(trigger["check_by"], f"{path}.check_by")
+    if now is not None and check_by <= now:
         raise Invalid(f"{path}.check_by: 期限が過ぎている。実際の結果を照合する")
 
 
@@ -109,27 +111,21 @@ def check_lane(lane, path, now, seen):
         raise Invalid(f"{path}.id: 英小文字から始まる識別子が必要")
     if lane_id in seen:
         raise Invalid(f"{path}.id: 識別子が重複している")
-    seen.add(lane_id)
+    seen[lane_id] = state
     for field in fields:
         if field == "trigger":
             check_trigger(lane[field], f"{path}.trigger", now)
         elif field == "observed_at":
-            if timestamp(lane[field], f"{path}.observed_at") > now:
+            observed_at = timestamp(lane[field], f"{path}.observed_at")
+            if now is not None and observed_at > now:
                 raise Invalid(f"{path}.observed_at: 実行確認は未来日時にできない")
         else:
             recorded_text(lane[field], f"{path}.{field}")
 
 
-def main(args):
-    usage = "使い方: python3 -I claude/continuation-check.py <非公開のJSONファイル | ->"
-    if args in (["-h"], ["--help"]):
-        print(usage)
-        return 0
-    if len(args) != 1:
-        print(usage, file=sys.stderr)
-        return 2
+def checked_lanes(path, now, label=""):
     try:
-        source = read_declaration(args[0])
+        source = read_declaration(path)
         if len(source) > MAX_BYTES:
             raise Invalid("宣言が 256 KiB を超えている")
         record = json.loads(source.decode("utf-8"), object_pairs_hook=unique_object,
@@ -140,24 +136,60 @@ def main(args):
         if not isinstance(record["lanes"], list) or not 1 <= len(record["lanes"]) <= MAX_LANES:
             raise Invalid(f"$.lanes: 1〜{MAX_LANES} 件の記録が必要")
     except Invalid as error:
-        print(error, file=sys.stderr)
-        return 1
+        print(f"{label}{error}", file=sys.stderr)
+        return None
     except (OSError, ValueError, RecursionError):
-        print("UTF-8 JSON の宣言を読み取れない", file=sys.stderr)
-        return 1
+        print(f"{label}UTF-8 JSON の宣言を読み取れない", file=sys.stderr)
+        return None
 
-    now = datetime.now(timezone.utc)
     invalid = False
-    seen = set()
+    seen = {}
     for i, lane in enumerate(record["lanes"]):
         try:
             check_lane(lane, f"$.lanes[{i}]", now, seen)
         except Invalid as error:
-            print(error, file=sys.stderr)
+            print(f"{label}{error}", file=sys.stderr)
             invalid = True
-    if invalid:
+    return None if invalid else seen
+
+
+def check_coverage(previous, current):
+    invalid = False
+    for i, (lane_id, state) in enumerate(previous.items()):
+        if lane_id not in current:
+            problem = "今回の宣言に引き継がれていない"
+        elif state in TERMINAL and current[lane_id] not in TERMINAL:
+            problem = "終端の記録を残し、別作業は新しい識別子で登録する"
+        else:
+            continue
+        print(f"前回 $.lanes[{i}]: {problem}", file=sys.stderr)
+        invalid = True
+    return not invalid
+
+
+def main(args):
+    usage = ("使い方: python3 -I claude/continuation-check.py "
+             "[--previous <前回受理したJSONファイル>] <今回のJSONファイル | ->")
+    if args in (["-h"], ["--help"]):
+        print(usage)
+        return 0
+    previous = None
+    if len(args) == 1 and args[0] != "--previous":
+        current_path = args[0]
+    elif len(args) == 3 and args[0] == "--previous" and args[1] != "-":
+        # 当時の期限が過ぎても、前回に載っていた作業は照合から外さない。
+        previous = checked_lanes(args[1], now=None, label="前回 ")
+        if previous is None:
+            return 1
+        current_path = args[2]
+    else:
+        print(usage, file=sys.stderr)
+        return 2
+
+    current = checked_lanes(current_path, now=datetime.now(timezone.utc))
+    if current is None or (previous is not None and not check_coverage(previous, current)):
         return 1
-    print(f"{len(seen)} 件の継続宣言を検査した（実行先は未照合）")
+    print(f"{len(current)} 件の継続宣言を検査した（実行先は未照合）")
     return 0
 
 
