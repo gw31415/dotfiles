@@ -264,7 +264,7 @@ build neoskkd config/goda-skk 1 github.com/gw31415/neoskkd/cmd/neoskkd || failed
 # mise が Go を導入した後にだけビルドする。稼働時は OS が dotops を直接呼ぶ。
 [tasks."automation:install"]
 description = "Build and install the private host automation binary"
-run = 'sh "$MISE_CONFIG_ROOT/automation/install.sh"'
+run = 'sh "$HOME/.config/mise/automation/install.sh"'
 
 # defaults / launchd / systemd は通常の tools より先。Go だけをこの段階で用意する。
 [bootstrap.hooks.post-dotfiles]
@@ -308,7 +308,7 @@ run = [
 description = "Download the latest myhugejisyo SKK dictionary into ~/.skk"
 run = '''
 set -eu
-. "$MISE_CONFIG_ROOT/automation/services.sh"
+. "$HOME/.config/mise/automation/services.sh"
 name=SKK-JISYO.myhugejisyo.utf8
 base=https://github.com/gw31415/myhugejisyo/releases/latest/download
 dir="$HOME/.skk"
