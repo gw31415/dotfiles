@@ -9,6 +9,8 @@ on:
       - '.claude/rules/**'
       - 'claude/**'
       - 'oci/plugins/**'
+      - 'oci/job-failure/**'
+      - 'tests/job_failure_intake.py'
       - 'macos/plugins/**'
       - 'pi/plugins/**'
       - 'restore/**'
@@ -30,6 +32,8 @@ on:
       - '.claude/rules/**'
       - 'claude/**'
       - 'oci/plugins/**'
+      - 'oci/job-failure/**'
+      - 'tests/job_failure_intake.py'
       - 'macos/plugins/**'
       - 'pi/plugins/**'
       - 'restore/**'
@@ -66,3 +70,4 @@ jobs:
           python3 -I tests/continuation_check.py
           python3 -I tests/bootstrap.py
           python3 -I files/rex_reap_test.py
+          python3 -I tests/job_failure_intake.py
