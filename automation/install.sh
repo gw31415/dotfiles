@@ -93,18 +93,20 @@ esac
 mv -f "$tmp/dotops" "$dest/dotops"
 printf 'installed dotops (%s)\n' "$(git rev-parse --short HEAD)"
 # 常駐しているものは新しいバイナリで起こし直す (読み込まれていなければ何もしない)。
+# systemctl・launchctl は HOME ではなく本物のユーザーのマネージャーに届くので、試験 (DOTOPS_NO_RESTART=1) では触らない。
+[ "${DOTOPS_NO_RESTART:-}" = 1 ] && exit 0
 case "$platform" in
   Darwin)
     for label in dev.mise.rex-dopa-monitor; do
       if launchctl print "gui/$uid/$label" >/dev/null 2>&1; then
-        launchctl kickstart -k "gui/$uid/$label" && echo "restarted $label"
+        launchctl kickstart -k "gui/$uid/$label" && echo "restarted $label" || echo "warning: $label を起こし直せない" >&2
       fi
     done
     ;;
   Linux)
     for unit in dev.mise.home; do
       if systemctl --user is-active --quiet "$unit" 2>/dev/null; then
-        systemctl --user restart "$unit" && echo "restarted $unit"
+        systemctl --user restart "$unit" && echo "restarted $unit" || echo "warning: $unit を起こし直せない" >&2
       fi
     done
     ;;

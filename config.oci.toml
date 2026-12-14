@@ -76,7 +76,8 @@
 #      (OOMScoreAdjust=-500。本体の unit は botctl install が上書きするので drop-in にしている)。
 #        sudo systemctl daemon-reload && sudo systemctl restart discord-secretary-bot@prod discord-secretary-bot@dev
 # 9. raspi-zerow (部屋の Raspberry Pi。家電の操作と、Mac に USB キーボードとして挿して Mac を起こす):
-#    - ~/.ssh/config は下の [dotfiles] が oci/ssh/config に張る。`ssh -F ~/.ssh/config iwd-homectl <コマンド>` で呼ぶ
+#    - oci/ssh/config → ~/.ssh/config (0600。ssh は group に書ける設定を拒むので symlink にしない)。
+#      `ssh -F ~/.ssh/config iwd-homectl <コマンド>` で呼ぶ
 #      (入る先は raspi-zerow の中のノード iwd-homectl。鍵は要らない)
 # 10. 在宅判定と家電のルール (dotops home、user unit。下の [bootstrap.linux.systemd.units.home]):
 #    外出・帰宅は OwnTracks の Region の leave / enter で決め (Wi-Fi は帰宅の取りこぼしを拾うだけ)、
@@ -153,9 +154,6 @@ GNCARDS_DATA = "{{ env.HOME }}/.local/share/goodnotes-cards/data"
 # xkit のラッパー (手順 14)。
 "~/.local/bin/xkit" = { source = "files/xkit", mode = "symlink" }
 "~/.local/bin/mac-rex" = { source = "files/mac-rex", mode = "symlink" }
-# raspi-zerow への入り方 (手順 9)。秘密は含まない。このファイルがすべてで、OCI だけの Host を手で足さない
-# (足すなら repo の oci/ssh/config に書く)。前の版で写したファイルがあれば、中身を見比べてから消して張り直す。
-"~/.ssh/config" = { source = "oci/ssh/config", mode = "symlink" }
 
 [tools]
 # ynotes の検索 (手順 13)。trigram の索引で grep を速くする (microsoft/tgrep)。

@@ -37,9 +37,9 @@ function __fish_prompt_simplegit
                 set oid (string sub -s 14 -l 7 -- $line)
             case '# branch.head *'
                 set branch (string sub -s 15 -- $line)
-            case '# branch.upstream *'
-                set has_upstream 1
             case '# branch.ab *'
+                # upstream があっても消えていれば branch.ab は出ない。そのときも !up にする
+                set has_upstream 1
                 set -l ab (string split ' ' -- $line)
                 set ahead (string sub -s 2 -- $ab[3])
                 set behind (string sub -s 2 -- $ab[4])

@@ -85,7 +85,7 @@ cd "$HOME/.config/mise" &&
 | fish | Python の後。 `/opt/homebrew/bin/brew install fish` 後、設定と補完を配置。ログインシェルは維持。プラグインは別途 |
 | generate | tools の後。外部プラグインの取得とビルドを許可し、非公開分へのアクセスを確認。files/rsplug-gh が gh の認証を利用する |
 | editor | generate の成功記録と入力・出力を照合後、 Neovim と kakehashi の設定を配置 |
-| desktop | Python の後。 Ghostty、AudioRouter、amacSKK の設定のみ。アプリ本体と権限は別途 |
+| desktop | Python の後。 AudioRouter、amacSKK の設定のみ。アプリ本体と権限は別途 |
 
 ```sh
 ./bootstrap plan tools && ./bootstrap apply tools && ./bootstrap check tools

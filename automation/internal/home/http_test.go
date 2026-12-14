@@ -32,6 +32,9 @@ func TestHTTP(t *testing.T) {
 	if post("iphone", "pw", `{"_type":"transition","event":"enter","desc":"ほか","tst":200}`) != 200 || p.Snapshot().State != "away" {
 		t.Fatal("other region changed state")
 	}
+	if post("iphone", "pw", `[1]`) != 200 || post("iphone", "pw", `{"_type":"location","lat":"x","tst":"bad"}`) != 200 {
+		t.Fatal("odd but valid JSON should get 200")
+	}
 	if post("iphone", "pw", `not json`) != 400 {
 		t.Fatal("bad body")
 	}

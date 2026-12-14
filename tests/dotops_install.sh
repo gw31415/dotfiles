@@ -1,6 +1,8 @@
 #!/bin/sh
 set -eu
 unset CDPATH
+# 本物の常駐 (dev.mise.home など) を起こし直さない。
+export DOTOPS_NO_RESTART=1
 root=$(cd -P "$(dirname "$0")/.." && pwd -P)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT

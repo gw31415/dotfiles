@@ -115,8 +115,9 @@ mise run update                   # パッケージ・ツール・pez・dotops�
 - `~/.config/fish/{conf.d,functions,themes}` は実ディレクトリのまま、repo のファイルを 1 件ずつ symlink する (pez が plugin のファイルを置くため)。
   `~/.config/fish/completions` はディレクトリごと symlink し、ツールが書いた補完も repo に入れる。
 - 起動を軽くするため、`mise activate`・fzf・pay-respects などの初期化の出力は `~/.cache/fish/init/` に置き、
-  そのコマンドの実体が新しくなったときだけ作り直す (`conf.d/08-cached-init.fish`)。
-  Homebrew の fish が持つ mise の自動 activate は `MISE_FISH_AUTO_ACTIVATE=0` で止め、`conf.d/10-mise.fish` の 1 回だけにしている。
+  そのコマンドの実体 (パスか mtime) が変わったときだけ作り直す (`conf.d/08-cached-init.fish`)。
+  ツールの設定を変えて出力が変わるときは `~/.cache/fish/init` を消す。
+  Homebrew の mise が置く fish の自動 activate (`vendor_conf.d/mise-activate.fish`) は `MISE_FISH_AUTO_ACTIVATE=0` で止め、`conf.d/10-mise.fish` の 1 回だけにしている。
 
 ## 共有スキルとエージェント
 

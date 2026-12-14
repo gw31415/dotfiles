@@ -39,6 +39,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -144,10 +145,13 @@ func piRunner(base []string, dry bool) func(args ...string) []byte {
 }
 
 // fetchWeather は Open-Meteo の予報 (今日と明日、1 時間ごと)。1 時間は状態に覚えて使い回す。
+// 取れなかったら 10 分は取りにいかない (1 回の adjust で何度も呼ばれ、そのたびに 15 秒待つため)。
+var weatherFailed time.Time
+
 func fetchWeather(st *rulesState, home *homePos) *forecast {
 	w := st.Weather
 	now := float64(time.Now().Unix())
-	if w != nil && now-w.Fetched < 3600 {
+	if w != nil && now-w.Fetched < 3600 || time.Since(weatherFailed) < 10*time.Minute {
 		return w
 	}
 	if home == nil {
@@ -165,6 +169,7 @@ func fetchWeather(st *rulesState, home *homePos) *forecast {
 		err = errors.New(resp.Status)
 	}
 	if err != nil {
+		weatherFailed = time.Now()
 		logf("天気を取れない: %v", err)
 		return w // 古くても無いよりよい
 	}
@@ -177,6 +182,7 @@ func fetchWeather(st *rulesState, home *homePos) *forecast {
 		} `json:"hourly"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&body); err != nil {
+		weatherFailed = time.Now()
 		logf("天気を読めない: %v", err)
 		return w
 	}
@@ -286,34 +292,41 @@ func handler(cfg Config, p *Presence, h *hub) http.Handler {
 		}
 	})
 	mux.HandleFunc("POST /owntracks", func(w http.ResponseWriter, r *http.Request) {
-		var m struct {
-			Type  string   `json:"_type"`
-			Event string   `json:"event"`
-			Desc  string   `json:"desc"`
-			Tst   *float64 `json:"tst"`
-			Lat   *float64 `json:"lat"`
-			Lon   *float64 `json:"lon"`
-			Acc   *float64 `json:"acc"`
-			Vel   *float64 `json:"vel"`
-		}
 		b, err := io.ReadAll(io.LimitReader(r.Body, 1<<16))
-		if err != nil || (len(bytes.TrimSpace(b)) > 0 && json.Unmarshal(b, &m) != nil) {
+		var raw any = map[string]any{}
+		if err != nil || (len(bytes.TrimSpace(b)) > 0 && json.Unmarshal(b, &raw) != nil) {
 			http.Error(w, "bad request", http.StatusBadRequest)
 			return
 		}
-		t := float64(time.Now().UnixNano()) / 1e9
-		if m.Tst != nil && *m.Tst != 0 {
-			t = *m.Tst
+		// 旧版と同じく、形の違うもの (配列や文字列の数) は読めるところだけ読んで 200 を返す
+		// (OwnTracks は 2xx 以外を送り直し続け、後ろの送信が詰まる)。
+		m, _ := raw.(map[string]any)
+		str := func(k string) string { v, _ := m[k].(string); return v }
+		num := func(k string) *float64 {
+			switch v := m[k].(type) {
+			case float64:
+				return &v
+			case string:
+				if f, err := strconv.ParseFloat(v, 64); err == nil {
+					return &f
+				}
+			}
+			return nil
 		}
-		if m.Type == "transition" {
-			if m.Desc == cfg.Region {
-				p.Region(m.Event, t)
+		t := float64(time.Now().UnixNano()) / 1e9
+		if v := num("tst"); v != nil && *v != 0 {
+			t = *v
+		}
+		typ := str("_type")
+		if typ == "transition" {
+			if str("desc") == cfg.Region {
+				p.Region(str("event"), t)
 			} else { // 名前の食い違いに気づけるように残す
-				logf("ほかの Region の %s: %q", m.Event, m.Desc)
+				logf("ほかの Region の %s: %q", str("event"), str("desc"))
 			}
 		}
-		if (m.Type == "location" || m.Type == "transition") && m.Lat != nil && m.Lon != nil {
-			p.Location(*m.Lat, *m.Lon, m.Acc, t, m.Vel)
+		if lat, lon := num("lat"), num("lon"); (typ == "location" || typ == "transition") && lat != nil && lon != nil {
+			p.Location(*lat, *lon, num("acc"), t, num("vel"))
 		}
 		writeJSON(w, []any{}) // OwnTracks は配列の返事を待つ
 	})
@@ -355,7 +368,13 @@ func watchPi(ctx context.Context, cfg Config, p *Presence) {
 				}
 				p.Wifi(ev, float64(time.Now().UnixNano())/1e9)
 			}
+			if sc.Err() != nil { // 読めなくなったら ssh を止めてつなぎ直す (読まないまま Wait すると止まる)
+				cmd.Process.Kill()
+			}
 			err = cmd.Wait()
+			if serr := sc.Err(); serr != nil {
+				err = serr
+			}
 		}
 		if time.Since(started) > 5*time.Minute {
 			backoff = 5 * time.Second
@@ -407,6 +426,9 @@ func serve(ctx context.Context) error {
 
 	dry := os.Getenv("HOME_RULES_DRY") == "1"
 	events := make(chan View, 256)
+	wake := make(chan struct{}, 1)
+	var missedMu sync.Mutex
+	var missed *View
 	h := &hub{subs: map[chan []byte]struct{}{}}
 	var p *Presence
 	var saveMu sync.Mutex
@@ -422,7 +444,15 @@ func serve(ctx context.Context) error {
 		select {
 		case events <- v:
 		default:
-			logf("ルールが追いつかないので %s を捨てた", v.Event)
+			// あふれたら最後のものだけ覚えておき、あとで 1 回だけ流す (最後の出入りを取りこぼさない)
+			missedMu.Lock()
+			missed = &v
+			missedMu.Unlock()
+			select {
+			case wake <- struct{}{}:
+			default:
+			}
+			logf("ルールが追いつかないので %s をまとめた", v.Event)
 		}
 	})
 
@@ -440,6 +470,14 @@ func serve(ctx context.Context) error {
 				logf("ルールの状態を残せない: %v", err)
 			}
 		}
+		handle := func(v View) {
+			reload()
+			cur := p.saved()
+			rules.home = cur.Home
+			// 待っているあいだに state が変わっていることがある。イベントの写しではなく今の state で判定する
+			rules.handle(ruleEvent{v.Event, cur.State, cur.Since, v.Location}, float64(time.Now().UnixNano())/1e9)
+			save()
+		}
 		timer := time.NewTimer(time.Until(nextTick(time.Now())))
 		defer timer.Stop()
 		for {
@@ -447,12 +485,15 @@ func serve(ctx context.Context) error {
 			case <-ctx.Done():
 				return
 			case v := <-events:
-				reload()
-				cur := p.saved()
-				rules.home = cur.Home
-				// 待っているあいだに state が変わっていることがある。イベントの写しではなく今の state で判定する
-				rules.handle(ruleEvent{v.Event, cur.State, cur.Since, v.Location}, float64(time.Now().UnixNano())/1e9)
-				save()
+				handle(v)
+			case <-wake:
+				missedMu.Lock()
+				v := missed
+				missed = nil
+				missedMu.Unlock()
+				if v != nil {
+					handle(*v)
+				}
 			case at := <-timer.C:
 				reload()
 				cur := p.saved()

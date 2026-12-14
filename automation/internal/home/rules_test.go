@@ -345,3 +345,16 @@ func TestParseRulesReplacesMaps(t *testing.T) {
 		t.Fatalf("書いていない goal は既定のまま: %+v", c.Goal)
 	}
 }
+
+func TestRoundLikePython(t *testing.T) {
+	// Python: round(22.95, 1) == 22.9、round(2.355, 2) == 2.35 (2 進では少し小さいため)
+	if round(22.95, 1) != 22.9 || round(2.355, 2) != 2.35 || round(0.5, 0) != 0 || round(1.5, 0) != 2 {
+		t.Fatal(round(22.95, 1), round(2.355, 2))
+	}
+}
+
+func TestParseRulesNeedsBothSeasons(t *testing.T) {
+	if _, err := parseRules([]byte(`{"goal":{"heat":23}}`)); err == nil {
+		t.Fatal("cool の無い goal を受け入れた")
+	}
+}

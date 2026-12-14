@@ -97,8 +97,19 @@ func parseRules(b []byte) (RulesConfig, error) {
 	if _, ok := keys["pi"]; ok {
 		c.Pi = nil
 	}
-	err := json.Unmarshal(b, &c)
-	return c, err
+	if err := json.Unmarshal(b, &c); err != nil {
+		return c, err
+	}
+	// 季節が欠けると 0 ℃ として動いてしまう (旧版は KeyError で止まった)。足りなければ読まない。
+	for _, season := range []string{"heat", "cool"} {
+		if _, ok := c.Goal[season]; !ok {
+			return c, fmt.Errorf("goal に %s が無い", season)
+		}
+		if _, ok := c.SetRange[season]; !ok {
+			return c, fmt.Errorf("set_range に %s が無い", season)
+		}
+	}
+	return c, nil
 }
 
 type lastPos struct {
@@ -308,9 +319,10 @@ func (r *Rules) setpoint(season string, t, corr float64) (int, bool) {
 	return int(math.Min(float64(rng[1]), math.Max(float64(rng[0]), math.Floor(ts+0.5+1e-9)))), true
 }
 
+// round は Python の round() と同じく、10 進の表記で正しく丸める (x*10^n を丸めると 22.95 が 23.0 になる)。
 func round(x float64, digits int) float64 {
-	p := math.Pow(10, float64(digits))
-	return math.RoundToEven(x*p) / p
+	v, _ := strconv.ParseFloat(strconv.FormatFloat(x, 'f', digits, 64), 64)
+	return v
 }
 
 // ceiling は天井のセンサーからの補正 (℃)。learn なら差を覚え直す。

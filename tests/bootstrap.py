@@ -33,8 +33,7 @@ class Restore(unittest.TestCase):
                 content = content.replace("mise=" + str(self.bin) + "/mise", 'mise="$HOME/brew/bin/mise"')
             dest.write_text(content)
         (self.repo / "bootstrap").chmod(0o755)
-        for name in ("files/zshenv", "files/zshrc", "files/kana-rule.conf", "files/rsplug-gh", "config/fd/ignore",
-                     "oci/ssh/config"):
+        for name in ("files/zshenv", "files/zshrc", "files/kana-rule.conf", "files/rsplug-gh", "config/fd/ignore"):
             dest = self.repo / name
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / name, dest)

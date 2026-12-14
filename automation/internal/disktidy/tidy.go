@@ -78,7 +78,7 @@ func run(stderr io.Writer, name string, args ...string) []byte {
 	defer cancel()
 	var out bytes.Buffer
 	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.Stdout = &out
+	cmd.Stdout, cmd.Stderr = &out, stderr
 	if err := cmd.Run(); err != nil {
 		fmt.Fprintf(stderr, "disk-tidy: %s %s が失敗した: %v\n", name, strings.Join(args, " "), err)
 		return nil

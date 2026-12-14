@@ -207,7 +207,7 @@ ssh = "tssh"
 # 常駐する自前の Go のサーバーを ~/.local/libexec/dotfiles/ にビルドする。launchd・systemd は起動のたびに
 # ビルドせず、ここで作ったものを動かす (版は git の go.mod で決まる)。bootstrap の post-tools と `mise run update` で動く。
 # unit は tools より先に入るので、初めてのときはバイナリが無くて起動に失敗している。ビルドしたら起こす:
-#   - neoskkd: 動いていれば起こし直す (Mac は launchctl kickstart -k、OCI は systemctl --user restart)。
+#   - neoskkd: バイナリが変わったら起こし直す (Mac は launchctl kickstart -k、OCI は systemctl --user restart)。止まっていれば起こす。
 #   - tailnet-relay (OCI): 止まっているときだけ起こす。動いているものは、claude.ai からの入り口 (rex_exec) が
 #     切れるので起こし直さない。新しい版にするときは手で systemctl --user restart dev.mise.tailnet-relay。
 # 片方のビルドが失敗しても、もう片方は作る。neoskkd は cgo (C++17) なので g++ が要る (OCI は手順 1 の apt)。
@@ -221,8 +221,13 @@ mkdir -p "$dest"
 failed=
 build() { # <名前> <ディレクトリ> <CGO_ENABLED> <go build の引数...>
   name=$1 dir=$2 cgo=$3; shift 3
-  if (cd "$dir" && CGO_ENABLED=$cgo go build -trimpath -o "$dest/.$name.$$" "$@") && mv -f "$dest/.$name.$$" "$dest/$name"; then
-    echo "built $dest/$name"
+  changed=0
+  if (cd "$dir" && CGO_ENABLED=$cgo go build -trimpath -o "$dest/.$name.$$" "$@"); then
+    if cmp -s "$dest/.$name.$$" "$dest/$name"; then
+      rm -f "$dest/.$name.$$"; echo "$dest/$name は変わらない"
+    else
+      mv -f "$dest/.$name.$$" "$dest/$name"; changed=1; echo "built $dest/$name"
+    fi
   else
     rm -f "$dest/.$name.$$"; echo "services:build: $name のビルドに失敗" >&2; failed="$failed $name"; return 1
   fi
@@ -234,13 +239,17 @@ if [ "$(uname)" = Linux ]; then
     fi
   fi
 fi
+# neoskkd は辞書とモデルを読み直すので、バイナリが変わったときだけ起こし直す (動いていないときは起こす)。
 if build neoskkd config/goda-skk 1 github.com/gw31415/neoskkd/cmd/neoskkd; then
   case "$(uname)" in
-    Darwin) launchctl print "gui/$(id -u)/dev.mise.neoskkd" >/dev/null 2>&1 &&
-              launchctl kickstart -k "gui/$(id -u)/dev.mise.neoskkd" && echo "restarted dev.mise.neoskkd" ;;
+    Darwin) if [ "$changed" = 1 ] && launchctl print "gui/$(id -u)/dev.mise.neoskkd" >/dev/null 2>&1; then
+              launchctl kickstart -k "gui/$(id -u)/dev.mise.neoskkd" && echo "restarted dev.mise.neoskkd"
+            fi ;;
     Linux) if systemctl --user cat dev.mise.neoskkd >/dev/null 2>&1; then
-             systemctl --user reset-failed dev.mise.neoskkd 2>/dev/null
-             systemctl --user restart dev.mise.neoskkd && echo "restarted dev.mise.neoskkd"
+             if [ "$changed" = 1 ] || ! systemctl --user is-active --quiet dev.mise.neoskkd; then
+               systemctl --user reset-failed dev.mise.neoskkd 2>/dev/null
+               systemctl --user restart dev.mise.neoskkd && echo "restarted dev.mise.neoskkd"
+             fi
            fi ;;
   esac
 fi
@@ -333,7 +342,7 @@ fi
 #   つなぎっぱなしのストリームで、どちらの確定もすぐ届く (ポーリングしない)。
 #   どちらかの記録を作り直しても、もう片方から戻る (両方消したら学習は 0 から)。
 [tasks.neoskkd]
-description = "Build and run neoskkd, the context-aware SKK dictionary server for goda-skk"
+description = "Run neoskkd (built by services:build), the context-aware SKK dictionary server for goda-skk"
 dir = "{{ env.HOME }}/.config/mise/config/goda-skk"
 run = '''
 set -eu
@@ -366,6 +375,8 @@ get kkc_lex_clean.bin d39c3ac8ed890d4fe81723d318cc26abd204eedd169de7fa11f3af8e72
 get kkc_variants_clean.tsv ea3d41dc049f7b84a93e6d2a843db5655bc336650f61ef5f2b33d317f2749fb4
 get shuntelligence-open-S9.bin 38bb28a57010e73b3f45db02c40fe0527c091139f89f083d01c78f19d5999dca
 [ -x "$bin" ] || { echo "$bin が無い。mise run services:build で作る" >&2; exit 1; }
+# goda.vim は client (neoskkdict) を go.mod の版ですぐ作り直すが、サーバーは services:build でしか変わらない。
+[ go.mod -nt "$bin" ] && echo "warning: config/goda-skk/go.mod が $bin より新しい。mise run services:build で揃える" >&2
 set -- --socket "$state/neoskkd.sock" --state "$state" \
   --model "$models/shuntelligence-open-S9.bin" \
   --dict "$HOME/.skk/SKK-JISYO.myhugejisyo.utf8" \
