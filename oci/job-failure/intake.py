@@ -12,6 +12,8 @@ import tempfile
 OWNER = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
 REPO = re.compile(r"[A-Za-z0-9_.-]{1,100}")
 LIMIT = 200
+PAGE_SIZE = 100
+REPO_URL = "https://api.github.com/repos/"
 
 
 def normalize(data, owner):
@@ -19,9 +21,12 @@ def normalize(data, owner):
         raise ValueError("incomplete issue search")
     result = set()
     for row in data:
-        if not isinstance(row, dict) or not isinstance(row.get("repository"), dict):
+        if not isinstance(row, dict):
             raise ValueError("invalid issue search result")
-        repo = row["repository"].get("nameWithOwner")
+        url = row.get("repository_url")
+        if not isinstance(url, str) or not url.startswith(REPO_URL):
+            raise ValueError("invalid repository URL")
+        repo = url.removeprefix(REPO_URL)
         number = row.get("number")
         if not isinstance(repo, str) or type(number) is not int or not 0 < number < 2**63:
             raise ValueError("invalid issue identity")
@@ -30,6 +35,37 @@ def normalize(data, owner):
             raise ValueError("unexpected issue owner or repository")
         result.add((repo.lower(), number))
     return [{"repository": repo, "number": number} for repo, number in sorted(result)]
+
+
+def search(state, owner):
+    items, total = [], None
+    for page in (1, 2):
+        query = subprocess.run(
+            ["gh", "api", "--hostname", "github.com", "--method", "GET", "search/issues",
+             "-f", f"q=user:{owner} is:issue is:open label:job-failure",
+             "-F", f"per_page={PAGE_SIZE}", "-F", f"page={page}", "--jq",
+             "{total_count,incomplete_results,items:[.items[]|{number,repository_url}]}"],
+            check=True, cwd=state, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL, timeout=15, env={
+                **os.environ, "GH_HOST": "github.com", "GH_PROMPT_DISABLED": "1",
+            },
+        )
+        envelope = json.loads(query.stdout)
+        if not isinstance(envelope, dict) or envelope.get("incomplete_results") is not False:
+            raise ValueError("incomplete issue search")
+        count, rows = envelope.get("total_count"), envelope.get("items")
+        if (type(count) is not int or not 0 <= count < LIMIT
+                or total not in (None, count) or not isinstance(rows, list)
+                or len(rows) != min(PAGE_SIZE, count - len(items))):
+            raise ValueError("inconsistent issue search")
+        total = count
+        items.extend(rows)
+        if len(items) == total:
+            result = normalize(items, owner)
+            if len(result) != total:
+                raise ValueError("duplicate issues in search")
+            return result
+    raise ValueError("incomplete issue search")
 
 
 def refresh(state, owner):
@@ -42,15 +78,7 @@ def refresh(state, owner):
     fd = os.open(state / ".lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        query = subprocess.run(
-            ["gh", "search", "issues", "--owner", owner, "--label", "job-failure",
-             "--state", "open", "--limit", str(LIMIT), "--json", "number,repository"],
-            check=True, cwd=state, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL, timeout=30, env={
-                **os.environ, "GH_HOST": "github.com", "GH_PROMPT_DISABLED": "1",
-            },
-        )
-        issues = normalize(json.loads(query.stdout), owner)
+        issues = search(state, owner)
         # 旧 dispatcher の作業ディレクトリには触らず、新しい一覧だけを原子的に置く。
         with tempfile.NamedTemporaryFile("w", dir=state, delete=False, encoding="utf-8") as staged:
             draft = Path(staged.name)

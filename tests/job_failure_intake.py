@@ -24,16 +24,25 @@ class FailureIntake(unittest.TestCase):
         fake = bindir / "gh"
         fake.write_text("""#!/usr/bin/python3
 import json, os, sys
-expected = ["search", "issues", "--owner", "fixture", "--label", "job-failure",
-            "--state", "open", "--limit", "200", "--json", "number,repository"]
-assert sys.argv[1:] == expected
+args = sys.argv[1:]
+assert args[:6] == ["api", "--hostname", "github.com", "--method", "GET", "search/issues"]
+assert args[6:10] == ["-f", "q=user:fixture is:issue is:open label:job-failure", "-F", "per_page=100"]
+page = int(args[11].split("=")[1])
 assert os.environ["GH_HOST"] == "github.com"
 assert os.environ["GH_PROMPT_DISABLED"] == "1"
 assert os.path.basename(os.getcwd()) == "job-failure-intake"
 if os.environ["FAIL_HTTP"] == "yes":
     print("fixture-private-error", file=sys.stderr)
     sys.exit(1)
-print(os.environ["FIXTURE"])
+fixture = json.loads(os.environ["FIXTURE"])
+if isinstance(fixture, dict):
+    print(json.dumps(fixture))
+else:
+    start = (page-1)*100
+    items = [{"number": r["number"], "repository_url":
+              "https://api.github.com/repos/" + r["repository"]["nameWithOwner"]}
+             for r in fixture[start:start+100]]
+    print(json.dumps({"incomplete_results":False, "total_count":len(fixture), "items":items}))
 """)
         fake.chmod(0o700)
         for name in ("claude", "git", "curl"):
@@ -66,7 +75,7 @@ print(os.environ["FIXTURE"])
                 "body": "UNTRUSTED_TEST_DATA"}
 
     def test_index_is_private_idempotent_and_contains_only_typed_metadata(self):
-        self.assertEqual(self.run_fixture([self.issue(), self.issue()]).returncode, 0)
+        self.assertEqual(self.run_fixture([self.issue()]).returncode, 0)
         old = self.snapshot.read_bytes()
         self.assertEqual(self.run_fixture([self.issue()]).returncode, 0)
         self.assertEqual(self.snapshot.read_bytes(), old)
@@ -80,11 +89,19 @@ print(os.environ["FIXTURE"])
         self.assertEqual(self.run_fixture([self.issue()]).returncode, 0)
         old = self.snapshot.read_bytes()
         for rows, fail in (([], True), ([self.issue("other/example")], False),
+                           ([self.issue(), self.issue()], False),
+                           ({"incomplete_results":True, "total_count":0, "items":[]}, False),
+                           ({"incomplete_results":False, "total_count":2, "items":[]}, False),
                            ([self.issue()] * 200, False)):
             result = self.run_fixture(rows, fail)
             self.assertEqual(result.returncode, 1)
             self.assertEqual(self.snapshot.read_bytes(), old)
             self.assertNotIn("fixture-private-error", result.stderr)
+
+    def test_complete_second_page_is_included(self):
+        result = self.run_fixture([self.issue(n=n) for n in range(1, 102)])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(json.loads(self.snapshot.read_text())["open_issues"]), 101)
 
     def test_sessionstart_does_not_emit_external_title_url_or_owners(self):
         hook = ENTRY.parents[2] / "files/claude-job-failures.py"
