@@ -333,7 +333,7 @@ run = "sh oci/mcp-portal/sync.sh"
 # バイナリは config.toml の tasks."services:build" が作る。AUD は Access アプリ tailnet-relay のもの。
 [bootstrap.linux.systemd.units.tailnet-relay]
 description = "MCP server that reaches into the tailnet"
-exec_start = "{{ env.HOME }}/.local/libexec/dotfiles/tailnet-relay -local 127.0.0.1:8810 -wake mac=iwd-homectl:wake-mac -access-team gw31415.cloudflareaccess.com -access-aud cf08f412e7cdadbcaa16f942de68bb81d8f37cfa9da4dba06b0e1b5362560e6a"
+exec_start = "{{ env.HOME }}/.local/libexec/dotfiles/tailnet-relay -local 127.0.0.1:8810 -local-rex oci -wake mac=iwd-homectl:wake-mac -access-team gw31415.cloudflareaccess.com -access-aud cf08f412e7cdadbcaa16f942de68bb81d8f37cfa9da4dba06b0e1b5362560e6a"
 environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
 working_directory = "{{ env.HOME }}"
 restart = "always"

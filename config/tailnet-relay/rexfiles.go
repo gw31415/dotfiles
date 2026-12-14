@@ -27,7 +27,7 @@ func (r *relay) rexExtraTools() []tool {
 	return []tool{
 		{
 			name:        "rex_exec",
-			description: "Run a shell command (sh -c) on a tailnet host through Rex and return its terminal output and exit status. It runs in a new session, or, with session, in a new tab of a session you already opened for this work. The session or tab is closed as soon as the command and anything it left running (& or nohup jobs) have ended; until then its terminal reports working, which keeps a Mac awake. A host set up for waking (the Mac) is woken first if it is asleep. If it outlives timeout_seconds (max 45) the call returns early and says how to read the running terminal with the rex tool; when the command ends the terminal is closed and its output saved to /tmp/rex_exec-<label>.log on that host (read it with rex_file_read).",
+			description: "Run a shell command (sh -c) on a tailnet host through Rex and return its terminal output and exit status. It runs in a new session, or, with session, in a new tab of a session you already opened for this work. The session or tab is closed as soon as the command and anything it left running (& or nohup jobs) have ended; until then its terminal reports working, which keeps a Mac awake. A host set up for waking (the Mac) is woken first if it is asleep. If it outlives timeout_seconds (max 45) the call returns early and says how to read the running terminal with the rex tool; when the command ends the terminal is closed and its output saved at the path returned on that host (read it with rex_file_read).",
 			schema: schema([]string{"server", "command"}, map[string]any{
 				"server":          server,
 				"command":         prop("string", "Shell command, run with sh -c in the login environment."),
@@ -174,7 +174,8 @@ func (r *relay) rexExec(ctx context.Context, a args) ([]content, error) {
 	// From here on the terminal exists, so every way out of this call either
 	// removes it or leaves it to the reaper. A call the client cancels (it
 	// stopped waiting, or the portal gave up) would otherwise leave it behind.
-	reap := func() { go r.reapWhenDone(t, marker, reapLog(label)) }
+	logPath := r.resultPath(server, label, marker)
+	reap := func() { go r.reapWhenDone(t, marker, logPath) }
 	deadline := time.Now().Add(time.Duration(wait * float64(time.Second)))
 	for {
 		code, out, err := r.rexRun(ctx, server, "", t.capture()...)
@@ -185,15 +186,15 @@ func (r *relay) rexExec(ctx context.Context, a args) ([]content, error) {
 		if result, ok := exitResult(out, marker); code == 0 && ok {
 			if n := leftBehind(out, marker); n > 0 {
 				// The terminal stays (and keeps reporting working) until they end; then the reaper closes it.
-				log := reapLog(label)
+				log := logPath
 				reap()
 				return text(clip(result) + fmt.Sprintf("\n[%d process(es) it started are still running; the terminal stays open and keeps the host awake until they end, then it is closed and its output saved to %s on %s (read it with rex_file_read)]", n, log, server)), nil
 			}
-			r.removeOrReap(ctx, t, marker, label)
+			r.removeOrReap(ctx, t, marker, logPath)
 			return text(clip(result)), nil
 		}
 		if !time.Now().Before(deadline) {
-			log := reapLog(label)
+			log := logPath
 			reap()
 			what := "session " + label
 			if t.window != "" {
@@ -395,11 +396,11 @@ func (r *relay) reapWhenDone(t execTerm, marker, logPath string) {
 // removeOrReap removes the terminal of a command that has ended. When that
 // does not get through (the call was cancelled, or a Mac went to sleep as soon
 // as the work ended), the reaper keeps trying instead of leaving it behind.
-func (r *relay) removeOrReap(ctx context.Context, t execTerm, marker, label string) {
+func (r *relay) removeOrReap(ctx context.Context, t execTerm, marker, logPath string) {
 	if code, _, err := r.rexRun(ctx, t.server, "", t.remove()...); err == nil && code == 0 {
 		return
 	}
-	go r.reapWhenDone(t, marker, reapLog(label))
+	go r.reapWhenDone(t, marker, logPath)
 }
 
 // termGone reports whether the session (or, for a tab, the tab) no longer
@@ -473,8 +474,11 @@ func (r *relay) exitedWithout(ctx context.Context, t execTerm, screen string) (s
 	return strings.TrimRight(strings.ToValidUTF8(screen, "�"), "\n") + "\n[exit " + status + "]", true
 }
 
-// saveOnHost writes text to an absolute path on a Rex host with rex cp.
+// 同じホストの結果まで rex cp で送り返すと、/tmp の転送用予約領域だけで後始末が止まる。
 func (r *relay) saveOnHost(ctx context.Context, server, path, text string) error {
+	if r.localRex != "" && server == r.localRex {
+		return saveLocalResult(path, text)
+	}
 	dir, err := os.MkdirTemp("", "relay-reap-")
 	if err != nil {
 		return err
