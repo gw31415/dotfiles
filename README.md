@@ -1,6 +1,6 @@
 # dotfiles
 
-[mise](https://mise.jdx.dev/) で管理する個人用の macOS・Linux 設定です。fish、Neovim、Git、開発ツールの設定を共有し、アプリや常駐サービスはマシンごとに切り替えます。Mac のシステム設定は [nix-darwin](https://github.com/nix-darwin/nix-darwin) で管理します。
+[mise](https://mise.jdx.dev/) で管理する個人用の macOS・Linux 設定です。fish、Neovim、Git、開発ツールの設定を共有し、アプリや常駐サービスはマシンごとに切り替えます。Mac のフォントとシステム設定は [nix-darwin](https://github.com/nix-darwin/nix-darwin) で管理します。
 
 ## クイックスタート
 

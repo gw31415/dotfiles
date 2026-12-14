@@ -38,7 +38,22 @@ system=$(nix --extra-experimental-features 'nix-command flakes' build \
   test -x "$system/sw/bin/darwin-rebuild" && echo "$system"
 ```
 
-出力されたストアパスと [適用内容](../nix/darwin.nix) を確認する。フォント、nil、nixfmt、Tailscale に加え、Nix の信頼ユーザー、sudo の生体認証、画面共有、Spotlight、OS 更新のバックグラウンド取得も設定する。
+出力されたストアパスと [適用内容](../nix/darwin.nix) を確認する。フォントと Tailscale に加え、Nix の信頼ユーザー、sudo の生体認証、画面共有、Spotlight、OS 更新のバックグラウンド取得も設定する。
+
+### 既存の Mac で CLI の管理を移す
+
+既存の Mac では `nixfmt`、`nil`、`comma`、`bindfs`、`gocryptfs` を先に mise で導入し、その後に `switch` する。新規セットアップでは後述の `mise bootstrap --only packages,dotfiles,tools` が同じパッケージを導入する。
+
+```sh
+mise --no-hooks bootstrap packages apply --dry-run brew:nixfmt nix:nil nix:comma nix:bindfs nix:gocryptfs
+mise --no-hooks bootstrap packages apply brew:nixfmt nix:nil nix:comma nix:bindfs nix:gocryptfs
+```
+
+Mac と OCI の `nixfmt` は共通の [brew:](https://mise.jdx.dev/bootstrap/packages/brew.html#version-pins) で導入する。検証時は両方とも 1.5.0。版を指定すると mise がインストールをスキップするため、Homebrew の現行版を使う。
+
+[mise の nix: パッケージ](https://mise.jdx.dev/bootstrap/packages/nix.html) はユーザーの Nix プロファイルに入る。nix-darwin がシステムの `nixpkgs` レジストリを `flake.lock` の版に合わせる。ユーザー側で上書きしていないか `nix registry list` で確認する。ロック更新後は `switch` してから `mise bootstrap packages upgrade --manager nix` で導入済みのパッケージを更新する。
+
+### システム設定を適用する
 
 初回は同じ Terminal でビルド済みの `darwin-rebuild` を使う。これで [nix-darwin](https://github.com/nix-darwin/nix-darwin#installation) を適用できる。
 
@@ -100,7 +115,14 @@ mise bootstrap --only user
 mise bootstrap status
 ```
 
-再ログインして fish と各アプリの動作を確認する。以後は `mise bootstrap --dry-run` で確認してから `mise bootstrap` で全体を再適用できる。フックは毎回実行される。
+再ログインして fish と各アプリの動作を確認する。
+
+```sh
+/bin/zsh -lc 'whence -a nil nixfmt comma bindfs gocryptfs'
+/opt/homebrew/bin/fish -lc 'type -a nil nixfmt comma bindfs gocryptfs'
+```
+
+以後は `mise bootstrap --dry-run` で確認してから `mise bootstrap` で全体を再適用できる。フックは毎回実行される。
 
 ## 一部のツールと設定だけを使う
 

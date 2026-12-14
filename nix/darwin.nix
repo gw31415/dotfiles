@@ -1,4 +1,4 @@
-# nix-darwin: root 権限のシステム設定・フォント・Nix 由来のパッケージだけを持つ薄い wrapper。
+# nix-darwin: root 権限のシステム設定・フォント・Tailscale を管理。
 # user-level (symlink / shell / 開発ツール / host package / defaults / LaunchAgent) は
 # mise bootstrap (config.macos.toml) が正。
 { pkgs, ... }:
@@ -12,6 +12,8 @@ in
   system.stateVersion = 4;
   system.primaryUser = env.username;
   nixpkgs.hostPlatform = "aarch64-darwin";
+  # mise の nix: パッケージも flake.lock の nixpkgs を参照する。
+  nixpkgs.flake.setFlakeRegistry = true;
 
   # REQUIRED: To keep-enabled experimental features after installation, since nix is managed by nix-darwin.
   nix.settings = {
@@ -36,20 +38,6 @@ in
     source-han-sans
     source-han-serif
     twemoji-color-font
-  ];
-
-  ########################################
-  # Nix 専用ツール
-  ########################################
-  environment.systemPackages = with pkgs; [
-    comma
-    # kakehashi/nil が Nix ファイルの整形に呼び出す Nix 専用 formatter。
-    nixfmt
-    # Nix の language server。kakehashi が .nix の整形・診断に起動する (mise に配布が無い)。
-    nil
-    # 暗号化・bind mount。mise / Homebrew に macOS 向けの配布が無い。
-    bindfs
-    gocryptfs
   ];
 
   ########################################

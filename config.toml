@@ -51,7 +51,7 @@ fd = "latest"
 "github:tetzng/pez" = "latest"
 
 # --- LSP / Formatter ---
-# (clangd は mise に無いため別途導入。nil は nix/darwin.nix で導入)
+# (clangd は mise に無いため別途導入。nil は config.macos.toml の nix: で導入)
 "github:atusy/kakehashi" = "latest"
 # Rust の LSP (rust-analyzer の代わり。kakehashi.toml 参照)。リリースは GitHub のみ。
 "github:rust-glancer/rust-glancer" = "latest"
@@ -181,6 +181,10 @@ ssh = "tssh"
 # completions は pez の plugin が使わないのでディレクトリごと symlink にし、
 # ツールやアプリが書き出した補完がそのまま repo に入るようにする。
 # (OrbStack が起動のたびに置く kubectl.fish・orbctl.fish は .gitignore で除く)
+[bootstrap.packages]
+# kakehashi の Nix 整形用。brew: は版を指定すると導入がスキップされる。
+"brew:nixfmt" = "latest"
+
 [dotfiles]
 # エディタ
 "~/.config/nvim" = { source = "config/nvim", mode = "symlink" }

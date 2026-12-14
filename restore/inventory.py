@@ -67,7 +67,7 @@ def inventory():
         for hook in b.get("hooks", {}):
             print(host, "hook", hook)
         for name in b.get("packages", {}):
-            print(host, "floating", name)
+            print(host, "packages", name)
         if "macos" in b:
             print(host, "defaults", *b["macos"]["defaults"])
             for item in b["macos"].get("defaults_entries", []):

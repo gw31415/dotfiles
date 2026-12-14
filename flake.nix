@@ -13,7 +13,7 @@
   };
 
   # NOTE: user-level の管理 (symlink / shell / 開発ツール) は mise が正。
-  #       Nix は macOS の root 権限の設定・フォント・Nix にしか配布の無いツールだけを持つ。
+  #       Nix は macOS の root 権限の設定・フォント・Tailscale を持つ。
   outputs =
     { nixpkgs, nix-darwin, ... }:
     let

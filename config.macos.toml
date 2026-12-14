@@ -1,6 +1,6 @@
 # macOS module。miserc.local.toml に `env = ["macos"]` を置いた Mac でだけ読み込む。
 # user-level の macOS 設定 (defaults・LaunchAgent・ログインシェル) もここで持つ。
-# root 権限の設定・フォント・Tailscale・Nix 由来のパッケージは nix-darwin (nix/darwin.nix)。
+# root 権限の設定・フォント・Tailscale は nix-darwin (nix/darwin.nix)。
 
 [tools]
 # Git Credential Manager (.NET tool。git 側の helper=manager が shim を解決し、configure は要らない)。
@@ -88,6 +88,13 @@ MOS_NO_UPDATE_CHECK = "1"
 # Arto は third-party tap の cask で mise が安全に評価できないため、
 # 必要な Mac で `brew install --cask arto-app/tap/arto` を手動実行する。
 [bootstrap.packages]
+# nix: は nix-darwin が登録する nixpkgs を使い、
+# ユーザーの Nix プロファイルに導入する (mise の shim は作らない)。
+"nix:nil" = "latest"
+"nix:comma" = "latest"
+"nix:bindfs" = "latest"
+"nix:gocryptfs" = "latest"
+
 "brew:cocoapods" = "latest"
 # ログインシェル (下の [bootstrap.user])。
 "brew:fish" = "latest"

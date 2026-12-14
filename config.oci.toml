@@ -24,6 +24,8 @@
 #    mise を /usr/local/bin に入れ、このリポジトリを ~/.config/mise に clone し、
 #    ~/.config/mise/miserc.local.toml に `env = ["oci"]` を書いて `mise trust` と `mise bootstrap --dry-run`、
 #    `mise bootstrap` (dotops・neoskkd・tailnet-relay のビルドと user unit まで入る)。
+#    共通の brew:nixfmt は初回に /home/linuxbrew/.linuxbrew の作成で sudo を使う。
+#    Homebrew 本体は不要。再ログイン後に `nixfmt --version` で確認する。
 #    そのあと `sudo loginctl enable-linger ubuntu` (user unit をログアウト後も動かすため)。
 # 2. apt: oci/apt/*.sources を /etc/apt/sources.list.d/ に置き、鍵を取ってから
 #      sudo apt install cloudflared tailscale bubblewrap acl uidmap fish earlyoom \
@@ -153,6 +155,7 @@
 # ─────────────────────────────────────────────────────────────────────
 
 [env]
+_.path = ["/home/linuxbrew/.linuxbrew/bin"]
 # goodnotes-cards (コードは private の gw31415/knowledge-hub の tools/goodnotes-cards) のデータ置き場。
 # スクリプトの既定は ~/goodnotes-cards/data なので、ホームに置かないよう場所を渡す。
 GNCARDS_DATA = "{{ env.HOME }}/.local/share/goodnotes-cards/data"

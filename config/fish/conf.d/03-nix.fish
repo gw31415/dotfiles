@@ -4,7 +4,7 @@
 if test -e /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.fish
     source /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.fish
 end
-# nix-darwin の environment.systemPackages (darwin-rebuild, comma など)。
+# nix-darwin のシステムツール (darwin-rebuild, tailscale など)。
 if test -d /run/current-system/sw/bin
     fish_add_path -g /run/current-system/sw/bin
 end

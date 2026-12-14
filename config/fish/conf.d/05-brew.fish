@@ -1,3 +1,8 @@
+# mise の brew: パッケージは shim を作らない。非対話 fish でも nixfmt を使えるようにする。
+if test -d /home/linuxbrew/.linuxbrew/bin
+    fish_add_path -g --path /home/linuxbrew/.linuxbrew/bin
+end
+
 # macOS: Homebrew を mise より先に有効化 (mise 本体は brew 導入のため)。
 # `brew shellenv` を毎回呼ばず、その出力 (Apple Silicon の /opt/homebrew) を直接書く。
 if test -d /opt/homebrew

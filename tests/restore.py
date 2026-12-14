@@ -87,8 +87,12 @@ class Restore(unittest.TestCase):
         report = self.command(sys.executable, "-ISB", ROOT / "restore/inventory.py")
         for key in ("macos+oci wrappers ssh requires tssh", "macos env RCLONE_PASSWORD_COMMAND",
                     "macos+oci tool_alias luafmt", "oci env GNCARDS_DATA", "macos dotfiles ~/.zshenv",
-                    "macos+oci task rsplug:generate", "macos hook post-packages"):
+                    "macos+oci task rsplug:generate", "macos hook post-packages",
+                    "macos+oci packages brew:nixfmt", "macos packages nix:comma",
+                    "macos packages nix:bindfs", "macos packages nix:gocryptfs"):
             self.assertIn(key, report)
+        self.assertEqual([line for line in report.splitlines() if line.endswith(" packages nix:nil")],
+                         ["macos packages nix:nil"])
         for key in ("64", "65"):
             self.assertIn(f"defaults_entries com.apple.symbolichotkeys AppleSymbolicHotKeys {key} enabled", report)
         self.assertNotIn("find-generic-password", report)
