@@ -10,33 +10,59 @@ function __fish_prompt_face
     echo -ns (set_color normal)
 end
 
+# git の状態は `git status --porcelain=v2 --branch --show-stash` 1 回と `rev-parse --git-dir` 1 回で読む。
 function __fish_prompt_simplegit
-    command git rev-parse --is-inside-work-tree >/dev/null 2>/dev/null
+    set -l lines (command git status --porcelain=v2 --branch --show-stash 2>/dev/null)
     or return
 
+    set -l oid
     set -l branch
-    set -l head
-    set -l icon
-    set -l color $fish_color_normal
+    set -l has_upstream 0
+    set -l ahead 0
+    set -l behind 0
+    set -l stash ""
+    set -l staged ""
+    set -l modified ""
+    set -l untracked ""
+    set -l conflicted ""
 
-    #
-    # branch / detached
-    #
-    if set branch (command git symbolic-ref --quiet --short HEAD 2>/dev/null)
-        set icon "✓"
-        set head $branch
-        set color $fish_color_prompt_green
-    else
+    for line in $lines
+        switch $line
+            case '# branch.oid *'
+                set oid (string sub -s 16 -l 7 -- $line)
+            case '# branch.head *'
+                set branch (string sub -s 15 -- $line)
+            case '# branch.upstream *'
+                set has_upstream 1
+            case '# branch.ab *'
+                set -l ab (string split ' ' -- $line)
+                set ahead (string sub -s 2 -- $ab[3])
+                set behind (string sub -s 2 -- $ab[4])
+            case '# stash *'
+                set stash S
+            case '? *'
+                set untracked "?"
+            case 'u *'
+                set conflicted "!"
+            case '1 *' '2 *'
+                set -l x (string sub -s 3 -l 1 -- $line)
+                set -l y (string sub -s 4 -l 1 -- $line)
+                test "$x" != .; and set staged "+"
+                test "$y" != .; and set modified "~"
+        end
+    end
+
+    set -l icon "✓"
+    set -l head $branch
+    set -l color $fish_color_prompt_green
+    if test "$branch" = "(detached)"
         set icon "@"
-        set head (command git rev-parse --short HEAD 2>/dev/null)
+        set head $oid
         set color $fish_color_prompt_muted
     end
 
-    #
-    # special operations
-    #
+    # merge・rebase などの途中
     set -l gitdir (command git rev-parse --git-dir 2>/dev/null)
-
     if test -f "$gitdir/MERGE_HEAD"
         set icon "!"
         set color $fish_color_prompt_red
@@ -44,79 +70,28 @@ function __fish_prompt_simplegit
         set icon "↻"
         set color $fish_color_prompt_orange
     else if test -f "$gitdir/CHERRY_PICK_HEAD"
-        set icon ""
+        set icon ""
         set color $fish_color_prompt_orange
     else if test -f "$gitdir/BISECT_LOG"
         set icon "∵"
         set color $fish_color_prompt_purple
     end
 
-    #
-    # upstream status
-    #
+    # upstream との差
     set -l upstream ""
-    if command git rev-parse --abbrev-ref '@{upstream}' >/dev/null 2>/dev/null
-        set -l ahead (command git rev-list --count @{upstream}..HEAD 2>/dev/null)
-        set -l behind (command git rev-list --count HEAD..@{upstream} 2>/dev/null)
-
-        if test "$ahead" -gt 0 -a "$behind" -gt 0
-            set upstream "⇅"
-            set color $fish_color_prompt_purple
-        else if test "$ahead" -gt 0
-            set upstream "↑$ahead"
-            set color $fish_color_prompt_yellow
-        else if test "$behind" -gt 0
-            set upstream "↓$behind"
-            set color $fish_color_prompt_blue
-        end
-    else
+    if test $has_upstream -eq 0
         set upstream "!up"
         set color $fish_color_prompt_red
+    else if test "$ahead" -gt 0 -a "$behind" -gt 0
+        set upstream "⇅"
+        set color $fish_color_prompt_purple
+    else if test "$ahead" -gt 0
+        set upstream "↑$ahead"
+        set color $fish_color_prompt_yellow
+    else if test "$behind" -gt 0
+        set upstream "↓$behind"
+        set color $fish_color_prompt_blue
     end
-
-    #
-    # status
-    #
-    set -l porcelain (command git status --porcelain 2>/dev/null)
-
-    set -l staged ""
-    set -l modified ""
-    set -l untracked ""
-    set -l conflicted ""
-
-    for line in $porcelain
-        set -l x (string sub -s 1 -l 1 -- $line)
-        set -l y (string sub -s 2 -l 1 -- $line)
-
-        if test "$x" = "?" -a "$y" = "?"
-            set untracked "?"
-            continue
-        end
-
-        if contains -- "$x" U A D
-            set conflicted "!"
-        else if test "$x" != " "
-            set staged "+"
-        end
-
-        if contains -- "$y" U D
-            set conflicted "!"
-        else if test "$y" != " "
-            set modified "~"
-        end
-    end
-
-    #
-    # stash
-    #
-    set -l stash ""
-    if command git rev-parse --verify refs/stash >/dev/null 2>/dev/null
-        set stash S
-    end
-
-    #
-    # print
-    #
 
     echo -n (set_color $color)
     echo -ns $icon $head " " (set_color normal) $upstream " " $staged $modified $untracked $conflicted $stash
@@ -142,8 +117,10 @@ end
 
 function __fish_prompt_project_root -a dir max_depth
     set -l current $dir
+    set -l depth 0
 
-    for depth in (seq 0 $max_depth)
+    while test $depth -le $max_depth
+        set depth (math $depth + 1)
         if test -d "$current/.git" -o -f "$current/.git" \
                 -o -d "$current/.jj" \
                 -o -d "$current/.hg" \
@@ -227,7 +204,9 @@ function __fish_prompt_pwd
 
         echo -n (set_color --bold $fish_color_prompt_aqua)
 
-        for i in (seq 1 $parts_count)
+        set -l i 0
+        while test $i -lt $parts_count
+            set i (math $i + 1)
             if test $i -eq $root_part_count
                 echo -n (set_color normal)(set_color --bold --reverse $fish_color_prompt_aqua)
             end

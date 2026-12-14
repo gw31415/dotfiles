@@ -1,21 +1,16 @@
 # mise の有効化。対話シェルはフル有効化、非対話は shims のみ。
 if status is-interactive
-    mise activate fish | source
+    __dotfiles_source_init mise-activate mise activate fish
 else
-    mise activate fish --shims | source
+    __dotfiles_source_init mise-shims mise activate fish --shims
 end
 
 # `mise bootstrap --adopt` はこのリポジトリを ~/.config/mise に置く。
-if not set -q DOTFILES
-    set -l mise_dir (realpath ~/.config/mise 2>/dev/null)
-    if test -n "$mise_dir"; and test -f "$mise_dir/config.toml"
-        set -gx DOTFILES "$mise_dir"
-    end
-end
+set -q DOTFILES; or set -gx DOTFILES ~/.config/mise
 
-# GPG エージェントの SSH ソケット (mise 管理の gpg 前提)。
-# GITHUB_TOKEN は起動のたびに gh を呼ぶうえ全プロセスへ渡るため export しない。
-# mise は settings の github.credential_command で必要なときだけ取得する。
-if command -q gpgconf
-    set -x SSH_AUTH_SOCK (gpgconf --list-dirs agent-ssh-socket)
+# Mac は gpg-agent が SSH の鍵 (sk 鍵) を持つ (~/.gnupg/gpg-agent.conf の enable-ssh-support)。
+# GITHUB_TOKEN は起動のたびに gh を呼ぶうえ全プロセスへ渡るため export しない
+# (mise は settings の github.credential_command で必要なときだけ取得する)。
+if test -d /opt/homebrew; and test -f ~/.gnupg/gpg-agent.conf
+    set -gx SSH_AUTH_SOCK ~/.gnupg/S.gpg-agent.ssh
 end
