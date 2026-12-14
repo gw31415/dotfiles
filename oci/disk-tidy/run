@@ -8,6 +8,7 @@
 # - ~/.cache/pkg/tmp-*: 何かの道具が rg を取り出すたびに残す一時フォルダ (1 つ 6M、多い日は 1 日 270 個)。
 #   1 日より古いものを消す。中身は取り出し直されるので消してよい。
 # - mise prune: どの設定からも使われていない mise のツールの版を消す。
+# - 上の 2 つで LIMIT% を下回らないときは、Go のビルドキャッシュと npm のキャッシュも消す。
 # - 使用が LIMIT% 以上なら、dotfiles にイシュー「定期ジョブの失敗: oci disk-tidy / ディスクの空き」を開き
 #   (開いていればコメントを足し)、このジョブも失敗にする。下回ればイシューを閉じる。
 #   dotfiles は public なので、イシューには使用率だけを書き、フォルダ名は書かない。
@@ -24,6 +25,12 @@ before=$(df --output=pcent / | tail -1 | tr -dc 0-9)
 find "$HOME/.cache/pkg" -mindepth 1 -maxdepth 1 -name 'tmp-*' -type d -mtime +0 -exec rm -rf {} + 2>/dev/null
 mise prune -y >/dev/null 2>&1 || echo "disk-tidy: mise prune が失敗した"
 use=$(df --output=pcent / | tail -1 | tr -dc 0-9)
+if [ "$use" -ge "$limit" ]; then
+  # 作り直せるキャッシュは、一杯に近いときだけ消す (次のビルドや取得が遅くなるため)。
+  go clean -cache >/dev/null 2>&1 || echo "disk-tidy: go clean -cache が失敗した"
+  rm -rf "$HOME/.npm/_cacache"
+  use=$(df --output=pcent / | tail -1 | tr -dc 0-9)
+fi
 avail=$(df -h --output=avail / | tail -1 | tr -d ' ')
 echo "disk-tidy: 使用 ${before}% → ${use}% (空き ${avail})"
 
@@ -32,7 +39,7 @@ num=$(gh issue list -R "$repo" --label job-failure --state open --limit 50 --jso
 
 if [ "$use" -ge "$limit" ]; then
   body="OCI (oci-ama-private-work) のディスクの使用が ${use}% (空き ${avail}) で、${limit}% 以上のまま。
-一時フォルダと mise の古い版は消したうえでこの値。何が場所を取っているかは OCI で:
+一時フォルダ、mise の古い版、Go と npm のキャッシュは消したうえでこの値。何が場所を取っているかは OCI で:
 \`sudo du -xh --max-depth=3 / 2>/dev/null | sort -h | tail -20\`
 (oci/disk-tidy/run、$(date -u +%FT%TZ))"
   if [ -n "$num" ]; then
