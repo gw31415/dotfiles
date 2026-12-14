@@ -37,11 +37,11 @@ if [ -L "$dest/dotops" ] || { [ -e "$dest/dotops" ] && [ ! -f "$dest/dotops" ]; 
   exit 2
 fi
 tmp=$(mktemp -d "$dest/.install.XXXXXXXX")
-trap 'rm -f "$tmp/dotops"; rmdir "$tmp"' EXIT
+trap 'rm -rf "$tmp"' EXIT
 trap 'exit 1' HUP INT TERM
 cd "$root"
 revision=$(git rev-parse HEAD)
-CGO_ENABLED=0 GOWORK=off GOTOOLCHAIN=local go build -mod=readonly -trimpath \
+GOTMPDIR=$tmp CGO_ENABLED=0 GOWORK=off GOTOOLCHAIN=local go build -mod=readonly -trimpath \
   -ldflags "-s -w -X main.revision=$revision" -o "$tmp/dotops" ./cmd/dotops
 chmod 0755 "$tmp/dotops"
 case "$platform" in

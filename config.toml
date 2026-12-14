@@ -236,8 +236,9 @@ build() ( # <名前> <ディレクトリ> <CGO_ENABLED> <go build の引数...>
     return 1
   fi
   tmp=$(mktemp -d "$dest/.build.XXXXXXXX") || return 1
-  trap 'rm -f "$tmp/$name"; rmdir "$tmp"' EXIT
-  (cd "$dir" && CGO_ENABLED=$cgo go build -trimpath -o "$tmp/$name" "$@") || return 1
+  trap 'rm -rf "$tmp"' EXIT
+  # go build の作業場所も $tmp に置く (OCI の /tmp は tmpfs で利用者ごとの容量制限がある)
+  (cd "$dir" && GOTMPDIR=$tmp CGO_ENABLED=$cgo go build -trimpath -o "$tmp/$name" "$@") || return 1
   if [ "$name" = neoskkd ]; then
     with_neoskkd_lock install_service
   else
