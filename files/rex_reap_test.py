@@ -6,6 +6,9 @@ python3 files/rex_reap_test.py (Rex が無くても走る)。
 import contextlib
 import importlib.util
 import os
+from pathlib import Path
+import stat
+import tempfile
 import unittest
 from unittest import mock
 
@@ -159,135 +162,106 @@ class DecideTest(unittest.TestCase):
         self.assertEqual(rr.decide([], "a", None, 0), (False, None))
 
 
-class TargetTest(unittest.TestCase):
-    def test_user_prefix_is_never_targeted(self):
-        self.assertFalse(rr.is_target("user-session", ["pager"]))
-        self.assertFalse(rr.is_target("user-session", ["ended"]))
-        self.assertFalse(rr.is_target("user-work", ["prompt"]))
+SID = "session:00000000-0000-0000-0000-000000000001"
+OTHER_ID = "session:00000000-0000-0000-0000-000000000002"
 
-    def test_claude_prefix_is_always_targeted(self):
-        self.assertTrue(rr.is_target("claude-abc", ["ended"]))
-        self.assertTrue(rr.is_target("claude-abc", ["prompt"]))
-        self.assertTrue(rr.is_target("claude-abc", ["pager"]))
 
-    def test_other_labels_require_pager(self):
-        self.assertTrue(rr.is_target("rin-abc", ["pager"]))
-        self.assertTrue(rr.is_target("blog-xyz", ["ended", "pager"]))
-        self.assertFalse(rr.is_target("rin-abc", ["ended"]))
-        self.assertFalse(rr.is_target("blog-xyz", ["prompt"]))
-        self.assertFalse(rr.is_target("", ["running"]))
-        self.assertTrue(rr.is_target("", ["pager"]))
+class CaptureTest(unittest.TestCase):
+    def test_distinct_id_paths_are_private_and_replace_without_following_links(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            state = root / "state.json"
+            rr.save_capture(SID, ["one", "two"], state)
+            rr.save_capture(OTHER_ID, ["other"], state)
+            directory = root / "captures"
+            left = directory / (SID.removeprefix("session:") + ".log")
+            right = directory / (OTHER_ID.removeprefix("session:") + ".log")
+            self.assertEqual(stat.S_IMODE(directory.stat().st_mode), 0o700)
+            self.assertEqual(stat.S_IMODE(left.stat().st_mode), 0o600)
+            self.assertEqual(left.read_text(), "one\ntwo")
+            self.assertEqual(right.read_text(), "other")
+            left.unlink()
+            left.symlink_to(right)
+            rr.save_capture(SID, ["replacement"], state)
+            self.assertFalse(left.is_symlink())
+            self.assertEqual(left.read_text(), "replacement")
+            self.assertEqual(right.read_text(), "other")
+
+    def test_rejects_shared_or_symlinked_spool_and_bad_id(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            state = root / "state.json"
+            shared = root / "shared"
+            shared.mkdir()
+            shared.chmod(0o755)
+            directory = root / "captures"
+            directory.symlink_to(shared, target_is_directory=True)
+            with self.assertRaises(PermissionError):
+                rr.save_capture(SID, ["secret"], state)
+            directory.unlink()
+            directory.mkdir()
+            directory.chmod(0o755)
+            with self.assertRaises(PermissionError):
+                rr.save_capture(SID, ["secret"], state)
+            with self.assertRaises(ValueError):
+                rr.save_capture("session:../escape", ["secret"], state)
+            self.assertEqual(list(directory.iterdir()), [])
 
 
 class MainTest(unittest.TestCase):
-    def test_main_scope_and_log_before_kill(self):
-        now = 100 + rr.IDLE_LIMIT
+    def test_main_skips_unmanaged_before_capture_and_saves_before_kill(self):
         sessions = [
-            {"session_id": "s-user", "label": "user-session"},
-            {"session_id": "s-rin-pager", "label": "rin-diff"},
-            {"session_id": "s-rin-prompt", "label": "rin-shell"},
-            {"session_id": "s-rin-busy", "label": "rin-busy"},
-            {"session_id": "s-claude-ended", "label": "claude-done"},
+            {"session_id": OTHER_ID, "label": "blog-review"},
+            {"session_id": "session:invalid", "label": "claude-other"},
+            {"session_id": SID, "label": "claude-done"},
         ]
-        scan_results = {
-            "s-rin-pager": (["pager"], "fp1", ["diff output"]),
-            "s-rin-prompt": (["prompt"], "fp2", ["$ "]),
-            "s-rin-busy": (["pager", "running"], "fp3", ["diff", "make"]),
-            "s-claude-ended": (["ended"], "fp4", ["ok"]),
-        }
-        old_state = {
-            "s-user": {"fp": "fp0", "since": 0},
-            "s-rin-pager": {"fp": "fp1", "since": 100},
-            "s-rin-prompt": {"fp": "fp2", "since": 100},
-            "s-rin-busy": {"fp": "fp3", "since": 100},
-            "s-claude-ended": {"fp": "fp4", "since": 100},
-        }
-        scanned_ids = []
         events = []
-
-        def fake_scan(sid, snapshot):
-            scanned_ids.append(sid)
-            return scan_results[sid]
-
-        def fake_rex(*argv):
-            events.append(("rex", argv))
-            return 0, ""
-
-        saved = {}
-
-        def fake_save(state):
-            saved.update(state)
-
-        written = {}
-
-        def tracking_open(path, *args, **kwargs):
-            events.append(("open", path))
-            handle = mock.MagicMock()
-            handle.__enter__.return_value = handle
-            handle.write.side_effect = lambda data: written.setdefault(path, []).append(data)
-            return handle
-
         with contextlib.ExitStack() as stack:
+            def patch(name, **kwargs):
+                return stack.enter_context(mock.patch.object(rr, name, **kwargs))
             stack.enter_context(mock.patch.object(rr.sys, "argv", ["rex-reap.py"]))
-            stack.enter_context(mock.patch.object(rr, "find_rex", return_value="/usr/bin/rex"))
-            stack.enter_context(mock.patch.object(rr, "rex_json", return_value={"sessions": sessions}))
-            stack.enter_context(mock.patch.object(rr, "scan_session", side_effect=fake_scan))
-            stack.enter_context(mock.patch.object(rr, "process_snapshot", return_value=None))
-            stack.enter_context(mock.patch.object(rr, "load_state", return_value=old_state))
-            stack.enter_context(mock.patch.object(rr, "save_state", side_effect=fake_save))
-            stack.enter_context(mock.patch.object(rr, "rex", side_effect=fake_rex))
-            stack.enter_context(mock.patch.object(rr.time, "time", return_value=now))
-            stack.enter_context(mock.patch("builtins.open", side_effect=tracking_open))
+            stack.enter_context(mock.patch.object(rr.time, "time", return_value=rr.IDLE_LIMIT))
+            patch("find_rex", return_value="/usr/bin/rex")
+            patch("rex_json", return_value={"sessions": sessions})
+            patch("session_label", return_value="claude-done")
+            scan = patch("scan_session", return_value=(["ended"], "fp", ["ok"]))
+            patch("process_snapshot", return_value=None)
+            patch("load_state", return_value={SID: {"fp": "fp", "since": 0}})
+            patch("save_state")
+            patch("save_capture", side_effect=lambda sid, screens: events.append(("saved", sid, screens)))
+            patch("rex", side_effect=lambda *a: (events.append(a) or 0, ""))
             stack.enter_context(mock.patch("builtins.print"))
             rr.main()
 
-        self.assertNotIn("s-user", scanned_ids)
-        self.assertEqual(
-            events,
-            [
-                ("open", "/tmp/rex_exec-rin-diff.log"),
-                ("rex", ("kill", "s-rin-pager")),
-                ("open", "/tmp/rex_exec-claude-done.log"),
-                ("rex", ("kill", "s-claude-ended")),
-            ],
-        )
-        self.assertEqual(
-            written,
-            {
-                "/tmp/rex_exec-rin-diff.log": ["diff output"],
-                "/tmp/rex_exec-claude-done.log": ["ok"],
-            },
-        )
-        self.assertEqual(saved, {})
+        self.assertEqual([call.args[0] for call in scan.call_args_list], [SID, SID])
+        self.assertEqual(events, [("saved", SID, ["ok"]), ("kill", SID)])
 
-    def test_does_not_kill_if_new_work_or_renaming_occurred_after_first_scan(self):
-        first = (["pager"], "fingerprint", ["diff output"])
-        for current, live_label in [
-            ((["running"], "changed", ["writer started"]), "claude-example"),
-            ((["pager"], "different PID", ["same screen"]), "claude-example"),
-            (None, "claude-example"),
-            (first, "user-example"),
-        ]:
-            with self.subTest(current=current, label=live_label), contextlib.ExitStack() as stack:
+    def test_does_not_kill_if_state_changed_or_capture_failed(self):
+        first = (["pager"], "fp", ["diff"])
+        for current, label, error in (
+            ((["running"], "changed", ["busy"]), "claude-example", None),
+            (first, "user-example", None),
+            (None, "claude-example", None),
+            (first, "claude-example", OSError("cannot write")),
+        ):
+            with self.subTest(label=label, error=error), contextlib.ExitStack() as stack:
+                def patch(name, **kwargs):
+                    return stack.enter_context(mock.patch.object(rr, name, **kwargs))
                 stack.enter_context(mock.patch.object(rr.sys, "argv", ["rex-reap.py"]))
-                stack.enter_context(mock.patch.object(rr, "find_rex", return_value="/usr/bin/rex"))
-                stack.enter_context(mock.patch.object(rr, "rex_json", return_value={
-                    "sessions": [{"session_id": "s-example", "label": "claude-example"}],
-                }))
-                stack.enter_context(mock.patch.object(rr, "session_label", return_value=live_label))
-                stack.enter_context(mock.patch.object(rr, "scan_session", side_effect=[first, current]))
-                stack.enter_context(mock.patch.object(rr, "process_snapshot", return_value=None))
-                stack.enter_context(mock.patch.object(rr, "load_state", return_value={
-                    "s-example": {"fp": "fingerprint", "since": 0},
-                }))
                 stack.enter_context(mock.patch.object(rr.time, "time", return_value=rr.IDLE_LIMIT))
-                op = stack.enter_context(mock.patch("builtins.open"))
-                rex = stack.enter_context(mock.patch.object(rr, "rex"))
-                saved = stack.enter_context(mock.patch.object(rr, "save_state"))
+                stack.enter_context(mock.patch("builtins.print"))
+                patch("find_rex", return_value="/usr/bin/rex")
+                patch("rex_json", return_value={"sessions": [{"session_id": SID, "label": "claude-example"}]})
+                patch("session_label", return_value=label)
+                patch("scan_session", side_effect=[first, current])
+                patch("process_snapshot", return_value=None)
+                patch("load_state", return_value={SID: {"fp": "fp", "since": 0}})
+                patch("save_state")
+                cap = patch("save_capture", side_effect=error)
+                rex = patch("rex")
                 rr.main()
-                op.assert_not_called()
+                self.assertEqual(cap.call_count, int(error is not None))
                 rex.assert_not_called()
-                saved.assert_called_once_with({})
 
 
 class ScanTest(unittest.TestCase):

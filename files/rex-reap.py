@@ -6,15 +6,14 @@ tailnet-relay が終わりを見て閉じ、rex new で開いたものは開い�
 見張りが消えた・Mac が寝て kill が届かなかった・会話が消し忘れた・git 等のページャが前に出たまま止まった、
 というものが残るので、ここで拾う。
 
-ラベルが user- で始まるセッション (user-session など) には一切触らない。対象にするのは claude- で
-始まるセッションと、claude- 以外のラベルでもペインに止まったページャを確認できる
-セッション (rin- や blog- など。ページャが無ければ従来どおり claude- のみ対象)。そのうち消すのは、
+claude- で始まるセッションだけを候補にし、他のペインは取得しない。この接頭辞は暫定の運用規約で、
+作成者を認証するものではない。そのうち消すのは、
 - どのペインもコマンドが終わっている (last_exit がある) まま 2 分たったもの。relay が先に出力を残して
   閉じる間をあける。
 - どのペインも終わっているかシェルのプロンプトかページャで、画面もペインの組も 60 分変わらないもの。
 ページャがシェルの奥にいても、同じ端末に他の処理がなく、読み取り専用のコマンドから続く場合だけ拾う。
 動いているものや状態が読めないものには触らない。削除の直前にも同じ状態か確かめる。
-消す前に画面を /tmp/rex_exec-<ラベル>.log に残す (relay が残すのと同じ場所)。
+消す前に画面を ~/.local/state/rex-reap/captures/<セッション UUID>.log に残す。
 
 状態は ~/.local/state/rex-reap/state.json (どのセッションをいつから同じ状態で見ているか)。
 python3 rex-reap.py [--dry-run]。テストは files/rex_reap_test.py。
@@ -26,12 +25,14 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
+import tempfile
 import time
 
 PREFIX = "claude-"
-USER_PREFIX = "user-"
+SESSION_ID = re.compile(r"session:([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})")
 SHELLS = {"fish", "zsh", "bash"}
 SHELL_WRAPPERS = SHELLS | {"sh", "dash"}
 PAGERS = {"hunk", "less", "more", "most"}
@@ -297,15 +298,35 @@ def decide(states, fingerprint, record, now):
     return now - record["since"] >= limit, record
 
 
-def is_target(label, states):
-    """このセッションを消す判定の対象にするか。"""
-    if label.startswith(USER_PREFIX):
-        return False
-    return label.startswith(PREFIX) or "pager" in states
+def is_target(label):
+    return isinstance(label, str) and label.startswith(PREFIX)
 
 
-def safe(label):
-    return re.sub(r"[^A-Za-z0-9._-]", "_", label).lstrip(".")
+def save_capture(sid, screens, state_file=None):
+    match = SESSION_ID.fullmatch(sid)
+    if not match:
+        raise ValueError("不正なセッション ID")
+    directory = os.path.join(os.path.dirname(state_file or STATE_FILE), "captures")
+    os.makedirs(directory, mode=0o700, exist_ok=True)
+    info = os.lstat(directory)
+    if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid()
+            or stat.S_IMODE(info.st_mode) != 0o700):
+        raise PermissionError("画面の保存先は所有者専用の実ディレクトリでなければならない")
+
+    # tmp は同じディレクトリ内に 0600 で作成する。rename は既存リンクをたどらない。
+    fd, tmp = tempfile.mkstemp(prefix=".capture-", dir=directory)
+    path = os.path.join(directory, match[1] + ".log")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write("\n".join(screens))
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, path)
+    finally:
+        try:
+            os.unlink(tmp)
+        except FileNotFoundError:
+            pass
 
 
 def scan_session(sid, snapshot):
@@ -371,17 +392,17 @@ def main():
         print("rex-reap: Rex サーバーに届かない。何もしない")
         return
     old, new, now = load_state(), {}, time.time()
-    table = process_snapshot()
+    table = None
     for s in ls.get("sessions", []):
         sid, label = s.get("session_id"), s.get("label") or ""
-        if not sid or label.startswith(USER_PREFIX):
+        if not isinstance(sid, str) or not SESSION_ID.fullmatch(sid) or not is_target(label):
             continue
+        if table is None:
+            table = process_snapshot()
         scanned = scan_session(sid, lambda: table)
         if scanned is None:
             continue
         states, fp, screens = scanned
-        if not is_target(label, states):
-            continue
         kill, record = decide(states, fp, old.get(sid), now)
         if record:
             new[sid] = record
@@ -397,9 +418,8 @@ def main():
             print(f"rex-reap: (dry-run) {what} {label} {sid} を消す")
             continue
         try:
-            with open(f"/tmp/rex_exec-{safe(label) or safe(sid)}.log", "w") as f:
-                f.write("\n".join(screens))
-        except OSError as e:
+            save_capture(sid, screens)
+        except (OSError, ValueError) as e:
             print(f"rex-reap: {label} の画面を残せないので消さない: {e}")
             continue
         code, _ = rex("kill", sid)

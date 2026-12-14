@@ -16,7 +16,7 @@ Rex のホストは `mac` と `oci` の 2 つ。入り方は `reach` スキル�
 
 ## 自動で消えるもの
 
-Mac と OCI では rex-reap（dotfiles の `files/rex-reap.py`、5 分ごと）が、ラベルが `claude-` のセッションの取りこぼしを消す。消す前の画面は `/tmp/rex_exec-<label>.log` に残る。
+Mac と OCI では rex-reap（dotfiles の `files/rex-reap.py`、5 分ごと）が、ラベルが `claude-` のセッションの取りこぼしを消す。取りこぼし用の画面記録はホストの `~/.local/state/rex-reap/captures/<セッション UUID>.log`（所有者のみ）に残る。relay 自身が書くログは従来のまま。接頭辞は暫定の命名規約で、所有者を認証するものではない。他のラベルはペインを取得する前に除外する。
 
 - どのペインもコマンドが終わったもの（「shell exited」）は 2 分で消える。relay の再起動で見張りが消えたものもここで消える。
 - どのペインもプロンプトだけ（終わったペインが混じってもよい）で、画面もペインの組も 60 分変わらないものは消える。`rex new` で開いて使い終わったものもいずれ消えるが、60 分 Ama の Rex に並ぶので、下のとおり自分で消す。
