@@ -221,5 +221,88 @@
     "paths": [
       ".local/share/pnpm"
     ]
+  },
+  {
+    "kind": "declared",
+    "source": "config.oci.toml: muse-xkit の取得手順と同ツールの watch/trends 既定の状態",
+    "paths": [
+      ".xkit_state.json"
+    ]
+  },
+  {
+    "kind": "declared",
+    "source": "oci/plugins/oci/skills/mcp-portal: OAuth client metadata の既存配備 checkout",
+    "paths": [
+      ".local/share/mcp-oauth-clients"
+    ]
+  },
+  {
+    "kind": "private",
+    "source": "config.oci.toml: 接続の復元手順。認証・トンネル設定は公開 Git の外",
+    "paths": [
+      ".config/cloudflare",
+      ".config/mcp-bridge",
+      ".config/tailscale",
+      ".local/share/pki",
+      ".local/share/tailscale",
+      ".cache/Microsoft"
+    ]
+  },
+  {
+    "kind": "declared",
+    "source": "config.toml: Go の env 設定と Cargo・binstall の既存 CLI 導入状態",
+    "paths": [
+      ".config/go",
+      ".cargo/.crates.toml",
+      ".cargo/.crates2.json",
+      ".cargo/binstall",
+      ".cargo/binstall.toml",
+      ".cargo/env"
+    ]
+  },
+  {
+    "kind": "disposable",
+    "source": "Go sumdb と Cargo の生成済みツールキャッシュの管理情報。削除判断は稼働参照と別",
+    "paths": [
+      ".go/pkg/sumdb",
+      ".cargo/.global-cache",
+      ".cargo/.package-cache",
+      ".cargo/.package-cache-mutate"
+    ]
+  },
+  {
+    "kind": "declared",
+    "source": "config.toml: mbx 共有ビルド、Neovim・rsplug・OpenCode の稼働時ディレクトリ",
+    "paths": [
+      ".cache/mbx",
+      ".cache/nvim",
+      ".cache/rsplug",
+      ".cache/opencode",
+      ".local/share/nvim",
+      ".local/share/opencode",
+      ".local/state/opencode",
+      ".local/state/nvim"
+    ]
+  },
+  {
+    "kind": "declared",
+    "source": "config.toml: fish・gh・言語サーバー・mergiraf のインストールまたは運用状態",
+    "paths": [
+      ".local/share/fish",
+      ".local/share/gh",
+      ".local/share/emmylua_ls",
+      ".local/share/kakehashi",
+      ".local/share/mergiraf"
+    ]
+  },
+  {
+    "kind": "disposable",
+    "source": "config.toml: pnpm・npm・fish の再生成可能なランタイムキャッシュとログ",
+    "paths": [
+      ".local/state/pnpm",
+      ".cache/fish",
+      ".npm/_logs",
+      ".npm/_update-notifier-last-checked"
+    ]
   }
 ]
