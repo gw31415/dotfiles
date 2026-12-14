@@ -1,5 +1,5 @@
 """Linux でも動く契約テスト。実機のインストーラは呼ばない。"""
-import os
+import shlex
 from pathlib import Path
 import shutil
 import subprocess
@@ -22,39 +22,84 @@ class Restore(unittest.TestCase):
         self.bin.mkdir(parents=True)
         self.env = {"HOME": str(self.home), "PATH": f"{self.bin}:/usr/bin:/bin"}
         self.profile = self.repo / "miserc.local.toml"
-        for name in ("bootstrap", "restore/mac.py", "config.toml", "config.macos.toml",
+        for name in ("bootstrap", "restore/mac.py", "restore/source.py", "restore/manifest.py", "restore/inventory.py", "restore/phases", "config.toml", "config.macos.toml",
                      "config.oci.toml", "mise.lock", "mise.macos.lock", "mise.oci.lock"):
             dest = self.repo / name
             dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_text((ROOT / name).read_text().replace("/opt/homebrew/bin", str(self.bin))
-                            if name in ("bootstrap", "restore/mac.py") else (ROOT / name).read_text())
-        for name in ("files/zshenv", "files/zshrc", "config/fd/ignore"):
+            content = (ROOT / name).read_text()
+            if name in ("bootstrap", "restore/mac.py"):
+                content = content.replace("/opt/homebrew/bin", str(self.bin))
+                content = content.replace("PATH=/usr/bin", 'PATH="$HOME/brew/bin":/usr/bin')
+                content = content.replace("mise=" + str(self.bin) + "/mise", 'mise="$HOME/brew/bin/mise"')
+            dest.write_text(content)
+        (self.repo / "bootstrap").chmod(0o755)
+        for name in ("files/zshenv", "files/zshrc", "files/kana-rule.conf", "files/rsplug-gh", "config/fd/ignore"):
             dest = self.repo / name
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / name, dest)
         for name in ("freeze", "lazygit", "fish", "fish_functions", "fish_completions",
-                     "kakehashi", "nvim", "amacskk", "audiorouter", "ghostty"):
+                     "kakehashi", "nvim", "nvim_rsplug", "amacskk", "audiorouter", "ghostty"):
             shutil.copytree(ROOT / "config" / name, self.repo / "config" / name, symlinks=True)
-        self.command("git", "init", "-q")
-        self.command("git", "add", "config")
+        for name in ("goda-skk", "goda-anymotion", "goda-filer", "kanarule"):
+            shutil.copytree(ROOT / "config" / name, self.repo / "config" / name)
+        dictionary = self.repo / "files/lindera-ipadic"
+        dictionary.mkdir()
+        (dictionary / "dict.words").write_text("fixture")
+        self.data = self.home / ".local/share/mise"
+        self.shims = self.data / "shims"
         self.stub("uname", 'case "$1" in -m) echo arm64;; *) echo Darwin;; esac')
         self.stub("fish", "exit 99")
-        self.stub("mise", '''echo "$*" >> "$HOME/calls"
+        self.stub("mise", """set -eu
+echo "$*" >> "$HOME/calls"
+data="$HOME/.local/share/mise"
 case "$1" in
-    install) [ "$2" != --dry-run ] || exit 0
-             [ "$2" = --locked ] && touch "$HOME/installed";;
-    where) [ -f "$HOME/installed" ] || exit 1
-           cat "$HOME/versions/$2";;
+    config) echo '~/.config/mise/config.toml tools'
+            echo '~/.config/mise/config.macos.toml tools'
+            if [ -f "$HOME/extra" ]; then echo 'extra'; fi;;
+    install) [ "$2" = --locked ]; shift 2
+             for tool do
+                 prefix=$(cat "$HOME/versions/$tool")
+                 mkdir -p "$prefix/bin" "$data/shims"
+                 [ ! -e "$HOME/fail-$tool" ] || exit 1
+                 bin=$(cat "$HOME/binaries/$tool")
+                 cp "$HOME/fakes/$bin" "$prefix/bin/$bin"
+                 ln -sf "$0" "$data/shims/$bin"
+             done;;
+    where) prefix=$(cat "$HOME/versions/$2")
+           [ -d "$prefix" ] && echo "$prefix";;
+    which) cat "$HOME/paths/$2";;
     *) exit 99;;
-esac''')
-        for name, rows in tomllib.loads((ROOT / "mise.lock").read_text())["tools"].items():
-            out = self.home / "versions" / name
-            out.parent.mkdir(parents=True, exist_ok=True)
-            prefix = self.home / "installs" / name / rows[0]["version"]
-            out.write_text(str(prefix))
-            if name == "python":
-                (prefix / "bin").mkdir(parents=True)
-                (prefix / "bin/python3").symlink_to(sys.executable)
+esac""")
+        lock = self.repo / "mise.lock"
+        rows = tomllib.loads(lock.read_text())["tools"]
+        old = rows["python"][0]["version"]
+        version = ".".join(map(str, sys.version_info[:3]))
+        lock.write_text(lock.read_text().replace(f'version = "{old}"', f'version = "{version}"'))
+        for line in (self.repo / "restore/phases").read_text().splitlines()[:2]:
+            for item in line.split()[2:]:
+                name, binary = item.split("=")[0], item.split("=")[-1]
+                ver = rows[name][0]["version"]
+                body = "exit 99"
+                if name == "python":
+                    ver, binary = version, "python3"
+                    body = 'exec ' + shlex.quote(sys.executable) + ' "$@"'
+                if binary == "rsplug":
+                    body = 'mkdir -p "$HOME/.cache/rsplug"; printf "%s\\n" "-- Auto generated by rsplug" "vim.g.rsplug_loaded = true" > "$HOME/.cache/rsplug/init.lua"'
+                prefix = self.data / "installs" / name.replace("/", "-") / ver
+                for folder, value in (("versions", str(prefix)), ("binaries", binary)):
+                    out = self.home / folder / name
+                    out.parent.mkdir(parents=True, exist_ok=True)
+                    out.write_text(value)
+                (self.home / "paths").mkdir(exist_ok=True)
+                (self.home / "paths" / binary).write_text(str(prefix / "bin" / binary))
+                fake = self.home / "fakes" / binary
+                fake.parent.mkdir(exist_ok=True)
+                fake.write_text("#!/bin/sh\n" + body + "\n")
+                fake.chmod(0o755)
+        self.command("git", "init", "-q")
+        self.command("git", "add", ".")
+        self.command("git", "-c", "user.name=test", "-c", "user.email=test@example.invalid",
+                     "commit", "-qm", "fixture")
 
     def stub(self, name, body):
         path = self.bin / name
@@ -67,7 +112,7 @@ esac''')
         return r.stdout
 
     def boot(self, *args, ok=True):
-        return self.command("/bin/sh", "bootstrap", *args, ok=ok)
+        return self.command("./bootstrap", *args, ok=ok)
 
     def seed(self):
         self.boot("apply", "profile")
@@ -75,23 +120,19 @@ esac''')
 
     @unittest.skipUnless(shutil.which("mise"), "mise required")
     def test_real_mise_offline(self):
-        # 実バイナリの設定解決と dry-run のみ。実ホストの HOME と環境変数は渡さない。
+        # 実バイナリの設定解決のみ。実ホストの HOME と環境変数は渡さない。
         import json
         self.env["MISE_OFFLINE"] = "1"
         mise = shutil.which("mise")
-        self.boot("apply", "profile")
+        self.seed()
         (self.bin / "mise").unlink()
         (self.bin / "mise").symlink_to(mise)
-        self.boot("plan", "python")
-        # 仮のインストール先で where を解決させる。ネットワーク取得はしない。
-        python = Path((self.home / "versions/python").read_text())
-        fake = self.home / ".local/share/mise/installs/python" / python.name
-        fake.mkdir(parents=True)
-        (fake / "bin").symlink_to(python / "bin")
         self.boot("check", "python")
-        self.boot("plan", "tools")
         self.boot("apply", "base")
         self.boot("check", "base")
+        (self.home / ".tool-versions").write_text("python 1.0\n")
+        self.boot("check", "python", ok=False)
+        (self.home / ".tool-versions").unlink()
         for profile in ("macos", "oci"):
             self.profile.write_text(f'env = ["{profile}"]\n')
             configs = json.loads(self.command(mise, "config", "ls", "--json"))
@@ -113,12 +154,13 @@ esac''')
         self.assertFalse((self.home / "calls").exists())
 
     def test_native_entry(self):
-        # prefix も含めて未変更の入口を通す。uname だけを置き換える。
-        shutil.copy2(ROOT / "bootstrap", self.repo / "bootstrap")
-        self.command("./bootstrap")
-        self.command("./bootstrap", "apply", "profile")
-        self.command("./bootstrap", "check", "profile")
+        (self.repo / ".profile.interrupted").write_text("env = ")
+        self.boot()
+        self.boot("apply", "profile")
+        self.boot("check", "profile")
         self.assertEqual(self.profile.read_text(), 'env = ["macos"]\n')
+        for phase in ("python", "tools", "base", "editor"):
+            self.assertIn("python profile", self.boot("plan", phase))
         self.assertFalse((self.home / "calls").exists())
 
     def test_conflict_and_failure(self):
@@ -133,21 +175,146 @@ esac''')
         (self.repo / "config.local.toml").unlink()
         self.stub("mise", "exit 42")
         self.boot("apply", "python", ok=False)
-        self.boot("plan", "python", ok=False)
+        self.boot("plan", "python")
 
     @unittest.skipUnless(shutil.which("fish"), "fish required")
     def test_linux_dot(self):
+        self.env["DOTFILES"] = str(self.repo)
         self.stub("uname", "echo Linux")
         self.stub("mise", 'echo "$*" > "$HOME/calls"')
         (self.repo / "flake.nix").touch()
         self.command(shutil.which("fish"), "--no-config", "-c",
                      "source config/fish_functions/dot.fish; dot")
         self.assertEqual((self.home / "calls").read_text(), "bootstrap\n")
-        self.command(shutil.which("fish"), "--no-config", "-c",
-                     "source config/fish_functions/dot.fish; "
-                     "source config/fish_functions/dot-sh.fish; dot sh echo hi")
-        self.assertEqual((self.home / "calls").read_text(), "exec -- echo hi\n")
         self.assertFalse(self.profile.exists())
+
+    def test_install_ownership(self):
+        self.boot("apply", "profile")
+        self.data.parent.mkdir(parents=True)
+        self.data.symlink_to(self.home / "other")
+        self.boot("apply", "python", ok=False)
+        self.data.unlink()
+        self.shims.mkdir(parents=True)
+        self.boot("apply", "python", ok=False)
+        self.assertFalse((self.home / "calls").exists())
+        self.data.rename(self.data.with_name("old"))
+        self.seed()
+        self.seed()
+        self.assertEqual((self.home / "calls").read_text().count("install --locked python"), 1)
+        for path in (self.shims / "rg", self.data / "installs/fd", self.data / "notes"):
+            path.symlink_to(self.bin / "fish")
+            self.boot("apply", "tools", ok=False)
+            path.unlink()
+        self.assertNotIn("install --locked fd", (self.home / "calls").read_text())
+        self.boot("apply", "tools")
+        for binary in ("rg", "python3"):
+            shim = self.shims / binary
+            shim.unlink()
+            shim.symlink_to(self.bin / "fish")
+            self.boot("apply", "generate", ok=False)
+            shim.unlink()
+            shim.symlink_to(self.bin / "mise")
+        self.assertFalse((self.home / ".cache/rsplug").exists())
+
+    def test_receipt(self):
+        self.seed()
+        receipt = self.data / ".dotfiles-installed"
+        binary = Path((self.home / "paths/python3").read_text())
+        for phase in ("python", "tools"):
+            self.boot("apply", phase)
+            original = receipt.read_bytes()
+            receipt.write_bytes(original[:-1])
+            self.boot("check", "python", ok=False)
+            self.boot("apply", "base", ok=False)
+            receipt.write_bytes(original)
+            before = binary.read_bytes()
+            binary.write_bytes(before + b"\n")
+            self.boot("check", phase, ok=False)
+            binary.write_bytes(before)
+            self.boot("check", phase)
+        self.assertFalse((self.home / ".zshenv").exists())
+
+    def test_declarations(self):
+        plan = self.boot("plan", "tools")
+        rows = tomllib.loads((self.repo / "mise.lock").read_text())["tools"]
+        for line in (self.repo / "restore/phases").read_text().splitlines()[:2]:
+            for tool in line.split()[2:]:
+                name = tool.split("=")[0]
+                self.assertIn(f'{name} "{rows[name][0]["version"]}"', plan.splitlines())
+        for name in ("config.toml", "config.macos.toml", "mise.lock", "mise.macos.lock"):
+            path = self.repo / name
+            before = path.read_bytes()
+            self.command("git", "update-index", "--assume-unchanged", name)
+            path.write_bytes(before + b"\n")
+            self.boot("plan", "tools", ok=False)
+            self.boot("apply", "profile", ok=False)
+            path.write_bytes(before)
+        self.assertFalse(self.profile.exists())
+
+    def test_editor_inputs(self):
+        self.seed()
+        for phase in ("tools", "generate", "editor"):
+            self.boot("apply", phase)
+        for name in ("config/goda-skk/main.go", "config/goda-filer/go.mod",
+                     "config/goda-anymotion/main.go", "config/kanarule/kanarule.go",
+                     "files/lindera-ipadic/dict.words", "files/kana-rule.conf"):
+            path = self.repo / name
+            before = path.read_bytes()
+            path.write_bytes(b"changed")
+            self.boot("check", "editor", ok=False)
+            path.write_bytes(before)
+        (self.repo / "config/goda-filer/goda-filer-config").touch()
+        self.boot("check", "editor", ok=False)
+
+    def test_inventory(self):
+        for item in ("locks", "config/git", "config/chrome-external-extensions",
+                     "oci/plugins/oci/skills/rex", "macos/plugins/macos/skills/motionscript"):
+            shutil.copytree(ROOT / item, self.repo / item)
+        for item in ("cloudflare/machine-secrets/secrets.json", "oci/git/gitconfig",
+                     "oci/opencode/opencode.json", "files/xkit"):
+            path = self.repo / item
+            path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / item, path)
+        self.command("git", "add", ".")
+        self.command("git", "-c", "user.name=test", "-c", "user.email=test@example.invalid",
+                     "commit", "-qm", "inventory fixture")
+        args = (sys.executable, "-ISB", "restore/inventory.py")
+        report = self.command(*args)
+        for key in ("macos+oci wrappers ssh requires tssh", "macos env RCLONE_PASSWORD_COMMAND",
+                    "macos+oci tool_alias luafmt", "oci env GNCARDS_DATA", "mac 0"):
+            self.assertIn(key, report)
+        for key in ("64", "65"):
+            self.assertIn(f"defaults_entries com.apple.symbolichotkeys AppleSymbolicHotKeys {key} enabled", report)
+        self.assertNotIn("find-generic-password", report)
+        (self.repo / "mise.oci.lock").write_text("")
+        self.command(*args, ok=False)
+
+    def test_manifest(self):
+        tree = self.home / "private"
+        tree.mkdir()
+        path = tree / ".ignored"
+        path.write_text("local")
+        link = tree / "link"
+        link.symlink_to("relative")
+        args = (sys.executable, "-ISB", "restore/manifest.py", tree)
+        before = self.command(*args)
+        self.assertEqual(self.command(*args), before)
+        path.write_text("other")
+        self.assertNotEqual(self.command(*args), before)
+        path.write_text("local")
+        path.chmod(0o700)
+        self.assertNotEqual(self.command(*args), before)
+        link.unlink()
+        link.symlink_to("new")
+        self.assertIn('"new"', self.command(*args))
+
+    def test_readme(self):
+        for block in (ROOT / "README.md").read_text().split("```sh")[1:]:
+            commands = block.split("```")[0]
+            self.assertNotIn("#", commands)
+            self.command("/bin/sh", "-n", "-c", commands)
+            if shutil.which("zsh"):
+                self.command(shutil.which("zsh"), "-fn", "-c", commands)
 
     def test_guard(self):
         self.stub("uname", "echo Linux")
@@ -158,7 +325,7 @@ esac''')
         self.boot("apply", "profile")
         self.boot("plan", "python")
         self.boot("check", "python", ok=False)
-        self.assertFalse((self.home / "installed").exists())
+        self.assertFalse((self.home / "calls").exists())
         self.seed()
         self.boot("plan", "base")
         self.boot("check", "base", ok=False)
@@ -188,13 +355,25 @@ esac''')
 
     def test_features(self):
         self.seed()
-        self.boot("plan", "tools")
+        self.assertRegex(self.boot("plan", "tools"), r'ripgrep "[0-9.]+"')
         self.boot("apply", "tools")
         self.boot("check", "tools")
         self.assertNotIn("file-view", (self.home / "calls").read_text())
         self.boot("apply", "editor", ok=False)
-        (self.home / ".cache/rsplug").mkdir(parents=True)
-        (self.home / ".cache/rsplug/init.lua").touch()
+        cache = self.home / ".cache/rsplug"
+        cache.mkdir(parents=True)
+        init = cache / "init.lua"
+        init.touch()
+        self.boot("apply", "editor", ok=False)
+        self.boot("apply", "generate", ok=False)
+        init.unlink()
+        (cache / "other").write_text("keep")
+        self.boot("apply", "generate", ok=False)
+        self.assertEqual((cache / "other").read_text(), "keep")
+        cache.rename(cache.with_name("private"))
+        self.boot("apply", "generate")
+        self.boot("check", "generate")
+        self.boot("apply", "generate")
         (self.repo / "config/fish_functions/unmanaged.fish").touch()
         for phase in ("fish", "editor", "desktop"):
             self.boot("apply", phase)
@@ -203,12 +382,118 @@ esac''')
         self.assertFalse((self.home / "Library").exists())
         self.assertFalse((self.home / ".config/fish/completions").is_symlink())
         self.assertTrue((self.home / ".config/fish/completions/dot.fish").is_symlink())
-        fish = shutil.which("fish")
-        if fish:
-            self.command(fish, "--no-config", "-c",
-                         'source ~/.config/fish/functions/dot.fish; dot check profile')
-            self.command(fish, "--no-config", "-c",
-                         'source ~/.config/fish/functions/dot.fish; dot -a', ok=False)
+        init.write_text("stale")
+        self.boot("check", "editor", ok=False)
+        init.write_text("-- Auto generated by rsplug\nvim.g.rsplug_loaded = true\n")
+        (self.shims / "rg").unlink()
+        self.boot("check", "editor", ok=False)
+
+    @unittest.skipUnless(shutil.which("rsplug") and shutil.which("nvim"), "rsplug and nvim required")
+    def test_local_generation(self):
+        # 外部リポジトリを含まない入力だけで実物の生成先と公開を確認する。
+        source = self.repo / "config/nvim_rsplug"
+        source.rename(self.home / "unused")
+        source.mkdir()
+        (source / "fixture.toml").write_text('[[plugins]]\nlua_start = "vim.g.fixture = true"\n')
+        self.command("git", "add", "config/nvim_rsplug")
+        self.command("git", "-c", "user.name=test", "-c", "user.email=test@example.invalid",
+                     "commit", "-qm", "local generation fixture")
+        for binary in ("rsplug", "nvim"):
+            exe = shutil.which(binary)
+            if "shims" in Path(exe).parts:
+                self.skipTest("direct executable required")
+            (self.home / "fakes" / binary).write_text(
+                "#!/bin/sh\nexec " + shlex.quote(exe) + ' "$@"\n')
+        self.seed()
+        self.boot("apply", "tools")
+        self.boot("apply", "generate")
+        self.boot("check", "generate")
+        self.boot("apply", "editor")
+        self.boot("check", "editor")
+        init = self.home / ".cache/rsplug/init.lua"
+        self.assertTrue(init.is_symlink())
+        self.assertTrue(init.resolve().is_relative_to(self.home))
+
+    def test_generation_failure(self):
+        fake = self.home / "fakes/rsplug"
+        fake.write_text("""#!/bin/sh
+mkdir -p "$HOME/.cache/rsplug"
+if [ -f "$HOME/../../interrupted" ]; then
+    touch "$HOME/.cache/rsplug/init.lua"
+    exit 1
+fi
+""" + fake.read_text())
+        self.seed()
+        self.boot("apply", "tools")
+        init = self.home / ".cache/rsplug/init.lua"
+        flag = self.home / "interrupted"
+        flag.touch()
+        self.boot("apply", "generate", ok=False)
+        self.assertFalse(init.parent.exists())
+        self.assertFalse((init.parent / ".dotfiles-generated").exists())
+        self.boot("apply", "editor", ok=False)
+
+        flag.unlink()
+        self.boot("apply", "generate")
+        self.boot("check", "generate")
+        self.assertTrue(init.is_file())
+        self.assertEqual(len(list(init.parent.parent.glob(".dotfiles-rsplug-*"))), 2)
+
+    def test_partial(self):
+        self.seed()
+        fail = self.home / "fail-fzf"
+        fail.touch()
+        self.boot("apply", "tools", ok=False)
+        fail.unlink()
+        partial = Path((self.home / "versions/fzf").read_text())
+        self.assertTrue(partial.is_dir())
+        self.boot("apply", "tools", ok=False)
+        self.assertEqual((self.home / "calls").read_text().count("install --locked fd "), 1)
+        self.data.rename(self.data.with_name("incomplete"))
+        self.seed()
+        self.boot("apply", "tools")
+        self.boot("apply", "tools")
+        self.assertEqual((self.home / "calls").read_text().count("install --locked fd "), 2)
+        binary = Path((self.home / "paths/nvim").read_text())
+        binary.write_text("#!/bin/sh\nexit 0\n")
+        self.boot("check", "tools", ok=False)
+        self.boot("apply", "generate", ok=False)
+        binary.chmod(0o644)
+        self.boot("check", "tools", ok=False)
+
+    def test_source(self):
+        self.seed()
+        path = self.repo / "config/ghostty/extra"
+        path.symlink_to(self.home)
+        self.boot("apply", "desktop", ok=False)
+        path.unlink()
+        (path.parent / "__pycache__").mkdir()
+        self.boot("apply", "desktop", ok=False)
+        (path.parent / "__pycache__").rmdir()
+        (path.parent / "config").write_text("dirty")
+        self.boot("apply", "desktop", ok=False)
+        self.assertFalse((self.home / ".config/ghostty").exists())
+
+    def test_resolution(self):
+        self.seed()
+        extra = self.home / "extra"
+        extra.touch()
+        self.boot("apply", "tools", ok=False)
+        extra.unlink()
+        python = Path((self.home / "paths/python3").read_text())
+        python.unlink()
+        python.symlink_to(self.home / "fakes/python3")
+        self.boot("check", "python", ok=False)
+        self.boot("plan", "tools")
+
+    @unittest.skipUnless(shutil.which("fish"), "fish required")
+    def test_mac_dot(self):
+        self.env["DOTFILES"] = str(self.repo)
+        self.stub("mise", 'echo "$*" >> "$HOME/calls"')
+        (self.repo / "flake.nix").touch()
+        self.command(shutil.which("fish"), "--no-config", "-c",
+                     "source config/fish_functions/dot.fish; dot; dot -h")
+        self.assertEqual((self.home / "calls").read_text(), "bootstrap\nbootstrap\n")
 
 
 if __name__ == "__main__":

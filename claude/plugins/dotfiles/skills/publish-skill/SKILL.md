@@ -30,7 +30,7 @@ description: gw31415 のスキルを作る・保存する・直す・移す・cl
 1. スキルを上の表の場所に置く。SKILL.md の frontmatter は `name`（フォルダ名と同じ）と `description`（いつ使うかを 1〜2 文、1024 文字以内）。
 2. 新しいプラグインなら `<場所>/.claude-plugin/plugin.json`（`{"name", "description"}`）を作り、目録の `plugins` に `{"name", "source": "./<場所>", "description"}` を足す。
 3. 他のリポジトリのスキルは、目録に `{"name": "<そのプラグインの名前>", "source": {"source": "github", "repo": "<owner>/<repo>"}, "description"}` を足す。相手に `.claude-plugin/plugin.json` が無く `skills/` だけのときは `"strict": false, "skills": "./skills"` も付ける。
-4. 対象 checkout のルートで `sh claude/skills-check.sh` を実行する。常設 checkout は `mise run skills:check` でもよい。外部プラグインの版と導入先の状態は未検証として扱う。
+4. 先に README の「共有スキル」に従い、確認済みの Python 3.11 以上の実体を DOTFILES_PYTHON に絶対パスで指定する（shim は不可）。対象 checkout のルートで `sh claude/skills-check.sh` を実行する。常設 checkout は `mise run skills:check` でもよい。外部プラグインの版と導入先の状態は未検証として扱う。
 5. `sh claude/skills-check.sh claude <plugin>` が示すコマンドで、レビュー済みのプラグインを Claude Code のセッションにだけ読み込める。更新時は新しいセッションで名前と内容を確認する。既存の個人設定・別配布のプラグインは触らない。
 6. Codex は同じスキルディレクトリを参照する。`sh claude/skills-check.sh codex <skill>` で先に確認し、明示的に依頼されたときだけ常設 checkout で `--apply` を追加する。既存の別リンク・同名のディレクトリは利用者のものとして止める。
 7. リモート公開やアカウント変更は別依頼を待つ。Web の更新は利用者が配布元と導入先でそれぞれ確認する。CI の成功や push だけで配布済みとは判断しない。

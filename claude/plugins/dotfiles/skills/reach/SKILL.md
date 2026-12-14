@@ -1,6 +1,6 @@
 ---
 name: reach
-description: OCI サーバー・部屋の Raspberry Pi・Mac で実行するとき、どこからどう入るかと Rex での実行手順。スキルに「実行場所: oci」とあるとき、前提のシェルや CLI が今の会話に無いとき、「OCI で」「Mac で実行して」と言われたとき、Mac や Pi に届かないとき、mac-chrome が画面ロックや hidden で描画しないときに使う。
+description: "OCI サーバー・部屋の Raspberry Pi・Mac で実行するとき、どこからどう入るかと Rex での実行手順。スキルに「実行場所: oci」とあるとき、前提のシェルや CLI が今の会話に無いとき、「OCI で」「Mac で実行して」と言われたとき、Mac や Pi に届かないとき、mac-chrome が画面ロックや hidden で描画しないときに使う。"
 ---
 
 # 別の環境で実行する

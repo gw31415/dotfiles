@@ -1,19 +1,6 @@
-function dot --description 'Plan Mac recovery or run Linux mise bootstrap'
-    # Mac は引数なしでも全体の bootstrap や hook を実行しない。
-    if test (uname) = Darwin
-        if not set -q argv[1]
-            set argv plan
-        end
-        switch $argv[1]
-            case plan check apply
-                /bin/sh "$HOME/.config/mise/bootstrap" $argv
-                return $status
-            case sh gc
-            case '*'
-                echo 'dot [plan|check|apply] [phase] または dot sh/gc。システム変更は README を確認。' >&2
-                return 2
-        end
-    end
+# mise-first 実装の dot。旧 dot-cli と同じ入口・フラグ・副コマンドを保ち、
+# Home Manager が担当していた user-level apply だけを mise に移す。
+function dot --description 'Apply dotfiles and system configuration'
     set -l original_argc (count $argv)
 
     # 旧 CLI と同様に、最初の非フラグ引数は副コマンドとして扱う。
@@ -44,9 +31,10 @@ function dot --description 'Plan Mac recovery or run Linux mise bootstrap'
         return 1
     end
 
-    set -l config_home "$HOME/.config"
-    if test -n "$XDG_CONFIG_HOME"
-        set config_home "$XDG_CONFIG_HOME"
+    if set -q XDG_CONFIG_HOME
+        set -l config_home "$XDG_CONFIG_HOME"
+    else
+        set -l config_home "$HOME/.config"
     end
     set -l mise_dir (realpath "$config_home/mise" 2>/dev/null)
     set -l repo
@@ -87,6 +75,18 @@ function dot --description 'Plan Mac recovery or run Linux mise bootstrap'
             command mise bootstrap
             or begin
                 echo '[ERROR] Failed to bootstrap user configuration.' >&2
+                return 1
+            end
+        end
+    end
+
+    # 旧 -d/-a と同じく、macOS では nix-darwin を apply する。
+    if test (uname) = Darwin
+        if set -q _flag_darwin; or set -q _flag_all
+            echo '[INFO] Switching darwin-rebuild...'
+            command sudo -H nix run "$repo#nix-darwin" -- switch --flake "$repo"
+            or begin
+                echo '[ERROR] Failed to switch darwin-rebuild.' >&2
                 return 1
             end
         end

@@ -1,8 +1,9 @@
 # mise-first implementation of the historical `dot sh [command...]` entrypoint.
 function dot-sh --description 'Open the dotfiles managed development shell'
-    set -l config_home "$HOME/.config"
-    if test -n "$XDG_CONFIG_HOME"
-        set config_home "$XDG_CONFIG_HOME"
+    if set -q XDG_CONFIG_HOME
+        set -l config_home "$XDG_CONFIG_HOME"
+    else
+        set -l config_home "$HOME/.config"
     end
     set -l mise_dir (realpath "$config_home/mise" 2>/dev/null)
     set -l repo
@@ -25,12 +26,14 @@ function dot-sh --description 'Open the dotfiles managed development shell'
     end
 
     echo '[INFO] Entering the devShell...'
-    set -l cmd $argv
-    if not set -q argv[1]
-        set cmd /bin/bash
+    if test (count $argv) -eq 0
         if test -n "$SHELL"
-            set cmd "$SHELL"
+            set -l cmd "$SHELL"
+        else
+            set -l cmd /bin/bash
         end
+    else
+        set -l cmd $argv
     end
 
     pushd "$repo" >/dev/null

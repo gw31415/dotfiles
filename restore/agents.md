@@ -23,6 +23,9 @@ state = claimed
 base = <sha>
 branch = work/restore-01
 paths = bootstrap, restore/mac.py, tests/bootstrap.py
+skills_base = <sha>
+skills_path = claude/plugins/dev/skills/no-backup-under-git
+skills_checked = pending
 head = pending
 tests = pending
 unverified = native macOS
@@ -31,3 +34,17 @@ release = pending
 ```
 
 この記録は調整ブランチだけに残す。ホストの秘密、ログ全文、個人名、私的な会話への参照は書かない。常駐サービスや自動マージは使わない。
+
+
+## 作業者が同じスキルを読む
+
+検査対象をコミットし、調整担当が配った skills_path と検査対象の完全な SHA を両者で使う。対象 worktree のルートで以下を実行する。DOTFILES_PYTHON は入口と同じく確認済みの絶対パスを指定する。目録・全ローカルプラグインに未コミットの変更があれば停止する。出力の checkout、HEAD と claim を照合する。
+
+```sh
+test "$(git rev-parse HEAD)" = "$SKILLS_SHA" &&
+  sh claude/skills-check.sh --revision "$SKILLS_SHA" &&
+  git ls-tree -r "$SKILLS_SHA" -- "$SKILLS_PATH" &&
+  git show "$SKILLS_SHA:$SKILLS_PATH/SKILL.md"
+```
+
+Claude Code と Codex の両作業者に同じ `git show` で本文とそこから参照するファイルを読むよう指示する。skills_checked に SHA と読んだ相対パスを残す。これは原本の照合で、クライアントの自動検出は別検収。個人リンクを張り替えず、常設 checkout の mise タスクを作業者の検査に使わない。

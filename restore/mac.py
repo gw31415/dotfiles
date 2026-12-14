@@ -1,22 +1,31 @@
 """Mac の復元。対象を限定し、mise bootstrap のフックは実行しない。"""
+from hashlib import file_digest, sha256
 import os
 from pathlib import Path
+from runpy import run_path
 import subprocess
 import sys
+import tempfile
 import tomllib
 
+# 照合済みのファイルを直接読む。検索パスや既存の bytecode に依存しない。
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+records = run_path(str(HERE / "manifest.py"))["records"]
+source = run_path(str(HERE / "source.py"))
+reviewed, git = source["reviewed"], source["git"]
+
 HOME = Path.home()
-ROOT = Path(__file__).resolve().parents[1]
-# 配置先で選択する。リンク元と配置方法は mise の宣言を使う。
-GROUPS = {
-    "base": (".zshenv", ".zshrc", ".config/fd/ignore", ".config/freeze", ".config/lazygit"),
-    "fish": (".config/fish/conf.d", ".config/fish/functions", ".config/fish/themes",
-             ".config/fish/pez.toml", ".config/fish/pez-lock.toml", ".config/fish/completions"),
-    "editor": (".config/nvim", ".config/kakehashi"),
-    "desktop": (".config/ghostty", ".config/audiorouter", ".config/amacskk"),
-}
-TOOLS = ("fd", "fzf", "ripgrep", "jq", "bat", "gh", "lazygit", "go", "node",
-         "github:atusy/kakehashi", "github:tetzng/pez", "github:gw31415/rsplug.nvim", "aqua:neovim")
+DATA = HOME / ".local/share/mise"
+PHASES = {}
+for line in (ROOT / "restore/phases").read_text().splitlines():
+    phase, dependency, *targets = line.split()
+    PHASES[phase] = dependency, targets
+TOOLS = {s.split("=")[0]: s.split("=")[-1] for s in PHASES["tools"][1]}
+
+
+def mode_for(rel, spec):
+    return "symlink-each" if rel == ".config/fish/completions" else spec["mode"]
 
 
 def read(name):
@@ -25,22 +34,16 @@ def read(name):
 
 def links(phase):
     entries = read("config.toml")["dotfiles"] | read("config.macos.toml")["dotfiles"]
-    for rel in GROUPS[phase]:
+    for rel in PHASES[phase][1]:
         spec = entries["~/" + rel]
         src = ROOT / spec["source"]
         dest = HOME / rel
-        if not src.resolve(strict=True).is_relative_to(ROOT):
-            sys.exit(f"outside checkout: {src}")
-        # OrbStack 等が生成する補完はホームに残す。OCI の配置方法には影響しない。
-        if spec["mode"] == "symlink" and rel != ".config/fish/completions":
+        mode = mode_for(rel, spec)
+        files = reviewed(src, each=mode == "symlink-each")
+        if mode == "symlink":
             yield src, dest
-        elif spec["mode"] == "symlink-each" or rel == ".config/fish/completions":
-            # 作業中のファイルや生成物を取り込まない。
-            files = subprocess.check_output(
-                ["git", "-C", ROOT, "ls-files", "-z", "--", spec["source"]], text=True
-            ).strip("\0").split("\0")
-            for name in files:
-                child = ROOT / name
+        elif mode == "symlink-each":
+            for child in files:
                 if child.parent != src or child.is_symlink() or not child.is_file():
                     sys.exit(f"unexpected source: {child}")
                 if not child.name.startswith("."):
@@ -52,8 +55,6 @@ def links(phase):
 def deploy(action, phase):
     if phase == "fish" and not os.access("/opt/homebrew/bin/fish", os.X_OK):
         sys.exit("install Homebrew fish first")
-    if phase == "editor" and not (HOME / ".cache/rsplug/init.lua").is_file():
-        sys.exit("generate rsplug init.lua first (see README)")
     pending = []
     conflicts = []
     for src, dest in links(phase):
@@ -80,33 +81,163 @@ def deploy(action, phase):
         sys.exit("missing links")
 
 
-def tools(action, names):
-    lock = read("mise.lock")["tools"]
-    for name in names:
-        version, = lock[name]
-        artifact = version["platforms.macos-arm64"]
+def locked(name, spec, row):
+    requested = spec if isinstance(spec, str) else spec["version"]
+    version = row["version"]
+    numeric = requested[0].isdigit()
+    matches = version == requested or (requested.count(".") < 2 and version.startswith(requested + "."))
+    if requested not in row["specifiers"] or (numeric and not matches):
+        sys.exit(f"lock drift: {name} {requested} -> {version}")
+    if name in TOOLS or name == "python":
+        artifact = row["platforms.macos-arm64"]
         if not artifact.get("url") or not artifact.get("checksum"):
             sys.exit(f"missing locked artifact: {name}")
-        print(name, version["version"], flush=True)
-    if action == "plan":
-        subprocess.run(["mise", "install", "--dry-run", "--locked", *names], check=True,
-                       env=dict(os.environ, MISE_OFFLINE="1"))
-    if action == "apply":
-        subprocess.run(["mise", "install", "--locked", *names], check=True)
-    if action != "plan":
-        for name in names:
-            path = subprocess.check_output(["mise", "where", name], text=True,
-                                           env=dict(os.environ, MISE_OFFLINE="1")).strip()
-            if Path(path).name != lock[name][0]["version"]:
-                sys.exit(f"unexpected version: {name} {path}")
+    return version
+
+
+def resolve(*args):
+    return Path(subprocess.check_output([MISE, *args], text=True,
+                                        env=dict(os.environ, MISE_OFFLINE="1")).strip())
+
+
+def executable(path):
+    return path.is_file() and os.access(path, os.X_OK)
+
+
+MISE = Path("/opt/homebrew/bin/mise")
+RECEIPT = DATA / ".dotfiles-installed"
+
+
+def fingerprint():
+    digest = sha256()
+    for entry in sorted(DATA.iterdir()):
+        if entry != RECEIPT:
+            for line in records(DATA, entry, attributes=False):
+                digest.update(line)
+    return digest.hexdigest()
+
+
+def verify(name, binary, version):
+    prefix = resolve("where", name)
+    path = resolve("which", binary)
+    shim = DATA / "shims" / binary
+    if (prefix.parent.parent != DATA / "installs" or prefix.name != version
+            or prefix.resolve() != prefix or not executable(path)
+            or not path.resolve().is_relative_to(prefix)
+            or not shim.is_symlink() or not shim.samefile(MISE)):
+        sys.exit(f"incomplete installation: {name} {path} (see README)")
+    print("ok", name, path)
+    return path
+
+
+def tool_receipt(paths):
+    digest = sha256()
+    for path in [ROOT / "mise.lock", ROOT / "mise.macos.lock", *paths.values()]:
+        with path.open("rb") as file:
+            digest.update(bytes(path) + b"\0" + file_digest(file, "sha256").digest())
+    return "tools " + digest.hexdigest()
+
+
+def save_receipt(state, python):
+    if git("hash-object", "--no-filters", python.resolve()) != python_oid:
+        sys.exit("unexpected Python executable")
+    with RECEIPT.open("x") as file:
+        file.write(f"{state} {python_oid}\n")
+
+
+def tools(action, python):
+    lock = read("mise.lock")["tools"]
+    specs = read("config.toml")["tools"]
+    versions = {n: locked(n, specs[n], lock[n][0]) for n in TOOLS}
+    # Python だけの初期状態から一度だけ導入する。中断後や外部の変更は引き継がない。
+    receipt, _ = RECEIPT.read_text().rstrip("\n").rsplit(" ", 1)
+    install = receipt.startswith("python ")
+    if install:
+        if action != "apply":
+            sys.exit("run apply tools first")
+        if receipt != "python " + fingerprint():
+            sys.exit("changed or interrupted mise tree (see README)")
+        RECEIPT.unlink()
+        subprocess.run([MISE, "install", "--locked", *TOOLS], check=True)
+        run("check", "python")
+    paths = {binary: verify(name, binary, versions[name]) for name, binary in TOOLS.items()}
+    current = tool_receipt(paths)
+    if install:
+        save_receipt(current, python)
+    elif receipt != current:
+        sys.exit("changed tool executable or lock (see README)")
+    return paths
+
+
+def generate(action, paths):
+    inputs = [p for rel in PHASES["generate"][1] for p in reviewed(ROOT / rel)]
+    cache = HOME / ".cache/rsplug"
+    if cache.parent.resolve() != cache.parent:
+        sys.exit(f"conflict: {cache.parent}")
+    create = action == "apply" and not cache.is_symlink() and not cache.exists()
+    if create:
+        cache.parent.mkdir(exist_ok=True)
+        # rsplug は HOME 以下に生成する。絶対パスを変えず検査後にリンクで公開する。
+        stage = Path(tempfile.mkdtemp(prefix=".dotfiles-rsplug-", dir=cache.parent))
+        output = stage / ".cache/rsplug"
+        binaries = stage / "bin"
+        binaries.mkdir()
+        for binary, path in paths.items():
+            (binaries / binary).symlink_to(path)
+        print("stage", stage, flush=True)
+        subprocess.run(["/bin/sh", ROOT / "files/rsplug-gh", "-i", str(ROOT / "config/nvim_rsplug/*.toml")],
+                       cwd=stage, env=dict(os.environ, HOME=str(stage), GH_CONFIG_DIR=str(HOME / ".config/gh"),
+                                           PATH=f"{binaries}:{os.environ['PATH']}"), check=True)
+    else:
+        if not cache.is_symlink():
+            sys.exit(f"missing or unmanaged: {cache}")
+        output = cache.readlink()
+        stage = output.parent.parent
+        if (stage.parent != cache.parent or not stage.name.startswith(".dotfiles-rsplug-")
+                or output != stage / ".cache/rsplug"):
+            sys.exit(f"conflict: {cache}")
+    init = output / "init.lua"
+    stamp = output / ".dotfiles-generated"
+    if (output.resolve() != output or stamp.is_symlink() or not init.is_file()
+            or not init.resolve().is_relative_to(output)
+            or not init.read_bytes().startswith(b"-- Auto generated by rsplug\n")
+            or b"vim.g.rsplug_loaded = true" not in init.read_bytes()):
+        sys.exit(f"missing rsplug output: {init}")
+    digest = sha256()
+    for path in [*inputs, init]:
+        name = path.relative_to(ROOT) if path != init else Path("init.lua")
+        digest.update(bytes(name) + b"\0" + sha256(path.read_bytes()).digest())
+    if create:
+        with stamp.open("x") as file:
+            file.write(digest.hexdigest())
+        cache.symlink_to(output)
+    if not stamp.is_file() or stamp.read_text() != digest.hexdigest():
+        sys.exit("missing or stale rsplug receipt: review cache before generation")
+
+
+def run(action, phase, fresh=False):
+    if phase == "profile":
+        return  # bootstrap で検査済み
+    paths = run("check", PHASES[phase][0])
+    if phase == "python":
+        version = locked("python", read("config.toml")["tools"]["python"],
+                         read("mise.lock")["tools"]["python"][0])
+        python = verify("python", "python3", version)
+        if version != ".".join(map(str, sys.version_info[:3])):
+            sys.exit("check Python version and shim")
+        if fresh:
+            save_receipt("python " + fingerprint(), python)
+        return python
+    elif phase == "tools":
+        return tools(action, paths)
+    elif phase == "generate":
+        generate(action, paths)
+    else:
+        deploy(action, phase)
 
 
 if __name__ == "__main__":
-    action, phase = sys.argv[1:]
-    if ROOT != HOME.resolve() / ".config/mise" or action not in {"plan", "check", "apply"}:
+    action, phase, fresh, python_oid = sys.argv[1:]
+    if ROOT != HOME.resolve() / ".config/mise" or action not in {"check", "apply"}:
         sys.exit("use ./bootstrap in the permanent checkout")
-    tools("check", ["python"])
-    if phase == "tools":
-        tools(action, TOOLS)
-    elif phase != "python":
-        deploy(action, phase)
+    run(action, phase, fresh == "yes")
