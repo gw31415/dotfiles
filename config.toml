@@ -204,6 +204,12 @@ ssh = "tssh"
 # Claude には目録 (.claude-plugin/marketplace.json) の oci プラグインとして届くので ~/.claude/skills には置かない。
 "~/.agents/skills/rex" = { source = "oci/plugins/oci/skills/rex", mode = "symlink" }
 
+# launchd / systemd の監視を開始する前にも、一度だけ手動で生成できる。
+[tasks."rsplug:generate"]
+description = "Generate the Neovim configuration with rsplug"
+dir = "{{ env.HOME }}/.config/mise"
+run = 'sh files/rsplug-gh -i "$PWD/config/nvim_rsplug/*.toml"'
+
 # 常駐する自前の Go のサーバーを ~/.local/libexec/dotfiles/ にビルドする。launchd・systemd は起動のたびに
 # ビルドせず、ここで作ったものを動かす (版は git の go.mod で決まる)。bootstrap の post-tools と `mise run update` で動く。
 # unit は tools より先に入るので、初めてのときはバイナリが無くて起動に失敗している。ビルドしたら起こす:

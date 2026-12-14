@@ -1,115 +1,78 @@
-# macOS の初期設定と復元
+# macOS のセットアップ
 
-**消去前に [復元台帳](README.md) の隔離復元と照合を完了する。未検証なら消去しない。** 対象は Apple Silicon の新規の標準ホーム、標準 XDG、Homebrew は /opt/homebrew。Intel、Rosetta、別 prefix、別の設置場所は対象外。OCI と Pi は従来の別経路を使う。
+Apple Silicon、標準ホーム、Homebrew の `/opt/homebrew` を想定する。Mac を消去する前に [個人データの保存と復元テスト](README.md) を済ませる。アプリを再インストールしても鍵やローカルデータは戻らない。
 
-**パッケージを入れ直しても Mac のデータは戻らない。** この repo の外部保管目録に Mac の項目はない。未送信の Git 作業、未同期の写真・書類・メール、アプリのローカル DB・コンテナ・VM、個人辞書と学習履歴、キーチェーン・署名鍵・復旧手段は別途確保する。同期先や別端末から復元できるかも個別に試す。端末固有の鍵は再登録経路が必要。消去を許可する自動判定はない。
+## 設定を取得する
 
-## 新しい Mac
-
-1. 標準の Terminal で `/bin/zsh -f` を開き、`xcode-select --install` を完了する。Git は CLT 付属品を使う。完全な Xcode、Nix、fish は不要。
-2. 下の REV を手元でレビュー済みの取得可能なコミットに置き換える。レビュー済みの完全な SHA を使う。既存ディレクトリには clone しない。未公開の変更は別途検証済みの Git bundle から取得する。
-3. [Homebrew 公式手順](https://docs.brew.sh/Installation) で標準 prefix に導入。シェル設定の追記は不要。mise は 2026.11.9 で CLI を確認。導入直後に下の手順で版とオプションを確認する。
+[クイックスタート](../README.md#クイックスタート) を済ませたら次の節へ。新しい Mac では Terminal で `xcode-select --install` を完了し、[Homebrew](https://brew.sh/ja/) を導入してから実行する。
 
 ```sh
-(
-set -eu
-xcrun --find git
-xcrun --show-sdk-path
-REV='<reviewed commit>'
-mkdir -p "$HOME/.config"
-test ! -L "$HOME/.config" && test ! -e "$HOME/.config/mise" &&
-  test ! -L "$HOME/.config/mise" &&
-  /usr/bin/git clone --no-checkout https://github.com/gw31415/dotfiles.git "$HOME/.config/mise" &&
-  /usr/bin/git -C "$HOME/.config/mise" checkout --detach "$REV" &&
-  test "$(/usr/bin/git -C "$HOME/.config/mise" rev-parse HEAD)" = "$REV"
-)
+export PATH="/opt/homebrew/bin:$PATH"
+brew install mise
+mise -E macos bootstrap --adopt gw31415/dotfiles --only repos --save-env
+mise config ls
+mise bootstrap --dry-run
 ```
 
-各ブロックで失敗したら止める。復元中は一人だけがこの checkout とホームを変更する。
+[標準の bootstrap](https://mise.jdx.dev/cli/bootstrap.html) が `~/.config/mise` に clone し、`miserc.local.toml` に `env = ["macos"]` を保存する。このリポジトリは追加の `repos` を宣言していないため、初回はパッケージや dotfiles を適用しない。確認済みの checkout が既にある場合は `--adopt gw31415/dotfiles` を省く。共通と macos の設定だけが読み込まれていることを確認する。
 
-**base を選ぶ前に**、既存の files/zshenv は ~/.local/share/mise/command-wrappers/bin を PATH の先頭に置く。Python だけの導入でも mise が ssh・cargo ラッパーを生成することがある。新しい zsh では依存の導入前にラッパーが選ばれ得る。tssh、Rust と mr-boxington は自動導入しない。影響を許容できない場合は check python で止める。base 後は [コマンドの検収](README.md#ラッパーの検収) が済むまで ssh・cargo を使う作業を保留する。
+## 設定を適用する
+
+各コマンドが失敗したらそこで止め、原因を解消してから同じコマンドを再実行する。競合したファイルは内容を確認し、`--force` で上書きしない。
+
+### 一部のツールと設定だけを使う
+
+必要なツールは名前で、[dotfiles](https://mise.jdx.dev/cli/dotfiles/apply.html) は配置先で指定する。以下の例では Go のビルドや Git フックの導入を省く。Python は復元の前提ではない。
 
 ```sh
-(
-set -eu
-cd "$HOME/.config/mise"
-./bootstrap
-./bootstrap apply profile
-./bootstrap check profile
-/opt/homebrew/bin/brew install mise
-/opt/homebrew/bin/mise --version
-/opt/homebrew/bin/mise install --help
-)
+mise install --locked fd fzf ripgrep jq bat
+mise --no-hooks dot apply --dry-run ~/.config/fd/ignore ~/.config/freeze
+mise --no-hooks dot apply ~/.config/fd/ignore ~/.config/freeze
+mise --no-hooks dot status --missing ~/.config/fd/ignore ~/.config/freeze
+mise which fd
 ```
 
-`--locked` がなければ中止する。2026.11.9 以外では、先に別の隔離環境で確認済み Python 3.11 以上と同じ版の mise を用いて、後述の隔離テスト（実際の mise のオフライン検査を含む）を通す。
+`~/.zshenv` を配置すると ssh と cargo のラッパーが PATH の先頭になる。[解決先と依存](README.md#ラッパーの検収) を確認する。fish の補完はディレクトリごとリンクする。以前の復元で個別リンクを作った場合は、既存の補完を確認してから移行する。
+
+### Mac 全体をセットアップする
+
+[変更対象と必要な権限](README.md#mac-の追加機能と停止条件) を確認し、App Store にサインインする。以下は GUI アプリ、Git の個人設定、Claude の設定とフックも含む。初回は [mise の実行順](https://mise.jdx.dev/bootstrap.html#how-it-runs) を考慮し、launchd とログインシェルの変更を後に回す。
 
 ```sh
-(
-set -eu
-cd "$HOME/.config/mise"
-./bootstrap plan python
-./bootstrap apply python
-./bootstrap check python
-./bootstrap plan base
-./bootstrap apply base
-./bootstrap check base
-/bin/zsh -lc 'command -v mise'
-)
+mise bootstrap --only packages,dotfiles,tools
+mise dot status --missing
+mise which gh
+mise which nvim
 ```
 
-上の確認は子シェルで行う。元の zsh -f には .zshenv が反映されないため、続けるセッションで次を実行し、作業場所と mise の場所を確認する。gh や nvim は tools の検査後に使う。
+`post-dotfiles` が Go と dotops を用意する。`post-tools` はサービスのビルドや辞書取得に失敗しても警告で続行するため、ログを確認する。必要なら `mise run jisyo` を再実行する。
+
+GitHub の非公開プラグインにアクセスできるアカウントで認証する。新しいシェルを開く前に、現在のシェルにも shims を追加する。
 
 ```sh
-cd "$HOME/.config/mise" &&
-  export PATH="$HOME/.local/share/mise/shims:/opt/homebrew/bin:$PATH" &&
-  pwd -P && command -v mise
+export PATH="$HOME/.local/share/mise/shims:/opt/homebrew/bin:$PATH"
+gh auth status
+mise run services:build
+mise run rsplug:generate
+nvim --headless +qa
 ```
 
-- `./bootstrap plan 段階名` は CLT Git で入口・復元コードと共通および Mac の config/lock の実体を HEAD と照合後、標準コマンドで restore/phases の対象・依存とインストール対象の lock 版を表示。mise 導入前でも読める。lock は mise 生成の v4（行頭の [[tools.名前]] の次行に version = "版"）に限る。手で整形しない。配置可否や導入済み状態は判定しない。
-- `check` と `apply` は依存を再検査。profile 以外は信頼済みの Homebrew mise と専用ホームが必要。設定一覧が共通と macos の二つ以外なら停止。mise の state と cache は一時領域、インストール先は実ホーム。check はオフラインで実物の解決と固定先の Python 起動を伴う。既存環境の安全な診断には使わない。Python の配布形式は bin/python3 が実体か同じ bin 内への相対リンクであることを想定。
-- `apply` は不足分を追加する。リンク配置の失敗後は原因を確認して同じ段階から再開。別リンク、実体、壊れた導入先や shim は所有者が個別確認する。自動退避・削除・強制再導入はしない。撤回時はリンク先が一致する今回新規分だけを個別に外す。
-- ディレクトリの共有前に HEAD と内容を照合する。リンク後の変更は即時反映される。常設 checkout は編集・生成に使わず、更新前後に再検査する。
+未認証なら `gh auth login` を済ませる。rsplug は通常の `~/.cache/rsplug` に生成する。以前の復元でこの場所がリンクになっている場合は、リンク先を確認し、使用中の生成物を削除しない。
 
-### インストールの中断
-
-初回の python は ~/.local/share/mise が存在しない場合だけ導入する。再実行時は起動前に記録の形式と Python 実体の Git ハッシュを照合し、版・解決先・Homebrew mise への shim を確認する。tools の初回導入前には Python 導入時の記録とツリー全体の内容・モード・リンクを照合する。他の mise 操作は後にする。導入後は選択した実行ファイルと両 lock の SHA-256 を記録し、tools の再検査と生成前に照合する。正常な再実行では install を呼ばない。
-
-導入途中の失敗、記録の欠落、実体や shim の欠落・不一致は停止条件。専用ホームで今回新規作成したツリーか、他の作業や利用者データが混ざっていないかを確認する。所有不明なら中止。今回分と確認できた場合に限り、所有者が ~/.local/share/mise 全体を未使用の別名へ移して保持し、apply python → check python → 選択した段階の順にやり直す。途中で成功したツールも再取得する。記録を手直しして続行しない。
-
-## 追加する段階を選ぶ
-
-| 段階 | 事前条件と範囲 |
-|---|---|
-| tools | Python の後。取得にはネットワークが必要。plan の tools 行の CLI だけを `mise install --locked` で導入。Git の認証設定、Claude、GUI、サービスは含まない |
-| fish | Python の後。 `/opt/homebrew/bin/brew install fish` 後、設定と補完を配置。ログインシェルは維持。プラグインは別途 |
-| generate | tools の後。外部プラグインの取得とビルドを許可し、非公開分へのアクセスを確認。files/rsplug-gh が gh の認証を利用する |
-| editor | generate の成功記録と入力・出力を照合後、 Neovim と kakehashi の設定を配置 |
-| desktop | Python の後。 AudioRouter、amacSKK の設定のみ。アプリ本体と権限は別途 |
+最後に、必要な項目だけを適用する。トンネルの認証情報、辞書、アプリの権限などは別途用意する。
 
 ```sh
-./bootstrap plan tools && ./bootstrap apply tools && ./bootstrap check tools
+mise bootstrap --only macos-defaults
+mise bootstrap --only macos-launchd-agents
+mise bootstrap --only user
+mise bootstrap status
 ```
 
-生成は別途判断。~/.cache/rsplug に既存のディレクトリ・別リンクがあれば停止する。新しい ~/.cache/.dotfiles-rsplug-* を生成用 HOME とし、検査済みの実行先と元の gh 設定を使う。成功後にだけキャッシュをリンクする。失敗時は表示された作業領域を残し、再実行は別の空の領域で行う。成功した領域は使用中なので消さない。入力や出力と記録が異なる場合は停止。Go モジュールや辞書を含む入力と init.lua の照合後も、外部プラグインの版、初回ビルドと起動は別検収。
+再ログインして fish と各アプリの動作を確認する。以後は `mise bootstrap --dry-run` で確認してから `mise bootstrap` で全体を再適用できる。フックは毎回実行される。管理者権限が必要な設定は [nix-darwin の対象ホスト](../nix/env.nix) を確認してから `sudo darwin-rebuild switch --flake ~/.config/mise` で適用する。
 
-```sh
-./bootstrap plan generate && ./bootstrap apply generate && ./bootstrap check generate &&
-  ./bootstrap plan editor && ./bootstrap apply editor && ./bootstrap check editor
-```
+## テスト
 
-**復元には `./bootstrap` だけを使う。** 直接の `mise bootstrap`、ツールの一括インストール、更新、ごみ掃除は復元手順に含めない。
-
-## 隔離テスト
-
-check python で確認した実体を使う。以下の版は現 lock の例。別環境では確認済みの Python 3.11 以上の絶対パスを指定する。
-
-```sh
-export DOTFILES_PYTHON="$HOME/.local/share/mise/installs/python/3.15.3/bin/python3"
-"$DOTFILES_PYTHON" -ISB tests/bootstrap.py
-```
-
-Python 3.11 以上と Git を使う。Linux での疑似 Mac テストは実機の受け入れとは分ける。
+リポジトリ直下で `sh tests/check.sh restore` を実行する。Python 3.11 以上、Git、mise が必要。取得と部分適用は一時 HOME とローカル Git で検査する。Homebrew、launchd、ログインシェルの実動作は Mac で確認する。
 
 ## 共有スキル
 

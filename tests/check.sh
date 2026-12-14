@@ -22,9 +22,9 @@ check_relay() {
 }
 case "${1:-}" in
   automation) check_automation ;;
-  restore) "$python" -I tests/bootstrap.py ;;
+  restore) "$python" -I tests/restore.py ;;
   relay) check_relay ;;
   guard) sh tests/self_improve_pre_push.sh ;;
-  all) check_automation; "$python" -I tests/bootstrap.py; check_relay; sh tests/self_improve_pre_push.sh ;;
+  all) check_automation; "$python" -I tests/restore.py; check_relay; sh tests/self_improve_pre_push.sh ;;
   *) printf '%s\n' 'usage: sh tests/check.sh automation|restore|relay|guard|all'; exit 2 ;;
 esac

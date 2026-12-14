@@ -18,11 +18,11 @@ git show "$CLAIM:claims/restore-01.md"
 ```text
 schema = 1
 id = restore-01
-owner = bootstrap
+owner = restore
 state = claimed
 base = <sha>
 branch = work/restore-01
-paths = bootstrap, restore/mac.py, tests/bootstrap.py
+paths = restore/inventory.py, tests/restore.py
 skills_base = <sha>
 skills_path = claude/plugins/dev/skills/no-backup-under-git
 skills_checked = pending
@@ -38,7 +38,7 @@ release = pending
 
 ## 作業者が同じスキルを読む
 
-検査対象をコミットし、調整担当が配った skills_path と検査対象の完全な SHA を両者で使う。対象 worktree のルートで以下を実行する。DOTFILES_PYTHON は入口と同じく確認済みの絶対パスを指定する。目録・全ローカルプラグインに未コミットの変更があれば停止する。出力の checkout、HEAD と claim を照合する。
+検査対象をコミットし、調整担当が配った skills_path と検査対象の完全な SHA を両者で使う。対象 worktree のルートで以下を実行する。DOTFILES_PYTHON は確認済みの絶対パスを指定する。目録・全ローカルプラグインに未コミットの変更があれば停止する。出力の checkout、HEAD と claim を照合する。
 
 ```sh
 test "$(git rev-parse HEAD)" = "$SKILLS_SHA" &&

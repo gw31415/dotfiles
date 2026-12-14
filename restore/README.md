@@ -49,30 +49,30 @@
 | 再取得できないデータ | 書類・写真の原本とクラウド未同期分、会計・学習・音楽データ、ブラウザのローカルプロファイル、メール、VM・OrbStack volume、DB の整合性のある書き出し、独自フォント・ライセンス。アプリごとに開いて件数・最終更新を照合 |
 | 日本語入力 | ~/.local/state/neoskkd の userdict-goda.jsonl・userdict-amacskk.jsonl・device 等の永続データ、~/.skk の個人辞書・user-jisyo.utf8.order。/Volumes/GodaSKK は RAM 上の受け渡し用。未取り込み語を確認し、socket・同期相手をバックアップ扱いしない |
 | 再認証 | Apple Account、復旧コード・別端末、キーチェーン、パスワード管理、GitHub、Claude/Codex、ストア購入、Tailscale、Cloudflare、ブラウザ連携。履歴やトークンを他のエージェントに渡さない |
-| 鍵・署名 | SSH/GPG の再発行と登録先、ハードウェア鍵、pi/with-agent.sh の Mac 経路が想定する ~/.ssh/id_ecdsa_sk と /usr/lib/ssh-keychain.dylib（config.macos.toml の SSH_SK_PROVIDER は mise 環境用。base は SSH 設定や鍵を復元しない）、Developer ID の秘密鍵・証明書、notarytool プロファイル、~/.config/rclone/rclone.conf の暗号化設定または各 remote の再構成手順と Keychain の rclone-config。端末依存鍵は別経路で再登録できるか確認 |
+| 鍵・署名 | SSH/GPG の再発行と登録先、ハードウェア鍵、pi/with-agent.sh の Mac 経路が想定する ~/.ssh/id_ecdsa_sk と /usr/lib/ssh-keychain.dylib（config.macos.toml の SSH_SK_PROVIDER は mise 環境用。mise は SSH 設定や鍵を復元しない）、Developer ID の秘密鍵・証明書、notarytool プロファイル、~/.config/rclone/rclone.conf の暗号化設定または各 remote の再構成手順と Keychain の rclone-config。端末依存鍵は別経路で再登録できるか確認 |
 | 外部保管 | cloudflare/machine-secrets/secrets.json は OCI の presence 設定・JuiceFS 鍵、Pi の homectl 設定・HomeKit 状態だけ。Mac は対象外。実データ、鮮度、復号、アカウントへの再入場は別確認。Pi の転送は OCI 経由で、既存データがあると復元が止まる |
 
 ## 何が固定されるか
 
-入口で Python を確認後、checkout のルートで `"$DOTFILES_PYTHON" -ISB restore/inventory.py`。消去前の別環境では既知の Python 3.11 以上の絶対パスを使う。config と同じ接尾辞の mise lock のキー、specifiers、数値版の一致・接頭辞、aube/uv の付随ファイル、リンク元、Mac 自動配置元と HEAD の一致を検査する。env・wrappers・tool_alias は値を出さずキーと対象ホスト、必要なツールを示す。対象シェルで環境の有効化、ラッパーと alias の解決先を確認する。表示する OS は URL と checksum の記載範囲。実行可能 OS や配布の継続は保証しない。段階名は自動対象。excluded は Mac 復元対象外。manual:pending は未確認一覧で、導入後も自動消込しない。必要な行を非公開台帳に移し、下記の前提と検収結果を記録。手動 CLI は対象 OS・バックエンドと依存を確認後、解決パス・実行版・機能を照合。手動リンクは個人設定と競合を確認後、リンク先とアプリの読み込みを照合。Mac の補完は元のディレクトリ宣言から追跡ファイル単位に展開し、OrbStack の生成物をホームに分離する。旧ディレクトリリンクは競合として止める。
+Python 3.11 以上で、checkout のルートから `python3 -ISB restore/inventory.py` を実行する。config と対応する lock のキー、specifiers、数値版、aube/uv の付随ファイル、リンク元の存在を検査する。先頭の macos+oci、macos、oci は宣言元を示す。tools 行の OS は URL と checksum の記載範囲で、末尾には設定の OS 制限があれば併記する。env・wrappers・tool_alias は値を出さずキーと依存を示す。これは設定の一覧なので、適用状態は `mise bootstrap status` と実機で確認する。
 
 - mise 自体、CLT、Homebrew、tap、cask、MAS は別管理で変動する。mise の latest もロック更新で変わる。npm は aube、pipx は uv、conda は lock 内の依存も必要。Rust、cargo-binstall、Go、Ruby、.NET 等はバックエンド別に確認。eza のロックと現行レジストリには差がある。全件を一括で更新しない。
 - flake.lock は nixpkgs と nix-darwin の rev と narHash、pez-lock は commit、Go は各 go.mod/go.sum とローカル replace を確認。rsplug の取得先には未固定のものがある。生成した init.lua、Go バイナリ、モデル、shims は再生成する。files/lindera-ipadic と kana-rule.conf は追跡済み入力として残す。
 
 ## ラッパーの検収
 
-base 後と手動ツール導入後の両方で次を実行する。ログイン時はシステム側の PATH 設定でも優先順が変わる。ここでは解決先だけを表示し、接続やビルドは行わない。
+~/.zshenv の配置後とツール変更後に次を実行する。ログイン時はシステム側の PATH 設定でも優先順が変わる。ここでは解決先だけを表示し、接続やビルドは行わない。
 
 ```sh
 /bin/zsh -lc 'whence -a ssh tssh cargo rustc mbx'
 /bin/zsh -c 'whence -a ssh tssh cargo rustc mbx'
 ```
 
-各シェルの先頭候補を記録する。command-wrappers/bin の ssh は tssh と OpenSSH、cargo は Rust の cargo・rustc と mr-boxington（mbx）が必要。shim の存在だけで導入済みと判断しない。必要なツールを台帳で選択し、対応 lock と実行版、実体、意図した経路が両シェルで一致するまで当該機能は未検収のままにする。SSH の鍵・プロバイダの確認も別途必要。オフラインの base チェックはこの検収を含まない。
+各シェルの先頭候補を記録する。command-wrappers/bin の ssh は tssh と OpenSSH、cargo は Rust の cargo・rustc と mr-boxington（mbx）が必要。shim の存在だけで導入済みと判断しない。必要なツールを台帳で選択し、対応 lock と実行版、実体、意図した経路が両シェルで一致するまで当該機能は未検収のままにする。SSH の鍵・プロバイダの確認も別途必要。
 
 ## Mac の追加機能と停止条件
 
-[macOS の初期設定](macos.md) の check はその段階の配置・版だけを見る。以下は選んだものだけを順に検収する。従来の全体 bootstrap は tools より前に defaults・launchd・login shell に進む。部分実行でもフックの範囲を先に確認する。 dotops は post-dotfiles でロック済みの Go だけを導入してビルドする。defaults・launchd・systemd だけを部分実行する前は、先に `mise run automation:install` と `mise run services:build` を実行する。dotops の中身は [automation/README.md](../automation/README.md)。
+[Mac のセットアップ](macos.md) で選んだ機能を検収する。部分適用でもフックが動く。launchd・systemd だけを適用するときは、先に Go と必要なツールを導入し、`mise run automation:install` と `mise run services:build` を実行する。[dotops の詳細](../automation/README.md) を参照。
 
 1. **CLI** — `mise config ls` に共通と macos のみ、`mise where python` と `mise which fd`、`/bin/zsh -lc 'command -v fd'` を確認。~/.config/mise 固定の参照が Go・Lua・hooks・tasks にある。fish は `/opt/homebrew/bin/fish -ic 'type mise'`。pez install/doctor は外部取得を確認後。GPG があると SSH_AUTH_SOCK が切り替わる。Android Studio と SDK、OrbStack は既存時だけ有効。ログインシェル変更は別判断。
 2. **開発** — Git 設定は個人 ID、hunk、mergiraf、.NET の GCM shim、署名無効を含むため手動レビュー。gh の認証は mise と files/rsplug-gh の取得にも影響する。エディタは `nvim --headless +qa`、Go 1.27.4 以上、goda の初回ビルド、LSP と文法を確認。post-tools の go env 書き込み、cargo の vimdoc、kakehashi language、jisyo は独立に扱う。警告で続行する処理もある。
@@ -83,6 +83,6 @@ base 後と手動ツール導入後の両方で次を実行する。ログイン
 
 ## プロファイル別の完了条件
 
-- **新規 Mac** — 空のテストアカウントの対話 zsh -f で各ブロックを貼り付け、 [macOS の初期設定](macos.md) を通し、選択した各段階で check → apply 再実行 → check。Git 差分なし、既存ファイル保持、再ログイン後の PATH、必要データの復元を確認。Linux での疑似試験と分けて記録する。
-- **OCI** — Linux arm64、共通 + oci のみ。Linux fish、~/.gitconfig、共有 Nix パッケージ、systemd user と OS 側の unit・apt を分ける。cloudflared、JuiceFS の DB・R2 環境、外部 clone・永続状態、トンネルと認証は別管理。実機担当が既存 unit と timer の状態を確認。Mac の入口は拒否する。
+- **新規 Mac** — 空のテストアカウントの対話 zsh -f で各ブロックを貼り付け、 [macOS の初期設定](macos.md) を通し、選択した範囲で status → 再適用 → status。Git 差分なし、既存ファイル保持、再ログイン後の PATH、必要データの復元を確認。Linux での疑似試験と分けて記録する。
+- **OCI** — Linux arm64、共通 + oci のみ。Linux fish、~/.gitconfig、共有 Nix パッケージ、systemd user と OS 側の unit・apt を分ける。cloudflared、JuiceFS の DB・R2 環境、外部 clone・永続状態、トンネルと認証は別管理。実機担当が既存 unit と timer の状態を確認。macos モジュールを選択しない。
 - **Pi** — Pi 上にこの checkout は不要。操作元の uvx/pyinfra 3.11.3、pi/with-agent.sh、MagicDNS、SSH 承認、inventory のユーザーを確認。ARMv6 の wakepi_bin、homectl_dist（外部ソース、Zig、MuPDF）、tailnet_gate_bin を照合。pi:apply の dry も接続を伴う。担当者が別途差分を確認し、ペアリング復元後に HomeKit と周辺機器を検収。
