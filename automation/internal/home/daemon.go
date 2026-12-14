@@ -202,6 +202,18 @@ func fetchWeather(st *rulesState, home *homePos) *forecast {
 		logf("天気の時刻と気温が揃っていない")
 		return w
 	}
+	// 次の時間帯にも使うので、欠けた気温は同じ時刻の前の予報で補う。
+	if w != nil {
+		prev := make(map[string]*float64, len(w.Time))
+		for i, hour := range w.Time {
+			prev[hour] = w.Temp[i]
+		}
+		for i, hour := range next.Time {
+			if next.Temp[i] == nil {
+				next.Temp[i] = prev[hour]
+			}
+		}
+	}
 	st.Weather = next
 	return next
 }
@@ -223,9 +235,23 @@ func loadRules(dry *dryRun) (RulesConfig, *rulesState, error) {
 	if dry != nil && dry.st != nil {
 		return c, dry.st, nil
 	}
-	st := &rulesState{}
-	if err := readJSON(rulesStatePath, st); err != nil && !errors.Is(err, os.ErrNotExist) {
+	// 旧 Python 版の ac と ac_d は読み込むときだけ prestart に直す。
+	var saved struct {
+		rulesState
+		AC  string   `json:"ac"`
+		ACD *float64 `json:"ac_d"`
+	}
+	if err := readJSON(rulesStatePath, &saved); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return RulesConfig{}, nil, fmt.Errorf("ルールの状態を読めない: %w", err)
+	}
+	st := &saved.rulesState
+	if st.Prestart == nil {
+		switch saved.AC {
+		case "rules":
+			st.Prestart = &prestart{Distance: saved.ACD}
+		case "user":
+			st.Prestart = &prestart{}
+		}
 	}
 	now := float64(time.Now().UnixNano()) / 1e9
 	if st.Last != nil && tooFuture(st.Last.T, now) {

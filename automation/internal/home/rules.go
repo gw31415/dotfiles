@@ -661,16 +661,12 @@ func (r *Rules) morning(v ruleEvent, now float64) {
 func (r *Rules) handle(v ruleEvent, now float64) bool {
 	st, c := r.st, r.c
 	r.now = now
-	var d *float64
-	acc := 0.0
-	var lt *float64
+	var d, acc, lt *float64
 	if l := v.Location; l != nil {
 		if l.DistanceM != nil {
 			d = ptr(float64(*l.DistanceM))
 		}
-		if l.AccuracyM != nil {
-			acc = *l.AccuracyM
-		}
+		acc = l.AccuracyM
 		if t, ok := epoch(l.At); ok {
 			lt = &t
 		}
@@ -736,7 +732,7 @@ func (r *Rules) handle(v ruleEvent, now float64) bool {
 }
 
 // reconcile は今の在宅状態と位置から出入りを決め、今回出入りがあれば true を返す。
-func (r *Rules) reconcile(v ruleEvent, d, lt *float64, acc float64) bool {
+func (r *Rules) reconcile(v ruleEvent, d, lt, acc *float64) bool {
 	st, c := r.st, r.c
 	if st.Phase == "" {
 		st.Phase = "out"
@@ -746,7 +742,7 @@ func (r *Rules) reconcile(v ruleEvent, d, lt *float64, acc float64) bool {
 	}
 
 	// 距離で着いても state は away のまま。leave が続くと Since も変わらない。
-	precise := d != nil && lt != nil && acc <= homeMaxAccuracyM
+	precise := d != nil && lt != nil && acc != nil && 0 <= *acc && *acc <= homeMaxAccuracyM
 	if v.State == "home" {
 		st.DistanceArrival = nil
 	}

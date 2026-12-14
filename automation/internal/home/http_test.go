@@ -223,6 +223,15 @@ func TestPartialForecast(t *testing.T) {
 	if fetch() != got || st.Weather != got {
 		t.Fatal("今使える予報を欠損で上書きした")
 	}
+	// 今の気温だけ取れても、次の時間帯の予報を失わない。
+	got.Time = append([]string{now.Add(-time.Hour).Format("2006-01-02T15:00")}, got.Time...)
+	got.Temp = []*float64{f(8), f(10), f(12), f(14), nil, f(16)}
+	w.Temp[0] = f(20)
+	got = fetch()
+	eq(t, got.Temp, []*float64{f(20), f(12), f(14), nil, f(16)})
+	temp, _, ok := st.Weather.outside(start + 3600)
+	eq(t, ok, true)
+	eq(t, temp, 13.0)
 	w.Time[2] = w.Time[1]
 	eq(t, w.valid(), false)
 }

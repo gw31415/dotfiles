@@ -559,6 +559,24 @@ func TestWeatherPlace(t *testing.T) {
 	}
 }
 
+func TestDistanceWithoutAccuracy(t *testing.T) {
+	now := at(4, 19, 0)
+	for _, acc := range []*float64{nil, f(-1)} {
+		x := newFake(t)
+		near := ev("location", "away", 50, now, "")
+		near.Location.AccuracyM = acc
+		x.r.handle(near, now)
+		eq(t, x.st.Phase, "out")
+		x.r.handle(ev("location", "away", 50, now+30, ""), now+30)
+		x.sent = nil
+		far := ev("location", "away", 1200, now+60, "")
+		far.Location.AccuracyM = acc
+		x.r.handle(far, now+60)
+		eq(t, x.st.Phase, "in")
+		eq(t, len(x.sent), 0)
+	}
+}
+
 func TestDistanceArrivalLeave(t *testing.T) {
 	now := at(4, 19, 0)
 	for _, why := range []string{"leave", "distance", "wifi"} {
@@ -637,6 +655,31 @@ func TestReconcilePresence(t *testing.T) {
 		check("out")
 		p.Region("enter", 100)
 		check("in")
+	}
+}
+
+func TestLegacyPrestart(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	now := at(4, 12, 0)
+	for _, ac := range []string{"rules", "user"} {
+		writeHomeFile(t, rulesStatePath, `{"phase":"out","ac":"`+ac+`","ac_d":3000}`)
+		_, st, err := loadRules(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		x := newFake(t)
+		x.st = *st
+		if ac == "rules" {
+			eq(t, st.Prestart, &prestart{Distance: f(3000)})
+		} else {
+			eq(t, st.Prestart, &prestart{})
+		}
+		x.r.handle(ev("location", "away", 5000, now, ""), now)
+		if ac == "rules" {
+			eq(t, x.sent, []string{"aircon off"})
+		} else {
+			eq(t, len(x.sent), 0)
+		}
 	}
 }
 
