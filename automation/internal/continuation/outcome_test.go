@@ -42,3 +42,24 @@ func TestOutcomeGate(t *testing.T) {
 		})
 	}
 }
+
+func TestOutcomeRepeatableCauseRequiresVerification(t *testing.T) {
+	const checked = `{"id":"unblocked","state":"verified","evidence_ref":"issue-fixed","observed_at":"2025-01-01T00:00:00Z"}`
+	const improvement = `{"id":"prevent","state":"not_started","next_ref":"repair-existing-rule","intent":"strong","scope":"same","permission":"granted","confirmation":"satisfied","basis_refs":["recurrence","maintainer-scope"]}`
+	for _, tc := range []struct {
+		records, want string
+		code          int
+	}{
+		{checked, "再発防止を検証する完了条件が必要", 1},
+		{checked + "," + improvement, "act prevent", 3},
+		{checked + "," + strings.Replace(improvement, `"granted"`, `"not_granted"`, 1), "propose prevent", 3},
+		{checked + "," + strings.Replace(checked, "unblocked", "prevent", 1), "complete", 0},
+	} {
+		input := `{"schema":1,"goal_ref":"goal","repeatable_cause":{"cause_ref":"repeatable-cause","prevention_id":"prevent"},"criteria":[` + tc.records + "]}"
+		var out, err bytes.Buffer
+		got := RunOutcome([]string{"-"}, strings.NewReader(input), &out, &err)
+		if got != tc.code || !strings.Contains(out.String()+err.String(), tc.want) {
+			t.Fatalf("code=%d stdout=%q stderr=%q", got, &out, &err)
+		}
+	}
+}

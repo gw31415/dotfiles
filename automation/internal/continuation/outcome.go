@@ -42,10 +42,15 @@ func outcomeDecision(data []byte, now time.Time) (string, string, error) {
 	if err != nil {
 		return "", "", err
 	}
-	if err := requireFields(v, "$", "schema", "goal_ref", "criteria"); err != nil {
+	doc, _ := v.(object)
+	keys := []string{"schema", "goal_ref", "criteria"}
+	repair, hasRepair := doc["repeatable_cause"]
+	if hasRepair {
+		keys = append(keys, "repeatable_cause")
+	}
+	if err := requireFields(doc, "$", keys...); err != nil {
 		return "", "", err
 	}
-	doc := v.(object)
 	if doc["schema"] != json.Number("1") {
 		return "", "", fmt.Errorf("$.schema: 整数の 1 が必要")
 	}
@@ -75,6 +80,20 @@ func outcomeDecision(data []byte, now time.Time) (string, string, error) {
 		}
 		if decision != "" && first == "" {
 			first, result = id, decision
+		}
+	}
+	if hasRepair {
+		const path = "$.repeatable_cause"
+		if err := requireFields(repair, path, "cause_ref", "prevention_id"); err != nil {
+			return "", "", err
+		}
+		cause := repair.(object)
+		if err := recordedText(cause["cause_ref"], path+".cause_ref"); err != nil {
+			return "", "", err
+		}
+		id, _ := cause["prevention_id"].(string)
+		if !seen[id] {
+			return "", "", fmt.Errorf("%s.prevention_id: 再発防止を検証する完了条件が必要", path)
 		}
 	}
 	return first, result, nil
