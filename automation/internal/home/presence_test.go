@@ -72,6 +72,7 @@ func TestRegion(t *testing.T) {
 	p := NewPresence(nil, nil, rec.emit)
 	t0 := 1_800_000_000.0
 	p.Wifi(WifiEvent{State: "connected"}, t0)
+	p.Location(homeLL[0], homeLL[1], f(30), t0+10, nil)
 	p.Region("leave", t0+60)
 	if got := rec.events()[len(rec.views)-2:]; !reflect.DeepEqual(got, []string{"region", "state"}) {
 		t.Fatalf("events %v", got)
@@ -79,7 +80,8 @@ func TestRegion(t *testing.T) {
 	if v := rec.last(); v.State != "away" || v.Region.Inside {
 		t.Fatalf("view %+v", v)
 	}
-	p.Location(homeLL[0], homeLL[1], f(10), t0+70, nil)
+	p.Location(farLL[0], farLL[1], f(5), t0+70, nil)
+	eq(t, *rec.last().Location.DistanceM, int64(3336))
 	p.Region("enter", t0+30) // 遅れて届いた古い enter
 	if p.Snapshot().State != "away" {
 		t.Fatal("old enter applied")

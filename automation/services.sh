@@ -1,14 +1,18 @@
 # services:build と jisyo から呼ぶ。まだ登録していなければ何もしない。
 restart_file="$HOME/.local/state/dotfiles/neoskkd-restart"
 
+check_neoskkd_file() {
+  if [ -L "$1" ] || { [ -e "$1" ] && [ ! -f "$1" ]; }; then
+    echo "$1 は通常のファイルではない" >&2
+    return 1
+  fi
+}
+
 # ビルドと取得を済ませてから、印を付けて起こし直すところまでを辞書とバイナリで直列にする。
 with_neoskkd_lock() (
   lock="$restart_file.lock"
   mkdir -p "${lock%/*}" || return 1
-  if [ -L "$lock" ] || { [ -e "$lock" ] && [ ! -f "$lock" ]; }; then
-    echo "$lock は通常のファイルではない" >&2
-    return 1
-  fi
+  check_neoskkd_file "$lock" || return 1
   if command -v flock >/dev/null 2>&1; then
     # 切り詰めずに開き、開いたものも同じ通常ファイルか確かめる。
     exec 9>>"$lock"
@@ -31,13 +35,17 @@ with_neoskkd_lock() (
     trap 'rmdir "$lock.d"' EXIT
     trap 'exit 1' HUP INT TERM
   fi
+  check_neoskkd_file "$restart_file" || return 1
   "$@"
 )
 
 # 置き換える前に印を付ける。起こし直せなければ次回、ファイルが同じでもやり直す。
-mark_neoskkd_restart() {
-  touch "$restart_file"
-}
+mark_neoskkd_restart() (
+  check_neoskkd_file "$restart_file" || return 1
+  mark=$(mktemp "$restart_file.XXXXXXXX") || return 1
+  trap 'rm -f "$mark"' EXIT
+  mv -f "$mark" "$restart_file"
+)
 
 # 未登録なら何もしない。マネージャーに届かなければ、配置だけ済んだことを知らせる。
 service_warning() {
@@ -68,7 +76,10 @@ unit_registered() {
 start_service() (
   unit=dev.mise.$1
   restart=0
-  if [ "$1" = neoskkd ] && [ -f "$restart_file" ]; then restart=1; fi
+  if [ "$1" = neoskkd ]; then
+    check_neoskkd_file "$restart_file" || return 1
+    if [ -f "$restart_file" ]; then restart=1; fi
+  fi
   case "$(uname -s)" in
     Darwin)
       agent="gui/$(id -u)/$unit"

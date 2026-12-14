@@ -12,7 +12,7 @@
 //     (作り直せるが、消すと次のビルドや取得が遅くなる)。
 //   - それでも LIMIT% 以上なら、dotfiles にイシュー「定期ジョブの失敗: oci disk-tidy / ディスクの空き」を開き、
 //     このジョブも失敗にする。開いたイシューの番号は ~/.local/state/disk-tidy.json に覚え、
-//     超えたままのあいだはそれが開いているかだけを見る (手で閉じられていたら開き直す)。下回ったら閉じる。
+//     超えたままのあいだは題とラベルも確かめる (手で閉じられていたら開き直す)。下回ったら閉じる。
 //     dotfiles は public なので、イシューには使用率だけを書き、フォルダ名は書かない。
 //
 // 何が場所を取っているかは OCI で: sudo du -xh --max-depth=3 / 2>/dev/null | sort -h | tail -20
@@ -171,15 +171,26 @@ func notify(statePath string, use int, avail uint64, limit int, stdout, stderr i
 		return 0
 	}
 	if st.Issue != 0 {
-		out := run(stderr, "gh", "issue", "view", "-R", repo, strconv.Itoa(st.Issue), "--json", "state")
+		out := run(stderr, "gh", "issue", "view", "-R", repo, strconv.Itoa(st.Issue), "--json", "state,title,labels")
 		var v struct {
-			State string `json:"state"`
+			State  string `json:"state"`
+			Title  string `json:"title"`
+			Labels []struct {
+				Name string `json:"name"`
+			} `json:"labels"`
 		}
 		if json.Unmarshal(out, &v) != nil || (v.State != "OPEN" && v.State != "CLOSED") {
 			fmt.Fprintln(stderr, "disk-tidy: イシューの状態を確認できない")
 			return 1
 		}
-		if v.State == "CLOSED" {
+		managed := false
+		for _, label := range v.Labels {
+			if label.Name == "job-failure" {
+				managed = true
+				break
+			}
+		}
+		if v.State == "CLOSED" || v.Title != title || !managed {
 			st.Issue = 0
 		}
 	}

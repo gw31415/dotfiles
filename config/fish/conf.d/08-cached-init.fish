@@ -47,8 +47,11 @@ function __dotfiles_source_init -a name
                     source
                     return $status
                 end <$tmp
+            else
+                set -l code $status
+                command rm -f $tmp
+                return $code
             end
-            command rm -f $tmp
         end
     end
     $exe $argv[3..] | source

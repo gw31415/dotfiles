@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-const homeMaxAccuracyM = 100 // これより粗い位置では家を覚えない
+const homeMaxAccuracyM = 100 // これより粗い位置では家を覚えず、距離で出入りを決めない
 
 type homePos struct {
 	Lat       float64 `json:"lat"`
@@ -229,7 +229,7 @@ func (p *Presence) Location(lat, lon float64, acc *float64, t float64, vel *floa
 	onWifi := p.s.Wifi != nil && p.s.Wifi.Connected
 	h := p.s.Home
 	// 家の Wi-Fi にいるあいだの位置で家を覚える (精度がよくなれば覚え直す)
-	if onWifi && acc != nil && *acc <= homeMaxAccuracyM && (h == nil || (!h.Fixed && *acc < h.AccuracyM)) {
+	if p.s.State == "home" && onWifi && acc != nil && *acc <= homeMaxAccuracyM && (h == nil || (!h.Fixed && *acc < h.AccuracyM)) {
 		p.s.Home = &homePos{Lat: lat, Lon: lon, AccuracyM: *acc}
 		out = append(out, "home")
 	}

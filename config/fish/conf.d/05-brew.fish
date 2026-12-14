@@ -14,7 +14,7 @@ if test -d /opt/homebrew
         set -gx MANPATH (string replace --regex '^:*(.*?):*$' ':$1' -- "$MANPATH")
     end
     set -q INFOPATH; or set INFOPATH ''
-    set -gx INFOPATH /opt/homebrew/share/info $INFOPATH
+    contains -- /opt/homebrew/share/info $INFOPATH; or set -gx INFOPATH /opt/homebrew/share/info $INFOPATH
     set -p fish_complete_path /opt/homebrew/share/fish/completions /opt/homebrew/share/fish/vendor_completions.d
     # Homebrew の mise が置く vendor_conf.d/mise-activate.fish は、10-mise.fish と重ねて
     # もう一度フルに有効化する (Mac で約 230 ms)。こちらの 10-mise.fish だけを使う。

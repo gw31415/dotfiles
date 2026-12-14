@@ -8,6 +8,7 @@ package home
 //	着いた:   state が home、または家から arrive_m 以内の位置 → 暗ければ (日の入り後) 照明と Hue をつける。
 //	          距離で着いたとみるのは、その位置が最後に state が変わったときより新しいときだけ
 //	          (出かけた直後に、出る前の家の中の位置で「着いた」としない)。
+//	          距離で出入りを決めるのは精度が 100 m 以内のとき。
 //	          距離だけで着いたあとは、新しい leave か cancel_m 以上離れた位置が届くまで away を無視する。
 //	          帰宅時につかなかった照明は 10 分間だけ再試行する。
 //	朝:       6 時に在宅 (state が home) なら照明と Hue をつける。
@@ -29,7 +30,7 @@ package home
 //	      ずれ × ceil_gain (±ceil_max まで) だけ目標を下げる。覚えた差が無い初回と自動モードでは補正しない。
 //	帰宅: Tfree が目標から comfort より外れていれば暖房・冷房が要る。差 × min_per_degree 分
 //	      (lead_min〜lead_max 分) 前、家へ向かう速さから見た到着がそれを切ったらつける。着いたときにまだなら
-//	      そこでつける。もうついていたら触らない。つけたあと cancel_m 離れたら消す。
+//	      そこでつける。もうついていたら触らない。起動時より家から cancel_m を超えて遠ざかったら消す。
 //
 // 値は ~/.config/home-presence/rules.json に変えたいものだけ書く (例: {"a": 0.25})。
 
@@ -198,21 +199,9 @@ type forecast struct {
 	West    []*float64 `json:"west"`
 }
 
-// ac はまだ書いていないときは省き、出入りや事前起動の取り消しで消したときは null を残す。
-type acOwner struct {
-	owner   string
-	present bool
-}
-
-func (a acOwner) MarshalJSON() ([]byte, error) {
-	if a.owner == "" {
-		return []byte("null"), nil
-	}
-	return json.Marshal(a.owner)
-}
-func (a *acOwner) UnmarshalJSON(b []byte) error {
-	*a = acOwner{present: true}
-	return json.Unmarshal(b, &a.owner)
+// 帰宅前にエアコンを確認した結果。ルールがつけたときだけ、その地点からの引き返しをみる。
+type prestart struct {
+	Distance *float64 `json:"distance,omitempty"` // もうついていたときは nil
 }
 
 type pendingOff struct {
@@ -235,8 +224,7 @@ type rulesState struct {
 	PendingArrival  bool          `json:"pending_arrival,omitempty"`
 	Phase           string        `json:"phase,omitempty"`
 	Last            *lastPos      `json:"last,omitempty"`
-	AC              acOwner       `json:"ac,omitzero"` // "rules" (ルールがつけた) / "user" (もうついていた)
-	ACD             *float64      `json:"ac_d,omitempty"`
+	Prestart        *prestart     `json:"prestart,omitempty"`
 	Checked         float64       `json:"checked,omitempty"`
 	Set             *int          `json:"set,omitempty"`
 	SetT            *float64      `json:"set_t,omitempty"`
@@ -327,7 +315,10 @@ func (r *Rules) dark(t float64) bool {
 // outside は (外気温, 西日 W/m²)。日射は「その時刻までの 1 時間」の平均なので、終わったばかりの 1 時間と
 // 今の 1 時間の強いほう (部屋は日が当たってから遅れて温まり、陰ってもしばらく暖かい)。
 func (r *Rules) outside(t float64) (to, w float64, ok bool) {
-	f := r.weather()
+	return r.weather().outside(t)
+}
+
+func (f *forecast) outside(t float64) (to, w float64, ok bool) {
 	if f == nil {
 		return 0, 0, false
 	}
@@ -480,7 +471,6 @@ func (r *Rules) acOnIfNeeded(why string, eta float64) startResult {
 	s := r.status()
 	if s != nil && s.Power == "on" {
 		r.log(why + ": エアコンはもうついている。触らない")
-		r.st.AC = acOwner{"user", true}
 		return alreadyOn
 	}
 	if s == nil || s.Power != "off" {
@@ -591,7 +581,7 @@ func (r *Rules) plan(t0 float64) []string {
 		t := t0 + float64(k)*3600
 		to, w, ok := r.outside(t)
 		if !ok {
-			break
+			continue
 		}
 		need, _, _ := r.need(t)
 		season := need
@@ -627,7 +617,7 @@ func (r *Rules) arriveLights() {
 	*p = pendingLights{}
 }
 
-// 出かけたときに消せなかったものだけ残す。帰宅前の起動と停止がぶつからないようにする。
+// 外出や引き返しで消せなかったものだけ残す。帰宅前の起動と停止がぶつからないようにする。
 func (r *Rules) turnOff() {
 	p := &r.st.PendingOff
 	off := func(device string, pending *bool) {
@@ -639,25 +629,16 @@ func (r *Rules) turnOff() {
 	if p.Aircon {
 		off("aircon", &p.Aircon)
 		if !p.Aircon {
-			r.st.AC = acOwner{present: true}
+			r.st.Prestart = nil
 		}
 	}
 	off("mainlight", &p.Mainlight)
 	off("lamp", &p.Lamp)
 }
 
-func (r *Rules) arriveAC() {
-	r.st.PendingArrival = r.acOnIfNeeded("着いた", -1) == startFailed
-	r.st.AC = acOwner{present: true}
-}
-
 // 定時にも出入りを照合する。ルールを読めないあいだに在宅状態だけが変わることがある。
 func (r *Rules) tick(v ruleEvent, now float64) {
-	st := r.st
-	phase := st.Phase
-	pending := st.PendingOff != (pendingOff{}) || st.PendingArrival
-	r.handle(v, now)
-	if !pending && (phase == "" || phase == st.Phase) {
+	if r.handle(v, now) {
 		r.adjust(now)
 	}
 }
@@ -676,7 +657,8 @@ func (r *Rules) morning(v ruleEvent, now float64) {
 	}
 }
 
-func (r *Rules) handle(v ruleEvent, now float64) {
+// handle は出入りやエアコンの起動・停止がなく、定時の温度調整をしてよいときに true を返す。
+func (r *Rules) handle(v ruleEvent, now float64) bool {
 	st, c := r.st, r.c
 	r.now = now
 	var d *float64
@@ -693,16 +675,10 @@ func (r *Rules) handle(v ruleEvent, now float64) {
 			lt = &t
 		}
 	}
-	if st.Phase == "" {
-		st.Phase = "out"
-		if v.State == "home" {
-			st.Phase = "in"
-		}
-	}
-
 	// 近づく速さ (家までの距離の縮み方、m/s。正なら近づいている)
 	var speed *float64
-	if (v.Event == "location" || v.Event == "sync") && d != nil && lt != nil {
+	position := v.Event == "location" || v.Event == "sync"
+	if position && d != nil && lt != nil {
 		prev := st.Last
 		if prev != nil && *lt <= prev.T {
 			// 古い位置は使わない。出入りと保留中の操作は今の在宅状態で判定する。
@@ -717,93 +693,104 @@ func (r *Rules) handle(v ruleEvent, now float64) {
 		}
 	}
 
+	changed := r.reconcile(v, d, lt, acc)
+
+	// 出入りの直後も再試行も、同じ手順で保留分を処理する。
 	if st.Phase == "in" {
-		// 距離で着いても state は away のまま。leave が続くと Since も変わらない。
-		if v.State == "home" {
-			st.DistanceArrival = nil
+		r.arriveLights()
+		if st.PendingArrival {
+			st.PendingArrival = r.acOnIfNeeded("着いた", -1) == startFailed
+			return false
 		}
+		return !changed
+	}
+
+	// 家までの距離が起動時の距離 + cancel_m 以内に戻ったら、引き返しによる停止の保留を取り消す。
+	if p := st.Prestart; p != nil && p.Distance != nil && position && d != nil {
+		cancel := *d > *p.Distance+c.CancelM
+		if cancel && !st.PendingOff.Aircon {
+			r.log(fmt.Sprintf("エアコンをつけたあと離れた (%.0f m): 消す", *d))
+		}
+		st.PendingOff.Aircon = cancel
+	}
+	stopping := st.PendingOff.Aircon
+	r.turnOff()
+	if changed || stopping {
+		return false
+	}
+	if v.Event != "location" || st.Prestart != nil || speed == nil || *speed < 0.5 || *d > c.MaxKm*1000 {
+		return true
+	}
+	eta := *d / *speed / 60
+	if eta > c.LeadMax || now-st.Checked < c.CheckEvery {
+		return true
+	}
+	st.Checked = now
+	switch r.acOnIfNeeded("近づいている", eta) {
+	case started:
+		st.Prestart = &prestart{Distance: d}
+	case alreadyOn:
+		st.Prestart = &prestart{}
+	}
+	return false
+}
+
+// reconcile は今の在宅状態と位置から出入りを決め、今回出入りがあれば true を返す。
+func (r *Rules) reconcile(v ruleEvent, d, lt *float64, acc float64) bool {
+	st, c := r.st, r.c
+	if st.Phase == "" {
+		st.Phase = "out"
+		if v.State == "home" {
+			st.Phase = "in"
+		}
+	}
+
+	// 距離で着いても state は away のまま。leave が続くと Since も変わらない。
+	precise := d != nil && lt != nil && acc <= homeMaxAccuracyM
+	if v.State == "home" {
+		st.DistanceArrival = nil
+	}
+	wasIn := st.Phase == "in"
+	if wasIn {
 		left := v.State == "away"
 		if t := st.DistanceArrival; t != nil {
 			left = (v.LeaveT != nil && *v.LeaveT > *t) ||
-				(lt != nil && *lt > *t && d != nil && *d >= c.CancelM)
+				(precise && *lt > *t && *d >= c.CancelM)
 		}
 		if left {
-			st.DistanceArrival = nil
-			st.PendingLights = pendingLights{}
-			st.Phase = "out"
 			dist := "?"
 			if d != nil {
 				dist = fmt.Sprintf("%.0f", *d)
 			}
 			r.log("出かけた (" + dist + " m): エアコンと照明を消す")
+			st.Phase = "out"
+			st.DistanceArrival = nil
+			st.PendingLights = pendingLights{}
 			st.PendingArrival = false
 			st.PendingOff = pendingOff{Aircon: true, Mainlight: true, Lamp: true}
-			r.turnOff()
-		} else {
-			r.arriveLights()
-			if st.PendingArrival {
-				r.arriveAC()
+		}
+	} else {
+		// 距離で着いたとみるのは、最後に state が変わったあとの位置だけ
+		near := precise && *d <= c.ArriveM && (v.LeaveT == nil || *lt > *v.LeaveT)
+		if near && v.Since != nil {
+			if since, ok := epoch(*v.Since); ok {
+				near = *lt > since
 			}
 		}
-		return
+		if v.State == "home" || near {
+			st.Phase = "in"
+			if v.State != "home" {
+				st.DistanceArrival = lt
+			}
+			st.PendingOff = pendingOff{}
+			st.PendingArrival = st.Prestart == nil
+			st.Prestart = nil
+			if r.dark(r.now) {
+				r.log("着いた: 暗いので照明と Hue をつける")
+				st.PendingLights = pendingLights{Mainlight: true, Lamp: true, Until: r.now + 600}
+			}
+		}
 	}
 
-	// 距離で着いたとみるのは、最後に state が変わったあとの位置だけ
-	fresh := lt != nil && (v.LeaveT == nil || *lt > *v.LeaveT)
-	if fresh && v.Since != nil {
-		if since, ok := epoch(*v.Since); ok {
-			fresh = *lt > since
-		}
-	}
-	arrived := v.State == "home" || (fresh && d != nil && acc <= 100 && *d <= c.ArriveM)
-	if arrived {
-		st.Phase = "in"
-		if v.State != "home" {
-			st.DistanceArrival = lt
-		}
-		st.PendingOff = pendingOff{}
-		if r.dark(now) {
-			r.log("着いた: 暗いので照明と Hue をつける")
-			st.PendingLights = pendingLights{Mainlight: true, Lamp: true, Until: now + 600}
-			r.arriveLights()
-		}
-		if st.AC.owner == "" {
-			r.arriveAC()
-		} else {
-			st.AC = acOwner{present: true}
-		}
-		return
-	}
-
-	if st.PendingOff != (pendingOff{}) && v.State == "away" {
-		r.turnOff()
-		if st.PendingOff.Aircon {
-			return
-		}
-	}
-	if d == nil || v.Event != "location" {
-		return
-	}
-	acD := *d
-	if st.ACD != nil {
-		acD = *st.ACD
-	}
-	if st.AC.owner == "rules" && *d > acD+c.CancelM {
-		r.log(fmt.Sprintf("エアコンをつけたあと離れた (%.0f m): 消す", *d))
-		if _, ok := r.run("aircon", "off"); ok {
-			st.AC = acOwner{present: true}
-		}
-		return
-	}
-	if st.AC.owner != "" || speed == nil || *speed < 0.5 || *d > c.MaxKm*1000 {
-		return
-	}
-	eta := *d / *speed / 60
-	if eta > c.LeadMax || now-st.Checked < c.CheckEvery {
-		return
-	}
-	st.Checked = now
-	if r.acOnIfNeeded("近づいている", eta) == started {
-		st.AC, st.ACD = acOwner{"rules", true}, ptr(*d)
-	}
+	return wasIn != (st.Phase == "in")
 }

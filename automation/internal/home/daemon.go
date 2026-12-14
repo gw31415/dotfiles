@@ -137,7 +137,7 @@ func (f *forecast) valid() bool {
 	var prev time.Time
 	for i, s := range f.Time {
 		t, err := time.Parse("2006-01-02T15:00", s)
-		if err != nil || (i > 0 && t.Sub(prev) != time.Hour) || f.Temp[i] == nil {
+		if err != nil || (i > 0 && t.Sub(prev) != time.Hour) {
 			return false
 		}
 		prev = t
@@ -194,7 +194,10 @@ func fetchWeather(st *rulesState, home *homePos) *forecast {
 		return w
 	}
 	next := &forecast{Place: place, Fetched: now, Time: body.Hourly.Time, Temp: body.Hourly.Temp, West: body.Hourly.West}
-	if !next.valid() {
+	// 気温は使う時間帯ごとにみる。今の分が欠けた応答で使える予報を上書きしない。
+	_, _, currentOK := w.outside(now)
+	_, _, nextOK := next.outside(now)
+	if !next.valid() || (currentOK && !nextOK) {
 		weatherFailed = time.Now()
 		logf("天気の時刻と気温が揃っていない")
 		return w
@@ -203,8 +206,8 @@ func fetchWeather(st *rulesState, home *homePos) *forecast {
 	return next
 }
 
-// loadRules は rules.json と状態を毎回読み直す (手で直したものを次のイベント・時刻から効かせる)。
-func loadRules() (RulesConfig, *rulesState, error) {
+// loadRules は rules.json を毎回読み直す。通常は状態も読み直し、手で直したものを次のイベント・時刻から効かせる。
+func loadRules(dry *dryRun) (RulesConfig, *rulesState, error) {
 	var c RulesConfig
 	b, err := os.ReadFile(expand(rulesConfigPath))
 	if errors.Is(err, os.ErrNotExist) {
@@ -216,6 +219,9 @@ func loadRules() (RulesConfig, *rulesState, error) {
 		if err != nil {
 			return RulesConfig{}, nil, fmt.Errorf("rules.json を読めない: %w", err)
 		}
+	}
+	if dry != nil && dry.st != nil {
+		return c, dry.st, nil
 	}
 	st := &rulesState{}
 	if err := readJSON(rulesStatePath, st); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -232,16 +238,21 @@ func loadRules() (RulesConfig, *rulesState, error) {
 	return c, st, nil
 }
 
+// dry のときは初回だけ本番の状態を読み、あとはメモリにだけ残す。
+type dryRun struct {
+	st *rulesState
+}
+
 // runRules はイベント 1 件か定時の処理 (v が nil) を行い、点灯の再試行の期限を返す。
 // 読めなかった状態は上書きしない。
-func runRules(p *Presence, dry bool, v *View, at time.Time) (float64, error) {
-	c, st, err := loadRules()
+func runRules(p *Presence, dry *dryRun, v *View, at time.Time) (float64, error) {
+	c, st, err := loadRules(dry)
 	if err != nil {
 		return 0, err
 	}
 	// 待っているあいだに在宅状態が変わるので、イベントの写しではなく今の状態で判定する。
 	cur := p.saved()
-	r := &Rules{c: c, st: st, home: cur.Home, run: piRunner(c.Pi, dry),
+	r := &Rules{c: c, st: st, home: cur.Home, run: piRunner(c.Pi, dry != nil),
 		log:     func(m string) { logf("%s", m) },
 		weather: func() *forecast { return fetchWeather(st, cur.Home) },
 	}
@@ -260,7 +271,9 @@ func runRules(p *Presence, dry bool, v *View, at time.Time) (float64, error) {
 	} else {
 		r.tick(event, now)
 	}
-	if err := statefile.WriteJSON(expand(rulesStatePath), st); err != nil {
+	if dry != nil {
+		dry.st = st
+	} else if err := statefile.WriteJSON(expand(rulesStatePath), st); err != nil {
 		return 0, fmt.Errorf("ルールの状態を残せない: %w", err)
 	}
 	return st.PendingLights.Until, nil
@@ -537,7 +550,10 @@ func serve(ctx context.Context) error {
 func serveOn(ctx context.Context, ln net.Listener, cfg Config, saved *presenceState) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
-	dry := os.Getenv("HOME_RULES_DRY") == "1"
+	var dry *dryRun
+	if os.Getenv("HOME_RULES_DRY") == "1" {
+		dry = &dryRun{}
+	}
 	events := make(chan View, 256)
 	h := &hub{subs: map[chan []byte]struct{}{}, done: ctx.Done()}
 	var p *Presence
@@ -649,7 +665,7 @@ func plan(stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	rc, rs, err := loadRules()
+	rc, rs, err := loadRules(nil)
 	if err != nil {
 		return err
 	}

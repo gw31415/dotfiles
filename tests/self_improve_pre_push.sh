@@ -38,7 +38,16 @@ test "$(git --git-dir="$tmp/remote" rev-parse refs/heads/main)" = "$ok"
 hook=$(git rev-parse --path-format=absolute --git-path hooks)/pre-push
 cp "$root/claude/self-improve-pre-push.sh" "$tmp/new"
 echo '# 新しい版' >> "$tmp/new"
+stamp="$(dirname "$hook")/.self-improve-pre-push.hash"
+old=$(cat "$stamp")
 sh "$tmp/new" --install
+# フックを置いたところで止まり、ハッシュが前のままか、まだ無い場合。
+echo "$old" > "$stamp"
+sh "$tmp/new" --install
+test "$(cat "$stamp")" = "$(git hash-object --no-filters "$hook")"
+rm "$stamp"
+sh "$tmp/new" --install
+test "$(cat "$stamp")" = "$(git hash-object --no-filters "$hook")"
 cmp -s "$tmp/new" "$hook"
 echo '# 自分の検査' >> "$hook"
 cp "$hook" "$tmp/edited"

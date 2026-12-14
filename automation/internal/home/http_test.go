@@ -159,17 +159,17 @@ func TestFutureTimestamp(t *testing.T) {
 	eq(t, p.saved().State, "home")
 }
 
-type emptyWeather struct{}
+type weatherResponse string
 
-func (emptyWeather) RoundTrip(*http.Request) (*http.Response, error) {
-	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("{}"))}, nil
+func (body weatherResponse) RoundTrip(*http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(string(body)))}, nil
 }
 
 func TestMissingForecast(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	old, failed := http.DefaultTransport, weatherFailed
 	defer func() { http.DefaultTransport, weatherFailed = old, failed }()
-	http.DefaultTransport, weatherFailed = emptyWeather{}, time.Time{}
+	http.DefaultTransport, weatherFailed = weatherResponse("{}"), time.Time{}
 	w := sky(8, nil)
 	w.Place = "35.68,139.77"
 	st := &rulesState{Weather: w}
@@ -186,4 +186,43 @@ func TestMissingForecast(t *testing.T) {
 	if !strings.Contains(stderr.String(), "予報") {
 		t.Fatal(stderr.String())
 	}
+}
+
+func TestPartialForecast(t *testing.T) {
+	old, failed := http.DefaultTransport, weatherFailed
+	defer func() { http.DefaultTransport, weatherFailed = old, failed }()
+	now := time.Now().In(jst)
+	w := &forecast{Temp: []*float64{nil, f(12), nil, nil, f(16)}}
+	for i := range w.Temp {
+		w.Time = append(w.Time, now.Add(time.Duration(i)*time.Hour).Format("2006-01-02T15:00"))
+	}
+	st := &rulesState{}
+	fetch := func() *forecast {
+		b, err := json.Marshal(map[string]any{"hourly": w})
+		if err != nil {
+			t.Fatal(err)
+		}
+		http.DefaultTransport, weatherFailed = weatherResponse(b), time.Time{}
+		return fetchWeather(st, tokyo)
+	}
+	got := fetch()
+	if got == nil {
+		t.Fatal("一部の欠損で予報を捨てた")
+	}
+	start := float64(now.Unix())
+	r := newFake(t).r
+	r.weather = func() *forecast { return got }
+	eq(t, len(r.plan(start)), 3)
+	for i, want := range []float64{12, 12, 0, 16} {
+		temp, _, ok := got.outside(start + float64(i)*3600)
+		eq(t, ok, want != 0)
+		eq(t, temp, want)
+	}
+	got.Fetched = 0
+	w.Temp[1] = nil
+	if fetch() != got || st.Weather != got {
+		t.Fatal("今使える予報を欠損で上書きした")
+	}
+	w.Time[2] = w.Time[1]
+	eq(t, w.valid(), false)
 }

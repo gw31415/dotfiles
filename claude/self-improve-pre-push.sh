@@ -19,17 +19,22 @@ case "${1:-}" in
       exit 1
     fi
     if [ -e "$hook" ] || [ -L "$hook" ]; then
-      if [ -L "$hook" ] || [ ! -f "$hook" ] || [ ! -f "$stamp" ]; then
+      if [ -L "$hook" ] || [ ! -f "$hook" ]; then
         echo 'self-improve: 管理外の pre-push は置き換えない' >&2
         exit 1
       fi
       current=$(git hash-object --no-filters "$hook")
-      if [ "$current" != "$(cat "$stamp")" ]; then
+      # フックの配置直後に止まっていても、導入元と同じならハッシュを作り直せる。
+      if cmp -s "$0" "$hook"; then
+        if [ -x "$hook" ] && [ -f "$stamp" ] && [ "$current" = "$(cat "$stamp")" ]; then exit 0; fi
+      elif [ ! -f "$stamp" ]; then
+        echo 'self-improve: 管理外の pre-push は置き換えない' >&2
+        exit 1
+      elif [ "$current" != "$(cat "$stamp")" ]; then
         echo 'self-improve: 導入後に pre-push が変わったので置き換えない。導入元との差分:' >&2
         diff -u "$0" "$hook" >&2 || :
         exit 1
       fi
-      if [ -x "$hook" ] && cmp -s "$0" "$hook"; then exit 0; fi
     fi
     tmp=$(mktemp -d "$dir/.self-improve.XXXXXXXX")
     trap 'rm -f "$tmp/hook" "$tmp/hash"; rmdir "$tmp"' EXIT

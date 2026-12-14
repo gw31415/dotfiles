@@ -15,7 +15,8 @@ import (
 
 func TestShutdown(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	t.Setenv("HOME_RULES_DRY", "1")
+	t.Setenv("HOME_RULES_DRY", "")
+	writeHomeFile(t, rulesConfigPath, `{"pi":["true"]}`)
 	if err := statefile.WriteJSON(expand(rulesStatePath), rulesState{Phase: "in"}); err != nil {
 		t.Fatal(err)
 	}
@@ -78,5 +79,5 @@ func TestShutdown(t *testing.T) {
 	}
 	eq(t, ps.State, "away")
 	eq(t, rs.Phase, "out")
-	eq(t, rs.AC, acOwner{present: true})
+	eq(t, rs.PendingOff, pendingOff{})
 }

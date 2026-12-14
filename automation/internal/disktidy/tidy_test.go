@@ -65,13 +65,16 @@ echo "$2" >> "$HOME/calls"
 case "$2" in
   list) [ "$RESULT" != fail ] || exit 1; echo "$RESULT" ;;
   create) echo https://example.org/issues/42 ;;
-  view) printf '{"state":"%s"}\n' "${STATE:-OPEN}" ;;
+  view) [ "$7" = state,title,labels ] || exit 1
+    printf '{"state":"%s","title":"%s","labels":[{"name":"%s"}]}\n' "${STATE:-OPEN}" "$TITLE" "$LABEL" ;;
   close) echo closed ;;
 esac
 `
 	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
+	t.Setenv("TITLE", title)
+	t.Setenv("LABEL", "job-failure")
 	statePath := filepath.Join(dir, "state.json")
 	check := func(use, code int, calls string) {
 		t.Helper()
@@ -95,6 +98,13 @@ esac
 	check(95, 1, "view\n")
 	check(40, 0, "view\nclose\n")
 	check(40, 0, "")
+	for _, key := range []string{"TITLE", "LABEL"} {
+		check(95, 1, "list\ncreate\n")
+		old := os.Getenv(key)
+		t.Setenv(key, "別件")
+		check(40, 0, "view\nlist\n")
+		t.Setenv(key, old)
+	}
 	var first strings.Builder
 	for i := 1; i <= 100; i++ {
 		fmt.Fprintf(&first, `{"number":%d,"title":"ほかの失敗"},`, i)

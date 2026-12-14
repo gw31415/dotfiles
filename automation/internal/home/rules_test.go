@@ -316,12 +316,12 @@ func TestPlan(t *testing.T) {
 }
 
 func TestStateFileRoundTrip(t *testing.T) {
-	raw := `{"phase":"in","last":{"d":17,"t":1.5},"ac":null,"set":26,"set_t":2.5,"ceil_corr":["heat",-0.4],"ceil":{"heat":6.8},"goal":{"heat":24.4},"weather":{"fetched":1,"time":["a"],"temperature_2m":[null],"west":[3]}}`
+	raw := `{"phase":"in","last":{"d":17,"t":1.5},"set":26,"set_t":2.5,"ceil_corr":["heat",-0.4],"ceil":{"heat":6.8},"goal":{"heat":24.4},"weather":{"fetched":1,"time":["a"],"temperature_2m":[null],"west":[3]}}`
 	var st rulesState
 	if err := json.Unmarshal([]byte(raw), &st); err != nil {
 		t.Fatal(err)
 	}
-	if st.CeilCorr.Season != "heat" || st.CeilCorr.Corr != -0.4 || *st.Set != 26 || st.AC != (acOwner{present: true}) || st.Weather.Temp[0] != nil {
+	if st.CeilCorr.Season != "heat" || st.CeilCorr.Corr != -0.4 || *st.Set != 26 || st.Weather.Temp[0] != nil {
 		t.Fatalf("decoded %+v", st)
 	}
 	b, err := json.Marshal(st)
@@ -430,7 +430,7 @@ func TestRunRulesReadFailure(t *testing.T) {
 		t.Helper()
 		write(rulesStatePath, state)
 		for _, v := range []*View{{Event: "region"}, nil} {
-			if _, err := runRules(p, false, v, time.Now()); err == nil {
+			if _, err := runRules(p, nil, v, time.Now()); err == nil {
 				t.Fatal("読み込み失敗を見逃した")
 			}
 		}
@@ -451,7 +451,7 @@ func TestRunRulesReadFailure(t *testing.T) {
 	check(`{"phase":"in","goal":{"heat":"?"}}`)
 	check(`{"phase":"in","goal":{"heat":null}}`)
 	write(rulesStatePath, `{"phase":"in"}`)
-	if _, err := runRules(p, false, &View{Event: "region"}, time.Now()); err != nil {
+	if _, err := runRules(p, nil, &View{Event: "region"}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	b, err := os.ReadFile(expand("~/sent"))
@@ -479,7 +479,7 @@ func TestAirconCommandFailure(t *testing.T) {
 	x.r.handle(ev("location", "away", 20000, now, ""), now)
 	x.r.handle(ev("location", "away", 15000, now+600, ""), now+600)
 	eq(t, x.sent, []string{"on"})
-	if x.st.AC.owner != "" || x.st.Set != nil || x.st.SetT != nil {
+	if x.st.Prestart != nil || x.st.Set != nil || x.st.SetT != nil {
 		t.Fatal(x.st)
 	}
 	x.ac = acStatus{Power: "on", Mode: "heat", TargetTemp: f(25)}
@@ -567,6 +567,9 @@ func TestDistanceArrivalLeave(t *testing.T) {
 		x.sent = nil
 		x.r.handle(ev("location", "away", 30, now+30, ""), now+30)
 		x.r.tick(ruleEvent{State: "away", LeaveT: f(now - 30)}, now+60)
+		bad := ev("location", "away", 1200, now+80, "")
+		bad.Location.AccuracyM = f(2000)
+		x.r.tick(bad, now+80)
 		x.r.handle(ev("location", "away", x.r.c.CancelM-1, now+90, ""), now+90)
 		eq(t, len(x.sent), 0)
 		eq(t, x.st.Phase, "in")
@@ -611,27 +614,103 @@ func TestReconcilePresence(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	now := time.Date(2026, 12, 4, 19, 0, 0, 0, jst)
 	for _, v := range []*View{nil, {Event: "sync"}} {
+		dry := &dryRun{}
 		p := NewPresence(nil, &presenceState{State: "away"}, nil)
 		writeHomeFile(t, rulesStatePath, `{"phase":"in"}`)
 		writeHomeFile(t, rulesConfigPath, `{`)
-		if _, err := runRules(p, true, &View{Event: "region"}, now); err == nil {
+		if _, err := runRules(p, dry, &View{Event: "region"}, now); err == nil {
 			t.Fatal("壊れたルールを読んだ")
 		}
 		writeHomeFile(t, rulesConfigPath, `{}`)
 		check := func(phase string) {
 			t.Helper()
-			if _, err := runRules(p, true, v, now); err != nil {
+			if _, err := runRules(p, dry, v, now); err != nil {
 				t.Fatal(err)
 			}
 			var st rulesState
 			if err := readJSON(rulesStatePath, &st); err != nil {
 				t.Fatal(err)
 			}
-			eq(t, st.Phase, phase)
-			eq(t, st.AC.present, true)
+			eq(t, dry.st.Phase, phase)
+			eq(t, st, rulesState{Phase: "in"})
 		}
 		check("out")
 		p.Region("enter", 100)
 		check("in")
 	}
+}
+
+func TestSyncCancel(t *testing.T) {
+	now := at(4, 12, 0)
+	for _, next := range []string{"location", "retry", "near", "home"} {
+		t.Run(next, func(t *testing.T) {
+			x := newFake(t)
+			x.r.handle(ev("location", "away", 4000, now-120, ""), now-120)
+			x.r.handle(ev("location", "away", 3000, now-60, ""), now-60)
+			eq(t, x.ac.Power, "on")
+			x.sent = nil
+			v := ev("sync", "away", 5000, now, "")
+			if next != "location" {
+				x.r.run = func(args ...string) ([]byte, bool) {
+					eq(t, args, []string{"aircon", "off"})
+					return nil, false
+				}
+			}
+			x.r.tick(v, now)
+			eq(t, x.st.PendingOff.Aircon, next != "location")
+			x.r.run = x.run
+			switch next {
+			case "location":
+				eq(t, x.sent, []string{"aircon off"})
+				v.Event = "location"
+				x.r.handle(v, now)
+				eq(t, x.sent, []string{"aircon off"})
+			case "retry":
+				x.r.tick(v, now+1800)
+				eq(t, x.sent, []string{"aircon off"})
+			case "near":
+				x.r.handle(ev("location", "away", 3200, now+60, ""), now+60)
+				eq(t, len(x.sent), 0)
+			case "home":
+				x.r.handle(ruleEvent{Event: "wifi", State: "home"}, now+60)
+				eq(t, len(x.sent), 0)
+			}
+			eq(t, x.st.PendingOff.Aircon, false)
+			eq(t, x.st.Prestart != nil, next == "near")
+		})
+	}
+}
+
+func TestAdjustWithPendingLamp(t *testing.T) {
+	for _, success := range []bool{false, true} {
+		x := newFake(t)
+		x.st.PendingOff.Lamp = true
+		x.ac = acStatus{Power: "on", Mode: "heat", TargetTemp: f(20)}
+		x.r.run = func(args ...string) ([]byte, bool) {
+			if args[0] == "lamp" {
+				return nil, success
+			}
+			return x.run(args...)
+		}
+		x.r.tick(ruleEvent{Event: "sync", State: "away"}, at(4, 12, 0))
+		eq(t, x.st.PendingOff.Lamp, !success)
+		eq(t, x.sent, []string{"aircon set --temp 27"})
+	}
+}
+
+func TestDryPendingOff(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	const saved = `{"phase":"out","pending_off":{"aircon":true}}`
+	writeHomeFile(t, rulesStatePath, saved)
+	p := NewPresence(nil, &presenceState{State: "away"}, nil)
+	dry := &dryRun{}
+	if _, err := runRules(p, dry, &View{Event: "sync"}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	eq(t, dry.st.PendingOff.Aircon, false)
+	b, err := os.ReadFile(expand(rulesStatePath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	eq(t, string(b), saved)
 }
