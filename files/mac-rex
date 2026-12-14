@@ -1,0 +1,44 @@
+#!/bin/sh
+# OCI から使う Mac の入口。起床要求の受領と再疎通は別々に確かめる。
+set -eu
+
+case "${1:-}" in
+    --display) mode=display; shift ;;
+    --check) mode=check; shift ;;
+    '') echo 'usage: mac-rex --display | --check | REX_ARGS...' >&2; exit 2 ;;
+    *) mode=rex ;;
+esac
+if [ "$mode" != rex ] && [ "$#" -ne 0 ]; then
+    echo 'mac-rex: a preflight does not take a command' >&2
+    exit 2
+fi
+
+probe() {
+    timeout --kill-after=1s 6s rex -S mac --autostart=false whoami >/dev/null 2>&1
+}
+
+if [ "$mode" = display ] || ! probe; then
+    if ! receipt=$(timeout --kill-after=1s 12s ssh -n -o BatchMode=yes -F "$HOME/.ssh/config" iwd-homectl wake-mac); then
+        echo 'mac-rex: wakepi の送信に失敗。Mac の操作は未実行' >&2
+        exit 1
+    fi
+    if ! printf '%s\n' "$receipt" | grep -Fxq 'wake-mac: sent'; then
+        echo 'mac-rex: wakepi の送信を確認できなかった。Mac の操作は未実行' >&2
+        exit 1
+    fi
+
+    for attempt in 1 2 3; do
+        sleep 5
+        if probe; then break; fi
+        if [ "$attempt" = 3 ]; then
+            echo 'mac-rex: wakepi を送信したが、Mac の Rex は未応答。Mac の操作は未実行' >&2
+            exit 1
+        fi
+    done
+fi
+
+if [ "$mode" = rex ]; then
+    exec rex -S mac --autostart=false "$@"
+fi
+# Rex の疎通は、画面のロック解除や描画を証明しない。
+printf '%s\n' 'Mac Rex reachable; display readiness not verified'

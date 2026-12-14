@@ -67,7 +67,7 @@ func (r *relay) ensureAwake(ctx context.Context, server string) error {
 		if len(res) > 0 {
 			said, _ = res[0]["text"].(string)
 		}
-		if !strings.Contains(said, "[exit 0]") {
+		if !wakeReceipt(said, w.command) {
 			return fmt.Errorf("the wake command on %s said: %s", w.host, strings.TrimSpace(said))
 		}
 		return nil
@@ -78,29 +78,54 @@ func (r *relay) ensureAwake(ctx context.Context, server string) error {
 	return nil
 }
 
+// SSH exit zero alone does not prove the wakepi command sent the event.
+func wakeReceipt(output, command string) bool {
+	exitOK, sent := false, command != "wake-mac"
+	for line := range strings.SplitSeq(output, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "[exit ") {
+			exitOK = line == "[exit 0]"
+		}
+		sent = sent || line == "wake-mac: sent"
+	}
+	return exitOK && sent
+}
+
 // awaken is ensureAwake's decision, apart from how a server is probed and
 // woken: nil means the last probe answered, so the request may go on; any
 // other result is an error the request returns instead of running. This is
 // the function proof/ models as `handle`.
 func awaken(ctx context.Context, probe, wake func(context.Context) error, every, total time.Duration) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	first := probe(ctx)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if first == nil {
 		return nil
 	}
 	if err := wake(ctx); err != nil {
 		return fmt.Errorf("did not answer (%v) and %v", first, err)
 	}
-	deadline := time.Now().Add(total)
+	retryCtx, cancel := context.WithTimeout(ctx, total)
+	defer cancel()
 	last := first
-	for time.Now().Before(deadline) {
+	for {
 		select {
-		case <-ctx.Done():
-			return ctx.Err()
+		case <-retryCtx.Done():
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			return fmt.Errorf("wake sent, but server did not answer within %s (%v)", total, last)
 		case <-time.After(every):
-		}
-		if last = probe(ctx); last == nil {
-			return nil
+			if retryCtx.Err() == nil {
+				last = probe(retryCtx)
+				if last == nil && retryCtx.Err() == nil {
+					return nil
+				}
+			}
 		}
 	}
-	return fmt.Errorf("asleep or offline: woken, but did not answer within %s (%v)", total, last)
 }

@@ -25,7 +25,7 @@ Mac・OCI・Pi は Tailscale でじかにつながっている。Mac と OCI は
 | 今いる場所 ＼ 実行場所 | oci | mac | pi |
 |---|---|---|---|
 | claude.ai（mcp.amas.dev のコネクタあり） | `rex_exec` など（server `oci`） | `rex_exec` など（server `mac`） | `ssh_exec`（host `iwd-homectl`） |
-| oci の Claude Code | そのまま | `rex -S mac …` | `ssh -F ~/.ssh/config iwd-homectl …` |
+| oci の Claude Code | そのまま | `~/.config/mise/files/mac-rex …` | `ssh -F ~/.ssh/config iwd-homectl …` |
 | mac の Claude Code | `rex -S oci …` | そのまま | `rex -S oci …` で oci に入ってから上と同じ |
 
 - claude.ai からは mcp.amas.dev のコネクタの `rex_exec`・`ssh_exec` などを使う。1 回で済むならじかに、2 回以上なら Code Mode の execute にまとめる（下の「MCP ポータルの道具」）。
@@ -98,36 +98,31 @@ Ama の Rex に並ぶので、セッションを作りすぎない。
 作業のセッションを 1 つ開き、コマンドはそのタブで動かして読み、作業が終わったらすぐ消す。
 
 ```sh
-s=$(rex -S mac new claude-<4 文字>-<作業名> --json | jq -r .session_id)
-c=$(rex -S mac window new -s "$s" <手順> --json --keep-open --focus=false -- sh -c '<コマンド>')
+mac_rex="$HOME/.config/mise/files/mac-rex"
+s=$("$mac_rex" new claude-<4 文字>-<作業名> --json | jq -r .session_id)
+c=$("$mac_rex" window new -s "$s" <手順> --json --keep-open --focus=false -- sh -c '<コマンド>')
 b=$(printf '%s' "$c" | jq -r '.block_ids[0]')
-rex -S mac wait -s "$s" "$b"                 # 終わるまで待つ（終了コードが返る）
-rex -S mac capture -s "$s" -b "$b" --trim    # 出力を読む
-rex -S mac window close -s "$s" "$(printf '%s' "$c" | jq -r .window_id)"   # 読んだタブは閉じる
-rex -S mac kill "$s"                         # 作業が終わったらすぐ消す（会話の終わりまで待たない）
+"$mac_rex" wait -s "$s" "$b"                 # 終わるまで待つ（終了コードが返る）
+"$mac_rex" capture -s "$s" -b "$b" --trim    # 出力を読む
+"$mac_rex" window close -s "$s" "$(printf '%s' "$c" | jq -r .window_id)"   # 読んだタブは閉じる
+"$mac_rex" kill "$s"                         # 作業が終わったらすぐ消す（会話の終わりまで待たない）
 ```
 
 - `--keep-open` を付ける。付けないと、コマンドが終わった時点で端末が消えて読めなくなる。読み終えたタブは閉じる。
-- 終了コードだけ要るなら、作業のセッションで `rex -S mac run -s "$s" --wait --focus=false -- <コマンド>`。rex の終了コードがそのコマンドの終了コードになる。
+- 終了コードだけ要るなら、作業のセッションで `~/.config/mise/files/mac-rex run -s "$s" --wait --focus=false -- <コマンド>`。rex の終了コードがそのコマンドの終了コードになる。
 - コマンドはログインシェルの環境で動く（mac なら Homebrew・mise に PATH が通り、キーチェーンの認証も使える）。
 - 出力は端末の画面を読み取ったもの。標準出力と標準エラーは分かれず、長い行は折り返される。大きな出力・正確さが要る出力・バイナリは、相手側でファイルに書いて `rex cp mac:<ファイル> .` で持ってくる。送るときは `rex cp <ファイル> mac:<フォルダ>/`。
 - 自分で作ったセッションだけを消す。Ama が使っているセッション（`claude-` で始まらないもの）には触らない。
 - `rex forward ssh-agent`（手元の ssh 鍵を相手に貸す）は使わない。
 - ラベルが見つからないと言われたら `rex hosts` で確かめる。無ければ `rex hosts add <ラベル> https://<相手の Rex のノード名>.<tailnet の名前>` で足す。ノード名は `tailscale status` に出る（mac は `amacbook-rex`、oci は `oci-ama-private-work`）。tailnet の名前は `tailscale status --json | jq -r .MagicDNSSuffix`。短い名前だけでは証明書が合わず失敗する。
 
-## Mac が応答しないとき
+## Mac の起床を入口で済ませる
 
-`rex -S mac …` が時間切れや接続失敗になったら、Mac はスリープしている。Pi から起こしてやり直す。
+- Amas MCP の Rex 操作では relay が疎通を確認し、応答しなければ wakepi を送り再確認する。OCI から Mac の CLI を使う場合も、直接の `rex -S mac …` ではなく `~/.config/mise/files/mac-rex …` を使う。未応答なら 1 回だけ送信し、送信失敗・再疎通失敗時は本体コマンドを実行しない。
+- Mac の画面が操作できるとまだ確かめられないときは、画面操作ツールの前に OCI で `~/.config/mise/files/mac-rex --display` を実行する。wakepi の送信と Rex の疎通は確認するが、画面ロックや描画は画面操作の入口で別に確かめる。
+- 直接の computer use・mac-chrome・生の Rex CLI は別の入口で、wakepi を内蔵しない。この仕組みでそれらの直接呼び出しを強制的に止めるわけではない。
 
-```sh
-ssh -F ~/.ssh/config iwd-homectl wake-mac   # oci で実行。成功すると "wake-mac: sent"
-sleep 5
-rex -S mac whoami
-```
-
-2 回試しても届かなければ、Mac の電源かネットワークが切れている。Ama に伝えて止める。画面操作（computer use）をする前に起こすときも同じ。
-
-Rex が普通に答えていても、画面だけがスリープしていることがある。Mac に届く道具（computer use、mac-chrome＝Mac の普段の Chrome の `mac_chrome_browser_*`、デスクトップアプリ内のブラウザ、Mac のシェルやファイルの道具）が次のどれかを返したら、それが起こす合図。Ama に伝える前・待つ前に、まず `wake-mac` を送り、5 秒待って 1 回だけやり直す。
+Rex が普通に答えていても、画面だけがスリープしていることがある。Mac に届く道具（computer use、mac-chrome＝Mac の普段の Chrome の `mac_chrome_browser_*`、デスクトップアプリ内のブラウザ、Mac のシェルやファイルの道具）が次のどれかを返したら、それが起こす合図。Ama に伝える前・待つ前に、まず `mac-rex --display` で 1 回だけ起床を試し、疎通後に 1 回だけやり直す。
 
 - 画面がロックされている（screen is locked、`CGSSessionScreenIsLocked` が true）、画面が眠っている（display asleep）
 - タブの `document.visibilityState` が `hidden` で、モーダルやページが描画されない
