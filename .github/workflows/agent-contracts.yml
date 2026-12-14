@@ -1,0 +1,64 @@
+name: Agent and restore contracts
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/agent-contracts.yml'
+      - '.claude-plugin/**'
+      - '.claude/rules/**'
+      - 'claude/**'
+      - 'oci/plugins/**'
+      - 'macos/plugins/**'
+      - 'pi/plugins/**'
+      - 'restore/**'
+      - 'bootstrap'
+      - 'config/**'
+      - 'config*.toml'
+      - 'mise*.lock'
+      - 'files/**'
+      - 'tests/bootstrap.py'
+      - 'tests/continuation_check.py'
+      - 'tests/research_dispatch.py'
+      - 'tests/skills.py'
+  pull_request:
+    paths:
+      - '.github/workflows/agent-contracts.yml'
+      - '.claude-plugin/**'
+      - '.claude/rules/**'
+      - 'claude/**'
+      - 'oci/plugins/**'
+      - 'macos/plugins/**'
+      - 'pi/plugins/**'
+      - 'restore/**'
+      - 'bootstrap'
+      - 'config/**'
+      - 'config*.toml'
+      - 'mise*.lock'
+      - 'files/**'
+      - 'tests/bootstrap.py'
+      - 'tests/continuation_check.py'
+      - 'tests/research_dispatch.py'
+      - 'tests/skills.py'
+
+permissions:
+  contents: read
+
+jobs:
+  offline-contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check the exact checkout's skill catalogue
+        run: |
+          export DOTFILES_PYTHON="$(command -v python3)"
+          sh claude/skills-check.sh --revision "$(git rev-parse HEAD)"
+      - name: Exercise isolated contracts
+        run: |
+          python3 -I tests/skills.py
+          python3 -I tests/research_dispatch.py
+          python3 -I tests/continuation_check.py
+          python3 -I tests/bootstrap.py
+          python3 -I files/rex_reap_test.py

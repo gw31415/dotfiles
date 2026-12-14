@@ -271,7 +271,7 @@ esac""")
                      "oci/plugins/oci/skills/rex", "macos/plugins/macos/skills/motionscript"):
             shutil.copytree(ROOT / item, self.repo / item)
         for item in ("cloudflare/machine-secrets/secrets.json", "oci/git/gitconfig",
-                     "oci/opencode/opencode.json", "files/xkit"):
+                     "oci/opencode/opencode.json", "files/xkit", "files/mac-rex"):
             path = self.repo / item
             path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / item, path)
