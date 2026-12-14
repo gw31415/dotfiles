@@ -27,6 +27,11 @@ function __fish_prompt_simplegit
     set -l conflicted ""
 
     for line in $lines
+        # `?` は case のパターンではワイルドカードになる (qmark-noglob の設定しだい) ので、先に文字で比べる。
+        if test (string sub -l 2 -- $line) = "? "
+            set untracked "?"
+            continue
+        end
         switch $line
             case '# branch.oid *'
                 set oid (string sub -s 14 -l 7 -- $line)
@@ -40,8 +45,6 @@ function __fish_prompt_simplegit
                 set behind (string sub -s 2 -- $ab[4])
             case '# stash *'
                 set stash S
-            case '\? *'
-                set untracked "?"
             case 'u *'
                 set conflicted "!"
             case '1 *' '2 *'
