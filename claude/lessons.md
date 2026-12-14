@@ -38,3 +38,4 @@ self-improve スキル（`claude/plugins/dotfiles/skills/self-improve`）が、A
 - 2026-12-13 dotfiles:reach — Mac の画面ロックやタブの hidden で mac-chrome が描画しないときも、まず wake-mac で起こしてやり直すと書いた（ロックに見えて解除を頼んでしまった。Ama の指摘）
 - 2026-12-13 dev:git-workflow-by-stage — CI の赤を「関係ない」として残したりマージしたりせず、原因を直すか理由を伝えて聞くと書いた（落ちたテストを無関係としてマージした。Ama の指摘）
 - 2026-12-14 writing:follow-through-on-intent — 依頼の目的と完了条件を文脈から捉え、調査だけでなく実装・操作も結果まで確かめる手順を追加（利用者の指摘）
+- 2026-12-14 dev:research-before-implementation — 実装前にネットで根拠と操作例を調べ、合格条件を決めて引き継ぐ手順を追加（操作を実物で確かめる前に書き始めていた）
