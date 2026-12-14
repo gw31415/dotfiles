@@ -59,6 +59,7 @@ func markLock(cache string, action func() error) error {
 func safeID(s string) bool {
 	return s != "" && s != "." && s != ".." && !strings.HasPrefix(s, ".") && !strings.HasSuffix(s, ".tmp") && !strings.ContainsAny(s, "/\\\r\n\x00")
 }
+
 // claudePID は hook の親をたどって claude のプロセスを探す (ps は 1 回だけ)。
 func claudePID() int {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)

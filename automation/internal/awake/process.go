@@ -45,6 +45,7 @@ func splitN(s string, n int) []string {
 	}
 	return x
 }
+
 // psRows は 2 回の ps で全プロセスを読む (引数と、それ以外の列と CPU 時間)。
 // comm と args はどちらも空白を含みうるので、それぞれを行の最後の列にして別に読む。
 func psRows(ctx context.Context) ([]row, map[int]string, error) {

@@ -96,4 +96,3 @@ func TestHookCachesOnlyValidatedIdentitiesAndFailsOpen(t *testing.T) {
 		t.Fatalf("complete empty hook result emitted %q", got)
 	}
 }
-

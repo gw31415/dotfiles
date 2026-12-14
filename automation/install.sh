@@ -102,7 +102,7 @@ case "$platform" in
     done
     ;;
   Linux)
-    for unit in dev.mise.home-presence; do
+    for unit in dev.mise.home; do
       if systemctl --user is-active --quiet "$unit" 2>/dev/null; then
         systemctl --user restart "$unit" && echo "restarted $unit"
       fi

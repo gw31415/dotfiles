@@ -9,7 +9,9 @@ import (
 	"github.com/gw31415/dotfiles/automation/internal/agentworktree"
 	"github.com/gw31415/dotfiles/automation/internal/awake"
 	"github.com/gw31415/dotfiles/automation/internal/continuation"
+	"github.com/gw31415/dotfiles/automation/internal/disktidy"
 	"github.com/gw31415/dotfiles/automation/internal/dispatch"
+	"github.com/gw31415/dotfiles/automation/internal/home"
 	"github.com/gw31415/dotfiles/automation/internal/hooksetup"
 	"github.com/gw31415/dotfiles/automation/internal/jobfailure"
 	"github.com/gw31415/dotfiles/automation/internal/researchdispatch"
@@ -35,6 +37,8 @@ func main() {
 		"claude-settings":    hooksetup.ClaudeSettings,
 		"agent-worktree":     noInput(agentworktree.Run),
 		"continuation-check": continuation.Run,
+		"disk-tidy":          disktidy.Run,
+		"home":               home.Run,
 		"job-failure-hook":   jobfailure.Hook,
 		"research-dispatch":  researchdispatch.Run,
 		"rex-observe":        noInput(rexobserve.Run),
