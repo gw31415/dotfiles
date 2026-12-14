@@ -72,7 +72,7 @@ base 後と手動ツール導入後の両方で次を実行する。ログイン
 
 ## Mac の追加機能と停止条件
 
-[入口](../README.md) の check はその段階の配置・版だけを見る。以下は選んだものだけを順に検収する。従来の全体 bootstrap は tools より前に defaults・launchd・login shell に進む。部分実行でもフックの範囲を先に確認する。
+[macOS の初期設定](macos.md) の check はその段階の配置・版だけを見る。以下は選んだものだけを順に検収する。従来の全体 bootstrap は tools より前に defaults・launchd・login shell に進む。部分実行でもフックの範囲を先に確認する。
 
 1. **CLI** — `mise config ls` に共通と macos のみ、`mise where python` と `mise which fd`、`/bin/zsh -lc 'command -v fd'` を確認。~/.config/mise 固定の参照が Go・Lua・hooks・tasks にある。config/mise は .. へのリンクなので再帰コピーしない。fish は `/opt/homebrew/bin/fish -ic 'type mise; type dot'`。pez install/doctor は外部取得を確認後。GPG があると SSH_AUTH_SOCK が切り替わる。Android Studio と SDK、OrbStack は既存時だけ有効。ログインシェル変更は別判断。
 2. **開発** — Git 設定は個人 ID、hunk、mergiraf、.NET の GCM shim、署名無効を含むため手動レビュー。gh の認証は mise と files/rsplug-gh の取得にも影響する。エディタは `nvim --headless +qa`、Go 1.27.4 以上、goda の初回ビルド、LSP と文法を確認。post-tools の go env 書き込み、cargo の vimdoc、kakehashi language、jisyo は独立に扱う。警告で続行する処理もある。
@@ -83,6 +83,6 @@ base 後と手動ツール導入後の両方で次を実行する。ログイン
 
 ## プロファイル別の完了条件
 
-- **新規 Mac** — 空のテストアカウントの対話 zsh -f で各ブロックを貼り付け、 [入口](../README.md) を通し、選択した各段階で check → apply 再実行 → check。Git 差分なし、既存ファイル保持、再ログイン後の PATH、必要データの復元を確認。Linux での疑似試験と分けて記録する。
+- **新規 Mac** — 空のテストアカウントの対話 zsh -f で各ブロックを貼り付け、 [macOS の初期設定](macos.md) を通し、選択した各段階で check → apply 再実行 → check。Git 差分なし、既存ファイル保持、再ログイン後の PATH、必要データの復元を確認。Linux での疑似試験と分けて記録する。
 - **OCI** — Linux arm64、共通 + oci のみ。Linux fish、~/.gitconfig、共有 Nix パッケージ、systemd user と OS 側の unit・apt を分ける。cloudflared、JuiceFS の DB・R2 環境、外部 clone・永続状態、トンネルと認証は別管理。実機担当が既存 unit と timer の状態を確認。Mac の入口は拒否する。
 - **Pi** — Pi 上にこの checkout は不要。操作元の uvx/pyinfra 3.11.3、pi/with-agent.sh、MagicDNS、SSH 承認、inventory のユーザーを確認。ARMv6 の wakepi_bin、homectl_dist（外部ソース、Zig、MuPDF）、tailnet_gate_bin を照合。pi:apply の dry も接続を伴う。担当者が別途差分を確認し、ペアリング復元後に HomeKit と周辺機器を検収。
