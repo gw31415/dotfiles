@@ -2,6 +2,16 @@
 
 lockfile_version = 4
 
+[[tools.dotnet]]
+version = "10.0.404"
+backend = "core:dotnet"
+specifiers = ["10"]
+
+[[tools."dotnet:git-credential-manager"]]
+version = "3.0.2"
+backend = "dotnet:git-credential-manager"
+specifiers = ["latest"]
+
 [[tools.cloudflared]]
 version = "2026.12.0"
 backend = "aqua:cloudflare/cloudflared"

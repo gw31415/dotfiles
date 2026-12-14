@@ -28,7 +28,7 @@ bin="$home/.local/libexec/dotfiles/dotops"
 test -x "$bin"
 "$bin" --help >"$tmp/help"
 grep -F 'awake-monitor' "$tmp/help" >/dev/null
-grep -F 'job-failure-intake' "$tmp/help" >/dev/null
+grep -F 'claude-settings' "$tmp/help" >/dev/null
 revision=$(git -C "$root" rev-parse HEAD)
 HOME="$home" sh "$root/claude/skills-check.sh" --revision "$revision" >"$tmp/go-catalog"
 test -s "$tmp/go-catalog"

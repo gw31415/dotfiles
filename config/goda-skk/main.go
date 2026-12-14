@@ -16,7 +16,7 @@ import (
 	"github.com/gw31415/neoskkd/neoskkdict"
 )
 
-// neoskkdSocket は neoskkd (config.oci.toml の tasks.neoskkd) のソケット。XDG_RUNTIME_DIR の
+// neoskkdSocket は neoskkd (config.toml の tasks.neoskkd) のソケット。XDG_RUNTIME_DIR の
 // 有無で既定の場所がずれないよう、サーバーと同じパスを明示する。
 func neoskkdSocket() string {
 	h, _ := os.UserHomeDir()

@@ -177,7 +177,7 @@ environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/local/bin:/u
 working_directory = "{{ env.HOME }}"
 restart = "on-failure"
 
-# goda-skk の辞書サーバー neoskkd (config.toml の tasks.neoskkd)。OCI では共有の SKK サーバー (skkserv) は使わない。
+# goda-skk の辞書サーバー neoskkd (config.toml の tasks.neoskkd)。
 # ユーザー辞書の同期を tailnet の IP:1179 で受ける (NEOSKKD_SYNC_LISTEN。Mac などがつなぎに来る)。
 [bootstrap.linux.systemd.units.neoskkd]
 description = "neoskkd: SKK dictionary server ordering candidates by context, for goda-skk"
@@ -224,23 +224,6 @@ wanted_by = []
 description = "Every 30 minutes: air conditioner setting"
 on_calendar = "*-*-* *:00,30:00 Asia/Tokyo"
 unit = "home-adjust"
-
-# 定期ジョブの失敗 (各 repo の job-failure イシュー) を OCI の非公開ローカル一覧に取り込む。
-# dotops job-failure-intake は検索のみ。モデルの実行・GitHub への書き込みは行わない。
-# GitHub から OCI へ届く道 (鍵を足さないもの) が無いので、15 分ごとに GitHub の検索 1 回で見に行く。
-# gh のログインだけを使う。
-[bootstrap.linux.systemd.units.job-failure-dispatch]
-description = "Save an OCI-local index of open job-failure issues"
-exec_start = "{{ env.HOME }}/.local/libexec/dotfiles/dotops job-failure-intake"
-environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
-working_directory = "{{ env.HOME }}"
-start = false
-wanted_by = []
-
-[bootstrap.linux.systemd.units.job-failure-dispatch-timer]
-description = "Every 15 minutes: job-failure issues"
-on_calendar = "*-*-* *:07,22,37,52:00 Asia/Tokyo"
-unit = "job-failure-dispatch"
 
 # Claude が開いた Rex のセッション (ラベルが claude-) の取りこぼしを 5 分ごとに消す (dotops rex-reap)。
 # コマンドが終わったものは 2 分、プロンプトのまま変わらないものは 60 分で消し、動いているものと claude- 以外には触らない。

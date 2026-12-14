@@ -3,5 +3,4 @@
 {
   hostname = "AmacBook";
   username = "ama";
-  homeDirectory = "/Users/ama";
 }

@@ -41,12 +41,6 @@ uv = "latest"
 # rust-src は rust-glancer (Rust の LSP) が標準ライブラリの解析に必須。
 rust = { version = "stable", mr_boxington = true, components = "rust-src" }
 mr-boxington = "latest"
-# .NET SDK (GCM の dotnet: backend に必要。現行 GCM は .NET SDK 10 必須)。
-dotnet = "10"
-# Git Credential Manager (.NET tool として mise 管理。git 側の helper=manager が shim を解決)。
-# NOTE: `mise install` は `git-credential-manager configure` 相当を行わないが、
-# config/git/config で helper を宣言済みのため初回の configure 手順は不要。
-"dotnet:git-credential-manager" = "latest"
 
 # --- シェル・シェル統合 ---
 # Linux 用。Mac のログインシェルは Homebrew の fish (config.macos.toml) を使う。
@@ -220,7 +214,7 @@ run = 'sh "$MISE_CONFIG_ROOT/automation/install.sh"'
 run = [
     'mise -C "$HOME/.config/mise" install --locked go',
     'MISE_EXEC_AUTO_INSTALL=0 mise -C "$HOME/.config/mise" exec go -- /bin/sh "$HOME/.config/mise/automation/install.sh"',
-    'git -C "$HOME/.config/mise" rev-parse --is-inside-work-tree >/dev/null && cd "$HOME/.config/mise" && sh claude/self-improve-pre-push.sh --install',
+    'if git -C "$HOME/.config/mise" rev-parse --is-inside-work-tree >/dev/null 2>&1; then cd "$HOME/.config/mise" && sh claude/self-improve-pre-push.sh --install; fi',
 ]
 
 # [tools] を導入した後だけ必要な pez 操作は native bootstrap hook に置く。
@@ -242,20 +236,14 @@ run = [
     "mise exec -- kakehashi language install vimdoc || echo 'warning: kakehashi の vimdoc の文法の導入に失敗 (後で kakehashi language install vimdoc)' >&2",
     # 辞書は 140 MB あり git に置けないので Release から取得する。取得失敗で bootstrap は止めない。
     "mise run jisyo || echo 'warning: myhugejisyo の取得に失敗 (後で mise run jisyo)' >&2",
-    # mekiki の PreToolUse hook を ~/.claude/settings.json に足す (ほかの設定と hook はそのまま)。
-    # settings.json は dotfiles の外 (権限の設定などを含む) なので、足すのはこの hook だけ。MCP には登録しない。
-    # --only tools で dotfiles の段階を省いたときだけここで初回導入。
-    'test -x "$HOME/.local/libexec/dotfiles/dotops" || MISE_EXEC_AUTO_INSTALL=0 mise -C "$HOME/.config/mise" exec go -- /bin/sh "$HOME/.config/mise/automation/install.sh"',
-    '"$HOME/.local/libexec/dotfiles/dotops" claude-mekiki --install',
-    # 開いている定期ジョブの失敗 (job-failure イシュー) を Claude Code の起動時に知らせる SessionStart hook を足す
-    # (dotfiles:job-failures スキル)。
-    '"$HOME/.local/libexec/dotfiles/dotops" job-failure-hook --install',
+    # ~/.claude/settings.json に dotops の hook (job-failure の通知、mekiki、Mac は awake とサンドボックス) を足す。
+    # settings.json は dotfiles の外 (権限の設定などを含む) なので、ほかの設定と hook はそのまま。
+    '"$HOME/.local/libexec/dotfiles/dotops" claude-settings',
 ]
 
 # gw31415/myhugejisyo の最新 Release から UTF-8 の SKK 辞書を ~/.skk へ置く。
-# SHA256SUMS と一致していれば何もしない。Neovim (goda-skk) は neoskkd (下の tasks.neoskkd) 経由で引く
-# (neoskkd は起動時に読むので、置き換えたら再起動する)。skkserv は置き換わった辞書を 10 秒以内に読み直す。
-# macOS の macSKK も同じサーバーから引く (config.macos.toml の net.mtgto.inputmethod.macSKK の skkserv)。
+# SHA256SUMS と一致していれば何もしない。goda-skk と amacSKK は neoskkd (下の tasks.neoskkd) 経由で引く
+# (neoskkd は起動時に読むので、置き換えたら再起動する)。
 [tasks.jisyo]
 description = "Download the latest myhugejisyo SKK dictionary into ~/.skk"
 run = '''
@@ -277,20 +265,6 @@ else
   mv "$tmp" "$dir/$name"
   echo "updated $dir/$name"
 fi
-'''
-
-# myhugejisyo を macSKK に配る SKK サーバー (config/skkserv、127.0.0.1:1178)。Mac の launchd から起動する。
-# goda-skk は neoskkd (上の tasks.neoskkd) を使う。goda-skk のユーザー辞書は neoskkd が取り込んで空にするので、
-# ここには載せない (macSKK は今は goda-skk の学習を引かない。後で macSKK を neoskkd のプロトコルに対応させる)。
-# 起動のたびに go build する (変更が無ければキャッシュで一瞬)。myhugejisyo は SKK-JISYO.L の見出し (数値変換・英字も) を全部含む。
-[tasks.skkserv]
-description = "Build and run the shared SKK server for goda-skk (myhugejisyo)"
-dir = "{{ env.HOME }}/.config/mise/config/skkserv"
-run = '''
-set -eu
-bin="${XDG_CACHE_HOME:-$HOME/.cache}/skkserv/skkserv"
-go build -o "$bin" .
-exec "$bin" "$HOME/.skk/SKK-JISYO.myhugejisyo.utf8"
 '''
 
 # neoskkd (github.com/gw31415/neoskkd): myhugejisyo の候補を、カーソルの前の文に合わせて
@@ -414,12 +388,12 @@ description = "Check the local skill catalog offline"
 dir = "{{ env.HOME }}/.config/mise"
 run = "sh claude/skills-check.sh"
 
-# goda-anymotion.vim の kasane エンジン (config/goda-anymotion/main.go) が本文の漢字に
 [tasks.update]
-description = "Update declarative system packages, mise tools, and fish plugins"
+description = "Update declarative system packages, mise tools, fish plugins, and dotops"
 run = [
+    "mise run automation:install",
     "mise bootstrap packages upgrade",
-    # dotnet は GCM の対応する major に、ruby-lsp は stable 系列に留める (--bump は major を上げる)。
+    # dotnet (Mac だけ) は GCM の対応する major に、ruby-lsp は stable 系列に留める (--bump は major を上げる)。
     "mise upgrade --bump --exclude dotnet --exclude gem:ruby-lsp",
     "mise exec -- pez upgrade",
     "mise exec -- pez doctor",

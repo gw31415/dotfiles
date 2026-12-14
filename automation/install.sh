@@ -79,7 +79,9 @@ tmp=$(mktemp -d "$dest/.install.XXXXXXXX")
 trap 'rm -f "$tmp/dotops"; rmdir "$tmp"' EXIT
 trap 'exit 1' HUP INT TERM
 cd "$root"
-CGO_ENABLED=0 GOWORK=off GOTOOLCHAIN=local go build -mod=readonly -trimpath -o "$tmp/dotops" ./cmd/dotops
+revision=$(git rev-parse HEAD)
+CGO_ENABLED=0 GOWORK=off GOTOOLCHAIN=local go build -mod=readonly -trimpath \
+  -ldflags "-s -w -X main.revision=$revision" -o "$tmp/dotops" ./cmd/dotops
 chmod 0755 "$tmp/dotops"
 case "$platform" in
   Darwin)
@@ -90,3 +92,20 @@ esac
 "$tmp/dotops" --help >/dev/null
 mv -f "$tmp/dotops" "$dest/dotops"
 printf 'installed dotops (%s)\n' "$(git rev-parse --short HEAD)"
+# 常駐しているものは新しいバイナリで起こし直す (読み込まれていなければ何もしない)。
+case "$platform" in
+  Darwin)
+    for label in dev.mise.rex-dopa-monitor; do
+      if launchctl print "gui/$uid/$label" >/dev/null 2>&1; then
+        launchctl kickstart -k "gui/$uid/$label" && echo "restarted $label"
+      fi
+    done
+    ;;
+  Linux)
+    for unit in dev.mise.home-presence; do
+      if systemctl --user is-active --quiet "$unit" 2>/dev/null; then
+        systemctl --user restart "$unit" && echo "restarted $unit"
+      fi
+    done
+    ;;
+esac

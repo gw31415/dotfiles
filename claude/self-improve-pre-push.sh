@@ -11,16 +11,20 @@ case "${1:-}" in
     dir=$(git rev-parse --path-format=absolute --git-path hooks)
     mkdir -p "$dir"
     hook="$dir/pre-push"
+    # フックは写しを置く (作業ツリーの書き換えで検査が変わらないように)。
+    # 前に入れた写し (2 行目が同じもの) だけは新しい版に置き換える。
     if [ -e "$hook" ] || [ -L "$hook" ]; then
       if [ ! -L "$hook" ] && [ -x "$hook" ] && cmp -s "$0" "$hook"; then exit 0; fi
-      echo 'self-improve: 既存の pre-push は置き換えない' >&2
-      exit 1
+      if [ -L "$hook" ] || [ "$(sed -n 2p "$hook")" != "$(sed -n 2p "$0")" ]; then
+        echo 'self-improve: 管理外の pre-push は置き換えない' >&2
+        exit 1
+      fi
     fi
     tmp=$(mktemp "$dir/.self-improve.XXXXXXXX")
     trap 'rm -f "$tmp"' EXIT
     cp "$0" "$tmp"
     chmod 0700 "$tmp"
-    ln "$tmp" "$hook"
+    mv -f "$tmp" "$hook"
     exit
     ;;
 esac
@@ -34,7 +38,9 @@ oid() {
 while read -r local_ref local_oid remote_ref remote_oid; do
   [ "$remote_ref" = refs/heads/main ] || continue
   oid "$local_oid" && oid "$remote_oid" || exit 1
+  # main の削除と、送信先にまだ main が無い場合は検査するガードが無い。
   case "$local_oid" in *[!0]*) ;; *) continue ;; esac
+  case "$remote_oid" in *[!0]*) ;; *) continue ;; esac
   if ! git cat-file -e "$remote_oid^{commit}" 2>/dev/null; then
     echo 'self-improve: 送信先 main を fetch してから再実行' >&2
     exit 1

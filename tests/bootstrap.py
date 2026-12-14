@@ -38,7 +38,7 @@ class Restore(unittest.TestCase):
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / name, dest)
         for name in ("freeze", "lazygit", "fish", "fish_functions", "fish_completions",
-                     "kakehashi", "nvim", "nvim_rsplug", "amacskk", "audiorouter", "ghostty"):
+                     "kakehashi", "nvim", "nvim_rsplug", "amacskk", "audiorouter"):
             shutil.copytree(ROOT / "config" / name, self.repo / "config" / name, symlinks=True)
         for name in ("goda-skk", "goda-anymotion", "goda-filer", "kanarule"):
             shutil.copytree(ROOT / "config" / name, self.repo / "config" / name)
@@ -454,7 +454,7 @@ fi
 
     def test_source(self):
         self.seed()
-        path = self.repo / "config/ghostty/extra"
+        path = self.repo / "config/audiorouter/extra"
         path.symlink_to(self.home)
         self.boot("apply", "desktop", ok=False)
         path.unlink()
@@ -463,7 +463,7 @@ fi
         (path.parent / "__pycache__").rmdir()
         (path.parent / "config").write_text("dirty")
         self.boot("apply", "desktop", ok=False)
-        self.assertFalse((self.home / ".config/ghostty").exists())
+        self.assertFalse((self.home / ".config/audiorouter").exists())
 
     def test_resolution(self):
         self.seed()

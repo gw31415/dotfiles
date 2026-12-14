@@ -4,4 +4,4 @@ base python .zshenv .zshrc .config/fd/ignore .config/freeze .config/lazygit
 fish python .config/fish/conf.d .config/fish/functions .config/fish/themes .config/fish/pez.toml .config/fish/pez-lock.toml .config/fish/completions
 generate tools config/nvim_rsplug config/goda-skk config/goda-anymotion config/goda-filer config/kanarule files/kana-rule.conf files/lindera-ipadic files/rsplug-gh mise.lock
 editor generate .config/nvim .config/kakehashi
-desktop python .config/ghostty .config/audiorouter .config/amacskk
+desktop python .config/audiorouter .config/amacskk
