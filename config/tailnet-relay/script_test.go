@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"os/exec"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +20,62 @@ func TestExitResultKeepsWhatCameAfter(t *testing.T) {
 	}
 	if n := leftBehind("x\n"+m+":0\n", m); n != 0 {
 		t.Fatalf("old marker bg = %d", n)
+	}
+}
+
+func TestExecScriptRunsGitWithoutPagerOnPTY(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("requires util-linux script")
+	}
+	if _, err := exec.LookPath("pmset"); err == nil {
+		t.Skip("on a Mac the script waits for dopa")
+	}
+	for _, bin := range []string{"script", "git"} {
+		if _, err := exec.LookPath(bin); err != nil {
+			t.Skipf("%s unavailable: %v", bin, err)
+		}
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_CONFIG_SYSTEM", "/dev/null")
+	repo := t.TempDir()
+	for _, args := range [][]string{
+		{"init", "-q"},
+		{"-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "original", "--allow-empty"},
+		{"config", "core.pager", "sed s/original/configured/"},
+	} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = repo
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	const marker = "__relay_exit_pager"
+	t.Setenv("SHELL", "/bin/sh")
+	t.Setenv("RELAY_TEST_WRAPPER", execScript(marker))
+	for _, tc := range []struct {
+		name     string
+		git      string
+		wantLine string
+	}{
+		{"default", "git log -1 --format=%s", "original"},
+		{"explicit override", "GIT_PAGER='sed s/original/explicit/' git log -1 --format=%s", "explicit"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("RELAY_TEST_PAYLOAD", "test -t 1 || exit 99; "+tc.git+" || exit 98; printf 'PAGER=%s\\n' "+`"$PAGER"`+"; exit 7")
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, "script", "-qe", "-c", `unset GIT_PAGER; PAGER=fixture-pager exec sh -c "$RELAY_TEST_WRAPPER" sh "$RELAY_TEST_PAYLOAD"`, "/dev/null")
+			cmd.Dir = repo
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("%v: %s", err, out)
+			}
+			screen := strings.ReplaceAll(string(out), "\r", "")
+			_, ok := exitResult(screen, marker)
+			if !ok || !strings.Contains(screen, tc.wantLine+"\nPAGER=cat\n") || !strings.Contains(screen, "\n"+marker+":7 bg=0\n") {
+				t.Fatalf("unexpected terminal output: %q", screen)
+			}
+		})
 	}
 }
 

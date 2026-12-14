@@ -316,7 +316,8 @@ if command -v pmset >/dev/null 2>&1; then
     sleep 0.1
   done
 fi
-sh -c "$1"; s=$?
+# PTY があっても、対話しない依頼を既定の pager で止めない。
+GIT_PAGER=cat PAGER=cat sh -c "$1"; s=$?
 f=$(mktemp "${TMPDIR:-/tmp}/relay-left.XXXXXX")
 left() {
   ps -A -o pid= -o pgid= -o tty= >"$f" 2>/dev/null & q=$!; wait "$q"
