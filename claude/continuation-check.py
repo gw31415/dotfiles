@@ -6,6 +6,7 @@ import os
 import re
 import stat
 import sys
+import unicodedata
 
 
 MAX_BYTES = 256 * 1024
@@ -64,8 +65,13 @@ def require_fields(obj, required, path):
 
 
 def recorded_text(value, path):
-    if not isinstance(value, str) or not value.strip():
-        raise Invalid(f"{path}: 空でない文字列が必要")
+    # Hangul の埋め字と点字の空セルも、分類上は文字や記号になる。
+    blank_glyphs = "\u115f\u1160\u2800\u3164\uffa0"
+    if not isinstance(value, str) or not any(
+        unicodedata.category(char)[0] in "LNPS" and char not in blank_glyphs
+        for char in value
+    ):
+        raise Invalid(f"{path}: 表示できる文字・数字・記号を含める")
 
 
 def timestamp(value, path):

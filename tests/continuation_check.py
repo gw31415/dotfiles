@@ -73,6 +73,17 @@ class ContinuationCheck(unittest.TestCase):
                 del lane[key]
                 self.assert_rejected(lane, key)
 
+    def test_rejects_invisible_only_required_text(self):
+        for blank in ("\u200b", "\u0000", "\ud800", "\u034f", "\ufe0f",
+                      "\u115f\u1160", "\u3164\uffa0", "\u2800", " \t\n\u3000"):
+            with self.subTest(blank=ascii(blank)):
+                self.assert_rejected(dict(self.running(), owner=blank), ".owner")
+
+    def test_accepts_japanese_and_emoji_with_combining_or_formatting_characters(self):
+        lane = dict(self.running(), owner="\tか\u3099\n", checkpoint="👩\u200d💻")
+        code, logs = self.run_check([lane])
+        self.assertEqual(code, 0, logs)
+
     def test_rejects_waiting_without_a_real_trigger_record(self):
         for trigger in ({}, {"kind": "once", "check_by": self.future},
                         {"kind": "event", "receipt": PRIVATE, "check_by": self.future}):
