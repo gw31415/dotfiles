@@ -62,3 +62,24 @@ func TestParseCreated(t *testing.T) {
 		t.Errorf("tab: %+v", w)
 	}
 }
+
+func TestCloseOnlyCreatedTerminal(t *testing.T) {
+	s := execTerm{session: "session:a", block: "block:1"}
+	const one = `{"block_id":"block:1","window_id":"window:w"}`
+	const same = `{"block_id":"block:2","window_id":"window:w"}`
+	const other = `{"block_id":"block:3","window_id":"window:x"}`
+	for _, tc := range []struct{ window, blocks, want string }{
+		{"", one, "kill session:a"},
+		{"", one + "," + other, "block close -s session:a block:1"},
+		{"window:w", one + "," + other, "window close -s session:a window:w"},
+		{"window:w", one + "," + same, "block close -s session:a block:1"},
+		{"window:x", one + "," + other, ""},
+		{"", other, ""},
+		{"", one + ",{}", ""},
+	} {
+		s.window = tc.window
+		if got := strings.Join(s.closeArgs(`{"blocks":[`+tc.blocks+`]}`), " "); got != tc.want {
+			t.Errorf("%+v: %q", tc, got)
+		}
+	}
+}

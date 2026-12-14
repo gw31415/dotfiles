@@ -2,6 +2,8 @@
 package rexreap
 
 import (
+	"github.com/gw31415/dotfiles/automation/internal/rexlabel"
+
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -315,7 +317,7 @@ func (r reaper) run(dry bool, stdout, stderr io.Writer) int {
 	next := make(map[string]record)
 	getTable := syncSnapshot(snapshot)
 	for _, s := range sessions {
-		if !sessionID.MatchString(s.ID) || !strings.HasPrefix(s.Label, "claude-") {
+		if !sessionID.MatchString(s.ID) || !rexlabel.Managed(s.Label) {
 			continue
 		}
 		// ラベルは所有権の証明ではなく、触ってよい範囲を絞る規約。

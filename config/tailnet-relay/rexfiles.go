@@ -32,7 +32,7 @@ func (r *relay) rexExtraTools() []tool {
 				"server":          server,
 				"command":         prop("string", "Shell command, run with sh -c in the login environment."),
 				"cwd":             prop("string", "Working directory (default: home)."),
-				"label":           prop("string", "Name of the new session, or of the tab with session. Start it with your prefix and the work, e.g. claude-1a2b-pi-apply (default: a random claude-xxxxxx)."),
+				"label":           prop("string", "Name of the new session, or of the tab with session. Use rei-1a2b-pi-apply for Ray / ChatGPT or claude-1a2b-pi-apply for Claude. Omit for a neutral rex-exec-<random> label."),
 				"session":         prop("string", "An existing session (label or ID) to run in as a new tab, instead of opening a session. The session itself is left open."),
 				"timeout_seconds": prop("number", "How long to wait for it to finish (default 30, max 45)."),
 			}),
@@ -125,6 +125,57 @@ func (t execTerm) remove() []string {
 	return []string{"kill", t.session}
 }
 
+// 途中で別のタブやペインを開いた場合、作成したブロックだけを閉じる。
+// 作成応答に ID がないときは、ラベルを根拠に削除しない。
+func (t execTerm) closeArgs(list string) []string {
+	var current struct {
+		Blocks []struct {
+			Block  string `json:"block_id"`
+			Window string `json:"window_id"`
+		} `json:"blocks"`
+	}
+	if !strings.HasPrefix(t.block, "block:") || json.Unmarshal([]byte(list), &current) != nil {
+		return nil
+	}
+	var owned bool
+	count := 0
+	for _, b := range current.Blocks {
+		if b.Block == "" || b.Window == "" {
+			return nil
+		}
+		if t.window != "" && b.Window != t.window {
+			continue
+		}
+		count++
+		if b.Block == t.block {
+			owned = true
+		}
+	}
+	if !owned {
+		return nil
+	}
+	if count > 1 {
+		return []string{"block", "close", "-s", t.session, t.block}
+	}
+	if t.window == "" && !strings.HasPrefix(t.session, "session:") {
+		return nil
+	}
+	return t.remove()
+}
+
+func (r *relay) closeCreated(ctx context.Context, t execTerm) bool {
+	out, err := r.rexOK(ctx, t.server, "block", "ls", "-s", t.session, "--json")
+	if err != nil {
+		return false
+	}
+	args := t.closeArgs(out)
+	if len(args) == 0 {
+		return false
+	}
+	_, err = r.rexOK(ctx, t.server, args...)
+	return err == nil
+}
+
 // readLater tells the caller how to read the terminal while it still runs.
 func (t execTerm) readLater() string {
 	return "capture " + strings.Join(t.capture()[1:], " ")
@@ -150,7 +201,7 @@ func (r *relay) rexExec(ctx context.Context, a args) ([]content, error) {
 	wait = max(1, min(wait, 45))
 	label := a.str("label")
 	if label == "" {
-		label = "claude-" + randHex(3)
+		label = "rex-exec-" + randHex(8)
 	}
 	into := a.str("session")
 	if err := r.ensureAwake(ctx, server); err != nil {
@@ -186,21 +237,19 @@ func (r *relay) rexExec(ctx context.Context, a args) ([]content, error) {
 		if result, ok := exitResult(out, marker); code == 0 && ok {
 			if n := leftBehind(out, marker); n > 0 {
 				// The terminal stays (and keeps reporting working) until they end; then the reaper closes it.
-				log := logPath
 				reap()
-				return text(clip(result) + fmt.Sprintf("\n[%d process(es) it started are still running; the terminal stays open and keeps the host awake until they end, then it is closed and its output saved to %s on %s (read it with rex_file_read)]", n, log, server)), nil
+				return text(clip(result) + fmt.Sprintf("\n[%d process(es) it started are still running; the terminal stays open and keeps the host awake until they end, then it is closed and its output saved to %s on %s (read it with rex_file_read)]", n, logPath, server)), nil
 			}
 			r.removeOrReap(ctx, t, marker, logPath)
 			return text(clip(result)), nil
 		}
 		if !time.Now().Before(deadline) {
-			log := logPath
 			reap()
 			what := "session " + label
 			if t.window != "" {
 				what = "tab " + label + " of session " + into
 			}
-			return text(clip(strings.ToValidUTF8(out, "�")) + "\n[still running in " + what + ": read it with the rex tool (" + t.readLater() + "). When it ends, the " + strings.Fields(what)[0] + " is closed and its output saved to " + log + " on " + server + " (read it with rex_file_read)]"), nil
+			return text(clip(strings.ToValidUTF8(out, "�")) + "\n[still running in " + what + ": read it with the rex tool (" + t.readLater() + "). When it ends, the " + strings.Fields(what)[0] + " is closed and its output saved to " + logPath + " on " + server + " (read it with rex_file_read)]"), nil
 		}
 		select {
 		case <-ctx.Done():
@@ -374,13 +423,16 @@ func (r *relay) reapWhenDone(t execTerm, marker, logPath string) {
 			result, ok := exitResult(out, marker)
 			if !ok {
 				result, ok = r.exitedWithout(ctx, t, out)
+			} else if leftBehind(out, marker) > 0 {
+				// wait は切断でも返る。マーカーの後に残った子が終了した証拠が要る。
+				_, ok = r.exitedWithout(ctx, t, out)
 			}
 			if ok {
 				if err := r.saveOnHost(ctx, t.server, logPath, result); err != nil {
 					fmt.Fprintf(os.Stderr, "rex_exec: keeping %s on %s for now, its output could not be saved: %v\n", t.label, t.server, err)
 					break
 				}
-				if code, _, err := r.rexRun(ctx, t.server, "", t.remove()...); err == nil && code == 0 || r.termGone(ctx, t) {
+				if r.closeCreated(ctx, t) || r.termGone(ctx, t) {
 					return
 				}
 			}
@@ -397,7 +449,7 @@ func (r *relay) reapWhenDone(t execTerm, marker, logPath string) {
 // does not get through (the call was cancelled, or a Mac went to sleep as soon
 // as the work ended), the reaper keeps trying instead of leaving it behind.
 func (r *relay) removeOrReap(ctx context.Context, t execTerm, marker, logPath string) {
-	if code, _, err := r.rexRun(ctx, t.server, "", t.remove()...); err == nil && code == 0 {
+	if r.closeCreated(ctx, t) {
 		return
 	}
 	go r.reapWhenDone(t, marker, logPath)

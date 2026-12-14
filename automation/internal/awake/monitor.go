@@ -2,6 +2,8 @@
 package awake
 
 import (
+	"github.com/gw31415/dotfiles/automation/internal/rexlabel"
+
 	"bufio"
 	"context"
 	"encoding/json"
@@ -153,7 +155,7 @@ type workState struct {
 }
 
 func remoteLabel(s string) bool {
-	return strings.HasPrefix(s, "claude-") || strings.HasPrefix(s, "mcp-")
+	return rexlabel.Managed(s) || strings.HasPrefix(s, "mcp-")
 }
 func (s *workState) reconcile(ctx context.Context, r rex) error {
 	remote := map[string]bool{}

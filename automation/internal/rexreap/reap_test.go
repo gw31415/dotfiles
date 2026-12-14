@@ -53,9 +53,9 @@ printf '%s\n' "$*" >> "$TRACE"
 case "$1 $2" in
 "ls --json")
  if [ "$SCENARIO" = 'invalid listing' ]; then printf '{"sessions":null}\n'; exit; fi
- label=claude-done
+ label=rei-1a2b-done
  if [ "$SCENARIO" = renamed ] && grep -q '^capture ' "$TRACE"; then label=manual-done; fi
- printf '{"sessions":[{"session_id":"%s","label":"blog-review"},{"session_id":"session:invalid","label":"claude-other"},{"session_id":"%s","label":"%s"}]}\n' 'OTHER_ID' 'DONE_ID' "$label"
+ printf '{"sessions":[{"session_id":"%s","label":"rei-blog-review"},{"session_id":"session:invalid","label":"claude-other"},{"session_id":"%s","label":"%s"}]}\n' 'OTHER_ID' 'DONE_ID' "$label"
  ;;
 "block ls")
  [ "$3 $4 $5" = '-s DONE_ID --json' ] || exit 86

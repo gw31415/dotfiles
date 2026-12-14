@@ -460,7 +460,7 @@ stderr_path = "~/Library/Logs/wakepi-screenlock.log"
 # 作業が走っている間だけ dopa で Mac のスリープを止める (dotops awake-monitor)。
 # gw31415/herdr-dopa-monitor の Rex 版。Rex にはプラグインの仕組みが無いので常駐にする。作業中とみなすのは
 # - 端末のエージェントが OSC 7501 で working を報告している間
-# - claude.ai の rex_exec が Rex にコマンドを走らせている間 (セッションのラベルが claude- か mcp-) と、その後 5 分
+# - rex_exec が Rex で作業している間 (管理対象か mcp- のラベル) と、その後 5 分
 # - Rex の端末で手で走らせたコマンド (対話のシェルと nvim・less・claude などの入力待ちは数えない)、どこの claude
 #   (Claude デスクトップも) の Bash、nohup・disown で残ったジョブ、Cowork の VM が生きている間 (2 秒ごとに ps で見る)。
 #   ただし残ったジョブと claude の Bash の下は、CPU を 30 分使っていなければ固まったとみなして数えない (ログに stale: の行)
@@ -485,7 +485,7 @@ throttle_interval = 30
 stdout_path = "~/Library/Logs/rex-dopa-monitor.err.log"
 stderr_path = "~/Library/Logs/rex-dopa-monitor.err.log"
 
-# Claude が開いた Rex のセッション (ラベルが claude-) の取りこぼしを 5 分ごとに消す (dotops rex-reap)。
+# 管理対象の Rex セッション (claude-・レイ用 rei-・自動名 rex-exec-、条件は rexlabel) の取りこぼしを 5 分ごとに消す (dotops rex-reap)。
 # OCI は config.oci.toml の同じ名前の unit。寝ている間は動かず、起きたときに取り戻す。記録は ~/Library/Logs/rex-reap.log。
 [bootstrap.macos.launchd.agents.rex-reap]
 program = "{{ env.HOME }}/.local/libexec/dotfiles/dotops"
