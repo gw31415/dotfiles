@@ -1,13 +1,8 @@
-# 08-cached-init.fish がまだ張られていない (git pull の直後で bootstrap 前) ときは、キャッシュせずにそのまま読む。
-functions -q __dotfiles_source_init; or function __dotfiles_source_init
-    $argv[2..] | source
-end
-
-# mise の有効化。対話シェルはフル有効化、非対話は shims のみ。
+# PATH などを出力に含むので、shims だけのときも毎回作る。
 if status is-interactive
-    __dotfiles_source_init mise-activate mise activate fish
+    mise activate fish | source
 else
-    __dotfiles_source_init mise-shims mise activate fish --shims
+    mise activate fish --shims | source
 end
 
 # `mise bootstrap --adopt` はこのリポジトリを ~/.config/mise に置く。

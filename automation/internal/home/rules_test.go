@@ -318,12 +318,19 @@ func TestStateFileRoundTrip(t *testing.T) {
 	if err := json.Unmarshal([]byte(raw), &st); err != nil {
 		t.Fatal(err)
 	}
-	if st.CeilCorr.Season != "heat" || st.CeilCorr.Corr != -0.4 || *st.Set != 26 || st.AC != "" || st.Weather.Temp[0] != nil {
+	if st.CeilCorr.Season != "heat" || st.CeilCorr.Corr != -0.4 || *st.Set != 26 || st.AC != (acOwner{present: true}) || st.Weather.Temp[0] != nil {
 		t.Fatalf("decoded %+v", st)
 	}
-	b, _ := json.Marshal(st)
-	if !strings.Contains(string(b), `"ceil_corr":["heat",-0.4]`) {
+	b, err := json.Marshal(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want, got any
+	if json.Unmarshal([]byte(raw), &want) != nil || json.Unmarshal(b, &got) != nil || !reflect.DeepEqual(want, got) {
 		t.Fatalf("encoded %s", b)
+	}
+	if b, err := json.Marshal(rulesState{}); err != nil || string(b) != "{}" {
+		t.Fatalf("空の状態: %s %v", b, err)
 	}
 }
 
@@ -356,5 +363,42 @@ func TestRoundLikePython(t *testing.T) {
 func TestParseRulesNeedsBothSeasons(t *testing.T) {
 	if _, err := parseRules([]byte(`{"goal":{"heat":23}}`)); err == nil {
 		t.Fatal("cool の無い goal を受け入れた")
+	}
+}
+
+func TestRulesInputs(t *testing.T) {
+	for _, raw := range []string{`{"pi":[]}`, `{"pi":null}`, `{"pi":["  "]}`, `{"goal_offset":{"06":1,"6":0}}`} {
+		if _, err := parseRules([]byte(raw)); err == nil {
+			t.Fatalf("読めてしまった: %s", raw)
+		}
+	}
+	if piRunner(nil, false)("aircon", "status") != nil {
+		t.Fatal("空の pi")
+	}
+	c, err := parseRules([]byte(`{"goal_offset":{"00":-1.5,"06":0.5,"10":0}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := newFake(t)
+	x.r.c = c
+	for h, want := range map[int]float64{0: -1.5, 7: 0.5, 11: 0} {
+		_, off := x.r.goal("heat", at(4, h, 0))
+		eq(t, off, want)
+	}
+}
+
+func TestUnknownPower(t *testing.T) {
+	for _, reply := range []string{"null", "{}", `{"power":"unknown"}`} {
+		x := newFake(t)
+		x.r.now = at(4, 12, 0)
+		checked := false
+		x.r.run = func(args ...string) []byte {
+			eq(t, args, []string{"aircon", "status"})
+			checked = true
+			return []byte(reply)
+		}
+		if x.r.acOnIfNeeded("着いた", -1) || !checked {
+			t.Fatal(reply)
+		}
 	}
 }

@@ -24,7 +24,7 @@
 | `rsplug-watch` | Mac・OCI | rsplug の設定の変更を見張って再生成 |
 
 自前の Go のサーバーは起動のたびにビルドしない。`mise run services:build`
-(bootstrap の post-tools と `mise run update` で動く) が `~/.local/libexec/dotfiles/` に置き、neoskkd を起こし直す。
+(bootstrap の post-tools と `mise run update` で動く) が `~/.local/libexec/dotfiles/` に置き、バイナリか辞書が変わったら neoskkd を起こし直す (止まっていれば起こす)。
 tailnet-relay は止まっているときだけ起こす (動いているものを起こし直すと claude.ai からの入り口が切れるため、新しい版は手で restart)。
 `dotops` は `mise run automation:install` で同じ場所に置き直し、`rex-dopa-monitor` (Mac) と `home` (OCI) を起こし直す。
 
@@ -63,7 +63,8 @@ mise run update                   # パッケージ・ツール・pez・dotops�
 - plugin は pez。`config/fish/pez.toml` が一覧、`config/fish/pez-lock.toml` が固定版。追加・更新は `pez` で行い、lock をコミットする。
 - `~/.config/fish/{conf.d,functions,themes}` は実ディレクトリのまま、repo のファイルを 1 件ずつ symlink する (pez が plugin のファイルを置くため)。
   `~/.config/fish/completions` はディレクトリごと symlink し、ツールが書いた補完も repo に入れる。
-- 起動を軽くするため、`mise activate`・fzf・pay-respects などの初期化の出力は `~/.cache/fish/init/` に置き、
+- `mise activate fish` は PATH などで出力が変わるので、非対話シェル (`--shims`) でも毎回実行する。
+  起動を軽くするため、fzf・pay-respects・pez の初期化の出力は `~/.cache/fish/init/` に置き、
   そのコマンドの実体 (パスか mtime) が変わったときだけ作り直す (`conf.d/08-cached-init.fish`)。
   ツールの設定を変えて出力が変わるときは `~/.cache/fish/init` を消す。
   Homebrew の mise が置く fish の自動 activate (`vendor_conf.d/mise-activate.fish`) は `MISE_FISH_AUTO_ACTIVATE=0` で止め、`conf.d/10-mise.fish` の 1 回だけにしている。

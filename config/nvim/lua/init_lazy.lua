@@ -61,7 +61,21 @@ end
 -- 作業ディレクトリ (起動時と :cd のとき) の node_modules/.bin を PATH の先頭に足す。
 -- 開いたファイルごとには足さない (よそのリポジトリのファイルを開いただけで、その中のコマンドが
 -- git や LSP より先に見つかってしまうため。BufEnter のたびに上へたどる手間も省く)。
+local added_bin
 local function prepend_node_modules_bin(path)
+    -- 自分で足した 1 件だけを戻す。移動先に node_modules が無いときも。
+    local path_entries = vim.split(vim.env.PATH or '', path_sep, { plain = true })
+    if added_bin then
+        for i, entry in ipairs(path_entries) do
+            if entry == added_bin then
+                table.remove(path_entries, i)
+                vim.env.PATH = table.concat(path_entries, path_sep)
+                break
+            end
+        end
+        added_bin = nil
+    end
+
     local node_modules_dir = vim.fs.find('node_modules', {
         path = path,
         upward = true,
@@ -72,8 +86,8 @@ local function prepend_node_modules_bin(path)
     local bin_dir = vim.fs.joinpath(node_modules_dir, '.bin')
     if vim.fn.isdirectory(bin_dir) == 0 then return end
 
-    local path_entries = vim.split(vim.env.PATH or '', path_sep, { plain = true, trimempty = true })
-    if vim.tbl_contains(path_entries, bin_dir) then return end
+    if path_entries[1] == bin_dir then return end
+    added_bin = bin_dir
 
     vim.env.PATH = bin_dir .. path_sep .. (vim.env.PATH or '')
 end

@@ -15,6 +15,7 @@ package home
 import (
 	"math"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -110,6 +111,8 @@ type Presence struct {
 	mu   sync.Mutex
 	s    presenceState
 	emit func(View)
+	// ルールはキューが詰まっているあいだも mu を待たずに今の状態を読めるようにする。
+	current atomic.Pointer[presenceState]
 }
 
 func NewPresence(home *homePos, saved *presenceState, emit func(View)) *Presence {
@@ -123,11 +126,11 @@ func NewPresence(home *homePos, saved *presenceState, emit func(View)) *Presence
 	if p.emit == nil {
 		p.emit = func(View) {}
 	}
+	p.current.Store(ptr(p.s))
 	return p
 }
 
-func (p *Presence) view(event string) View {
-	s := p.s
+func (s presenceState) view(event string) View {
 	v := View{Event: event, State: s.State, Since: s.Since, Previous: s.Previous, HomeKnown: s.Home != nil}
 	if l := s.Location; l != nil {
 		v.Location = &locationView{l.DistanceM, l.AccuracyM, l.VelocityKmh, l.At}
@@ -143,16 +146,12 @@ func (p *Presence) view(event string) View {
 
 // Snapshot は今の状態 (event なし)。
 func (p *Presence) Snapshot() View {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.view("")
+	return p.saved().view("")
 }
 
 // saved は状態ファイルに書く写し。
 func (p *Presence) saved() presenceState {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.s
+	return *p.current.Load()
 }
 
 func (p *Presence) set(state string, t float64) bool {
@@ -164,14 +163,14 @@ func (p *Presence) set(state string, t float64) bool {
 	return true
 }
 
+// 状態の変更から配信・ルールのキューへの追加までを同じロックで順に行う。
+// s の中の位置や Wi-Fi などは更新のたびに丸ごと取り替えるので、浅い写しでよい。
 func (p *Presence) send(events []string) {
-	views := make([]View, len(events))
-	for i, e := range events {
-		views[i] = p.view(e)
-	}
-	p.mu.Unlock()
-	for _, v := range views {
-		p.emit(v)
+	defer p.mu.Unlock()
+	cur := p.s
+	p.current.Store(&cur)
+	for _, e := range events {
+		p.emit(cur.view(e))
 	}
 }
 

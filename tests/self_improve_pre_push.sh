@@ -36,9 +36,19 @@ grep -F '検査を通らなかったため push を停止' "$tmp/output" >/dev/n
 test "$(git --git-dir="$tmp/remote" rev-parse refs/heads/main)" = "$ok"
 # 前の版の写しは置き換え、管理外のフックには触れない。
 hook=$(git rev-parse --path-format=absolute --git-path hooks)/pre-push
-printf '#!/bin/sh\n%s\nexit 0\n' "$(sed -n 2p "$root/claude/self-improve-pre-push.sh")" > "$hook"
-sh "$root/claude/self-improve-pre-push.sh" --install
-cmp -s "$root/claude/self-improve-pre-push.sh" "$hook"
+cp "$root/claude/self-improve-pre-push.sh" "$tmp/new"
+echo '# 新しい版' >> "$tmp/new"
+sh "$tmp/new" --install
+cmp -s "$tmp/new" "$hook"
+echo '# 自分の検査' >> "$hook"
+cp "$hook" "$tmp/edited"
+if sh "$root/claude/self-improve-pre-push.sh" --install 2>"$tmp/output"; then
+  echo '追記したフックが置き換わった' >&2
+  exit 1
+fi
+grep -F '+# 自分の検査' "$tmp/output" >/dev/null
+cmp -s "$tmp/edited" "$hook"
+rm "$hook" "$(dirname "$hook")/.self-improve-pre-push.hash"
 printf '#!/bin/sh\nexit 0\n' > "$hook"
 if sh "$root/claude/self-improve-pre-push.sh" --install 2>/dev/null; then
   echo 'replaced an unmanaged hook' >&2

@@ -12,19 +12,32 @@ case "${1:-}" in
     mkdir -p "$dir"
     hook="$dir/pre-push"
     # フックは写しを置く (作業ツリーの書き換えで検査が変わらないように)。
-    # 前に入れた写し (2 行目が同じもの) だけは新しい版に置き換える。
+    # 前に入れたときのハッシュを .git に残し、あとで手を入れたものには触れない。
+    stamp="$dir/.self-improve-pre-push.hash"
+    if [ -L "$stamp" ] || { [ -e "$stamp" ] && [ ! -f "$stamp" ]; }; then
+      echo "self-improve: ハッシュを保存できない: $stamp" >&2
+      exit 1
+    fi
     if [ -e "$hook" ] || [ -L "$hook" ]; then
-      if [ ! -L "$hook" ] && [ -x "$hook" ] && cmp -s "$0" "$hook"; then exit 0; fi
-      if [ -L "$hook" ] || [ "$(sed -n 2p "$hook")" != "$(sed -n 2p "$0")" ]; then
+      if [ -L "$hook" ] || [ ! -f "$hook" ] || [ ! -f "$stamp" ]; then
         echo 'self-improve: 管理外の pre-push は置き換えない' >&2
         exit 1
       fi
+      current=$(git hash-object --no-filters "$hook")
+      if [ "$current" != "$(cat "$stamp")" ]; then
+        echo 'self-improve: 導入後に pre-push が変わったので置き換えない。導入元との差分:' >&2
+        diff -u "$0" "$hook" >&2 || :
+        exit 1
+      fi
+      if [ -x "$hook" ] && cmp -s "$0" "$hook"; then exit 0; fi
     fi
-    tmp=$(mktemp "$dir/.self-improve.XXXXXXXX")
-    trap 'rm -f "$tmp"' EXIT
-    cp "$0" "$tmp"
-    chmod 0700 "$tmp"
-    mv -f "$tmp" "$hook"
+    tmp=$(mktemp -d "$dir/.self-improve.XXXXXXXX")
+    trap 'rm -f "$tmp/hook" "$tmp/hash"; rmdir "$tmp"' EXIT
+    cp "$0" "$tmp/hook"
+    chmod 0700 "$tmp/hook"
+    git hash-object --no-filters "$tmp/hook" >"$tmp/hash"
+    mv -f "$tmp/hook" "$hook"
+    mv -f "$tmp/hash" "$stamp"
     exit
     ;;
 esac

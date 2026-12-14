@@ -3,7 +3,9 @@ package home
 import (
 	"encoding/json"
 	"reflect"
+	"runtime"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -124,4 +126,37 @@ func TestViewJSONShape(t *testing.T) {
 	if strings.Contains(string(b), `"event"`) {
 		t.Fatalf("snapshot has event: %s", b)
 	}
+}
+
+func TestConcurrentPresence(t *testing.T) {
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	var views []View
+	p := NewPresence(nil, &presenceState{State: "home"}, func(v View) {
+		runtime.Gosched()
+		mu.Lock()
+		defer mu.Unlock()
+		views = append(views, v)
+	})
+	for range 50 {
+		wg.Go(func() { p.Region("leave", 1) })
+		wg.Go(func() { p.Wifi(WifiEvent{State: "connected"}, 1) })
+	}
+	wg.Wait()
+	// 出入りを起こした region / wifi と、それに続く state の間に別の通知が入らない。
+	state := "home"
+	for i := 0; i < len(views); i++ {
+		v := views[i]
+		if v.Event == "state" {
+			t.Fatalf("単独の state: %d", i)
+		}
+		if v.State != state {
+			if i+1 >= len(views) || views[i+1].Event != "state" || views[i+1].State != v.State {
+				t.Fatalf("通知の順が違う: %d", i)
+			}
+			i++
+			state = v.State
+		}
+	}
+	eq(t, state, p.Snapshot().State)
 }

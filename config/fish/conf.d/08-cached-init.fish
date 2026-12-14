@@ -1,7 +1,7 @@
 # `tool init fish | source` 形式の初期化をキャッシュから読む。
-# 毎回プロセスを起こさない (fzf・pay-respects・pez・mise で 1 回あたり 25〜110 ms)。
+# 毎回プロセスを起こさない (fzf・pay-respects・pez で 1 回あたり 25〜110 ms)。
 # キャッシュの 1 行目にツールの実体のパスと mtime を書き、どちらかが変わったら (更新・入れ直し・戻し) 作り直す。
-# ツールの設定 (mise の settings など) を変えて出力が変わるときは ~/.cache/fish/init を消す。
+# ツールの設定 を変えて出力が変わるときは ~/.cache/fish/init を消す。
 # mtime の前後では比べない (配布物を展開すると mtime はビルドした日になり、新しい版でも古く見えることがある)。
 #   __dotfiles_source_init <名前> <コマンド...>
 function __dotfiles_source_init -a name

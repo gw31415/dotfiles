@@ -32,6 +32,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -44,6 +45,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/gw31415/dotfiles/automation/internal/statefile"
 )
 
 type Config struct {
@@ -88,37 +91,16 @@ func readJSON(path string, v any) error {
 	return json.Unmarshal(b, v)
 }
 
-// writeJSON は 0600 の一時ファイルに書いて置き換える。
-func writeJSON(path string, v any) error {
-	path = expand(path)
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	if _, err := f.Write(b); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	return os.Rename(f.Name(), path)
-}
-
 func logf(format string, a ...any) { fmt.Fprintf(os.Stderr, "home: "+format+"\n", a...) }
 
 // piRunner は Pi の家電コマンドを ssh で呼ぶ。返事は最後の行の JSON。
 func piRunner(base []string, dry bool) func(args ...string) []byte {
 	base = expandAll(base)
 	return func(args ...string) []byte {
+		if len(base) == 0 || strings.TrimSpace(base[0]) == "" {
+			logf("pi にコマンドが無い")
+			return nil
+		}
 		if dry {
 			logf("(dry) %s", strings.Join(args, " "))
 			if len(args) == 2 && args[0] == "aircon" && args[1] == "status" {
@@ -213,6 +195,7 @@ func loadRules() (RulesConfig, *rulesState) {
 type hub struct {
 	mu   sync.Mutex
 	subs map[chan []byte]struct{}
+	done <-chan struct{}
 }
 
 func (h *hub) subscribe() chan []byte {
@@ -255,16 +238,33 @@ func handler(cfg Config, p *Presence, h *hub) http.Handler {
 	mux := http.NewServeMux()
 	writeJSON := func(w http.ResponseWriter, v any) {
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(v)
+		if err := json.NewEncoder(w).Encode(v); err != nil {
+			logf("HTTP の応答を書けない: %v", err)
+			var unsupported *json.UnsupportedValueError
+			if errors.As(err, &unsupported) {
+				http.Error(w, "internal error", http.StatusInternalServerError)
+			}
+		}
 	}
 	mux.HandleFunc("GET /presence", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, p.Snapshot()) })
 	mux.HandleFunc("GET /presence/events", func(w http.ResponseWriter, r *http.Request) {
+		// 最初の 1 行より古いイベントがそのあとに届かないよう、購読開始と写しをそろえる。
+		p.mu.Lock()
 		ch := h.subscribe()
+		initial := p.Snapshot()
+		p.mu.Unlock()
 		defer h.unsubscribe(ch)
 		w.Header().Set("Content-Type", "application/x-ndjson")
 		w.Header().Set("Cache-Control", "no-store")
 		flusher, _ := w.(http.Flusher)
-		first, _ := json.Marshal(p.Snapshot())
+		first, err := json.Marshal(initial)
+		if err != nil {
+			logf("在宅状態を JSON にできない: %v", err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		rc := http.NewResponseController(w)
+		_ = rc.SetWriteDeadline(time.Now().Add(45 * time.Second))
 		if _, err := w.Write(append(first, '\n')); err != nil {
 			return
 		}
@@ -276,6 +276,8 @@ func handler(cfg Config, p *Presence, h *hub) http.Handler {
 			}
 			var line []byte
 			select {
+			case <-h.done:
+				return
 			case <-r.Context().Done():
 				return
 			case l, ok := <-ch:
@@ -286,6 +288,7 @@ func handler(cfg Config, p *Presence, h *hub) http.Handler {
 			case <-keepalive.C:
 				line = []byte{'\n'} // 切れた相手を見つけるため
 			}
+			_ = rc.SetWriteDeadline(time.Now().Add(45 * time.Second))
 			if _, err := w.Write(line); err != nil {
 				return
 			}
@@ -307,7 +310,7 @@ func handler(cfg Config, p *Presence, h *hub) http.Handler {
 			case float64:
 				return &v
 			case string:
-				if f, err := strconv.ParseFloat(v, 64); err == nil {
+				if f, err := strconv.ParseFloat(v, 64); err == nil && !math.IsNaN(f) && !math.IsInf(f, 0) {
 					return &f
 				}
 			}
@@ -424,40 +427,39 @@ func serve(ctx context.Context) error {
 		saved = s
 	}
 
+	ln, err := net.Listen("tcp", cfg.Listen)
+	if err != nil {
+		return err
+	}
+	return serveOn(ctx, ln, cfg, saved)
+}
+
+func serveOn(ctx context.Context, ln net.Listener, cfg Config, saved *presenceState) error {
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
 	dry := os.Getenv("HOME_RULES_DRY") == "1"
 	events := make(chan View, 256)
-	wake := make(chan struct{}, 1)
-	var missedMu sync.Mutex
-	var missed *View
-	h := &hub{subs: map[chan []byte]struct{}{}}
+	h := &hub{subs: map[chan []byte]struct{}{}, done: ctx.Done()}
 	var p *Presence
-	var saveMu sync.Mutex
 	p = NewPresence(cfg.Home, saved, func(v View) {
-		line, _ := json.Marshal(v)
-		os.Stdout.Write(append(line, '\n'))
-		saveMu.Lock()
-		if err := writeJSON(cfg.StateFile, p.saved()); err != nil {
+		if err := statefile.WriteJSON(expand(cfg.StateFile), p.saved()); err != nil {
 			logf("状態を残せない: %v", err)
 		}
-		saveMu.Unlock()
-		h.publish(append(line, '\n'))
-		select {
-		case events <- v:
-		default:
-			// あふれたら最後のものだけ覚えておき、あとで 1 回だけ流す (最後の出入りを取りこぼさない)
-			missedMu.Lock()
-			missed = &v
-			missedMu.Unlock()
-			select {
-			case wake <- struct{}{}:
-			default:
-			}
-			logf("ルールが追いつかないので %s をまとめた", v.Event)
+		if line, err := json.Marshal(v); err != nil {
+			logf("イベントを JSON にできない: %v", err)
+		} else {
+			line = append(line, '\n')
+			os.Stdout.Write(line)
+			h.publish(line)
 		}
+		events <- v
 	})
 
 	// ルールは 1 つの goroutine で順に動かす (状態ファイルも 1 か所で書く)。
+	var rulesSaveErr error
+	rulesDone := make(chan struct{})
 	go func() {
+		defer close(rulesDone)
 		rules := &Rules{log: func(m string) { logf("%s", m) }}
 		// 動くたびに rules.json と状態を読み直す (旧 home-rules と同じ。再起動せずに設定の変更が効く)
 		reload := func() {
@@ -466,8 +468,9 @@ func serve(ctx context.Context) error {
 			rules.weather = func() *forecast { return fetchWeather(rs, p.saved().Home) }
 		}
 		save := func() {
-			if err := writeJSON(rulesStatePath, rules.st); err != nil {
-				logf("ルールの状態を残せない: %v", err)
+			rulesSaveErr = statefile.WriteJSON(expand(rulesStatePath), rules.st)
+			if rulesSaveErr != nil {
+				logf("ルールの状態を残せない: %v", rulesSaveErr)
 			}
 		}
 		handle := func(v View) {
@@ -482,19 +485,15 @@ func serve(ctx context.Context) error {
 		defer timer.Stop()
 		for {
 			select {
-			case <-ctx.Done():
-				return
-			case v := <-events:
-				handle(v)
-			case <-wake:
-				missedMu.Lock()
-				v := missed
-				missed = nil
-				missedMu.Unlock()
-				if v != nil {
-					handle(*v)
+			case v, ok := <-events:
+				if !ok {
+					return
 				}
+				handle(v)
 			case at := <-timer.C:
+				if ctx.Err() != nil {
+					continue
+				}
 				reload()
 				cur := p.saved()
 				rules.home = cur.Home
@@ -510,23 +509,29 @@ func serve(ctx context.Context) error {
 		}
 	}()
 
-	go watchPi(ctx, cfg, p)
-	ln, err := net.Listen("tcp", cfg.Listen)
-	if err != nil {
-		return err
-	}
-	srv := &http.Server{Handler: handler(cfg, p, h), ReadHeaderTimeout: 10 * time.Second}
+	watchDone := make(chan struct{})
 	go func() {
-		<-ctx.Done()
-		sctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
-		srv.Shutdown(sctx)
+		defer close(watchDone)
+		watchPi(ctx, cfg, p)
 	}()
+	srv := &http.Server{Handler: handler(cfg, p, h), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second}
+	served := make(chan error, 1)
 	logf("%s で待つ", cfg.Listen)
-	if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
-		return err
+	go func() {
+		served <- srv.Serve(ln)
+		stop()
+	}()
+	<-ctx.Done()
+	// 購読と Wi-Fi の監視を止め、受け付けた HTTP がすべて終わってからキューを閉じる。
+	shutdownErr := srv.Shutdown(context.Background())
+	serveErr := <-served
+	if errors.Is(serveErr, http.ErrServerClosed) {
+		serveErr = nil
 	}
-	return nil
+	<-watchDone
+	close(events)
+	<-rulesDone
+	return errors.Join(serveErr, shutdownErr, rulesSaveErr, statefile.WriteJSON(expand(cfg.StateFile), p.saved()))
 }
 
 func plan(stdout io.Writer) error {

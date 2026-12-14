@@ -12,7 +12,7 @@ Mac と OCI の常駐・定期の処理と、エージェントの作業の検�
 | `disk-tidy` | OCI の unit `disk-tidy` (1 時間ごと) | 古い一時ファイルと mise の古い版を消し、使用率が上限 (既定 90%) 以上ならキャッシュも消して GitHub に issue を立てる。下がれば閉じる |
 | `rex-reap` | Mac・OCI の `rex-reap` | 終わった Rex のセッションを回収 |
 | `awake-monitor` | Mac の `rex-dopa-monitor` | Claude が作業中の間はスリープさせない |
-| `awake-hook` | Mac の Claude Code (UserPromptSubmit・Stop) | 作業の始まりと終わりを `awake-monitor` に知らせる |
+| `awake-hook` | Mac の Claude Code (UserPromptSubmit・Stop) | UserPromptSubmit で作業の始まりを `awake-monitor` に知らせる。Stop は transcript に `stop_hook_summary` を残すために登録し、それを monitor が読んで終わりを知る |
 | `job-failure-hook` | Claude Code (SessionStart) | 定期ジョブの失敗の issue を会話の冒頭に出す |
 | `claude-settings` | bootstrap の post-tools | `~/.claude/settings.json` に上の hook と mekiki・サンドボックスの設定を足す (ほかの設定はそのまま) |
 | `skills` | `mise run skills:check` | スキル目録・repo・同期済みプラグインのずれを見る |

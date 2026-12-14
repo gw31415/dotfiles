@@ -1,6 +1,7 @@
 package home
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -38,11 +39,21 @@ func TestHTTP(t *testing.T) {
 	if post("iphone", "pw", `not json`) != 400 {
 		t.Fatal("bad body")
 	}
+	if post("iphone", "pw", `{"_type":"location","lat":35,"lon":139,"acc":"NaN","vel":"-Inf","tst":"Inf"}`) != 200 {
+		t.Fatal("非有限値")
+	}
+	if l := p.Snapshot().Location; l == nil || l.AccuracyM != nil || l.VelocityKmh != nil {
+		t.Fatalf("位置: %+v", l)
+	}
 	req, _ := http.NewRequest("GET", srv.URL+"/presence", nil)
 	req.SetBasicAuth("iphone", "pw")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil || resp.StatusCode != 200 {
 		t.Fatal("get")
 	}
-	resp.Body.Close()
+	defer resp.Body.Close()
+	var v View
+	if err := json.NewDecoder(resp.Body).Decode(&v); err != nil {
+		t.Fatal(err)
+	}
 }

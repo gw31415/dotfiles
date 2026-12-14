@@ -32,3 +32,19 @@ func TestUsageAndTemp(t *testing.T) {
 		}
 	}
 }
+
+func TestSkipLinkedCache(t *testing.T) {
+	dir := t.TempDir()
+	link := filepath.Join(t.TempDir(), "pkg")
+	if err := os.Symlink(dir, link); err != nil {
+		t.Fatal(err)
+	}
+	old := filepath.Join(dir, "tmp-old")
+	if err := os.Mkdir(old, 0700); err != nil {
+		t.Fatal(err)
+	}
+	removeOldTemp(link, -time.Hour)
+	if _, err := os.Stat(old); err != nil {
+		t.Fatal(err)
+	}
+}

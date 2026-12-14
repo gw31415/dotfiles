@@ -35,8 +35,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"sort"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -100,6 +100,22 @@ func parseRules(b []byte) (RulesConfig, error) {
 	if err := json.Unmarshal(b, &c); err != nil {
 		return c, err
 	}
+	if len(c.Pi) == 0 || strings.TrimSpace(c.Pi[0]) == "" {
+		return c, fmt.Errorf("pi にコマンドが要る")
+	}
+	offsets := make(map[string]float64, len(c.GoalOffset))
+	for key, off := range c.GoalOffset {
+		hour, err := strconv.Atoi(key)
+		if err != nil || hour < 0 || hour > 23 {
+			return c, fmt.Errorf("goal_offset の時刻がおかしい: %q", key)
+		}
+		k := strconv.Itoa(hour)
+		if _, ok := offsets[k]; ok {
+			return c, fmt.Errorf("goal_offset の %d 時が重複している", hour)
+		}
+		offsets[k] = off
+	}
+	c.GoalOffset = offsets
 	// 季節が欠けると 0 ℃ として動いてしまう (旧版は KeyError で止まった)。足りなければ読まない。
 	for _, season := range []string{"heat", "cool"} {
 		if _, ok := c.Goal[season]; !ok {
@@ -140,11 +156,28 @@ type forecast struct {
 	West    []*float64 `json:"west"`
 }
 
+// ac はまだ書いていないときは省き、出入りや事前起動の取り消しで消したときは null を残す。
+type acOwner struct {
+	owner   string
+	present bool
+}
+
+func (a acOwner) MarshalJSON() ([]byte, error) {
+	if a.owner == "" {
+		return []byte("null"), nil
+	}
+	return json.Marshal(a.owner)
+}
+func (a *acOwner) UnmarshalJSON(b []byte) error {
+	*a = acOwner{present: true}
+	return json.Unmarshal(b, &a.owner)
+}
+
 // rulesState は ~/.local/state/home-rules.json。
 type rulesState struct {
 	Phase    string             `json:"phase,omitempty"`
 	Last     *lastPos           `json:"last,omitempty"`
-	AC       string             `json:"ac,omitempty"` // "rules" (ルールがつけた) / "user" (もうついていた)
+	AC       acOwner            `json:"ac,omitzero"` // "rules" (ルールがつけた) / "user" (もうついていた)
 	ACD      *float64           `json:"ac_d,omitempty"`
 	Checked  float64            `json:"checked,omitempty"`
 	Set      *int               `json:"set,omitempty"`
@@ -270,16 +303,10 @@ func (r *Rules) outside(t float64) (to, w float64, ok bool) {
 
 func (r *Rules) goal(season string, t float64) (goal, off float64) {
 	h := jstTime(t).Hour()
-	keys := make([]int, 0, len(r.c.GoalOffset))
-	for k := range r.c.GoalOffset {
-		if n, err := strconv.Atoi(k); err == nil {
-			keys = append(keys, n)
-		}
-	}
-	sort.Ints(keys)
-	for _, k := range keys {
-		if h >= k {
-			off = r.c.GoalOffset[strconv.Itoa(k)]
+	for ; h >= 0; h-- {
+		if v, ok := r.c.GoalOffset[strconv.Itoa(h)]; ok {
+			off = v
+			break
 		}
 	}
 	base, ok := r.st.Goal[season]
@@ -380,12 +407,13 @@ func (r *Rules) acOnIfNeeded(why string, eta float64) bool {
 		return false
 	}
 	s := r.status()
-	if s == nil {
+	if s != nil && s.Power == "on" {
+		r.log(why + ": エアコンはもうついている。触らない")
+		r.st.AC = acOwner{"user", true}
 		return false
 	}
-	if s.Power == "on" {
-		r.log(why + ": エアコンはもうついている。触らない")
-		r.st.AC = "user"
+	if s == nil || s.Power != "off" {
+		r.log(why + ": エアコンの電源の状態が分からない。触らない")
 		return false
 	}
 	ts, _ := r.setpoint(season, at, 0)
@@ -556,7 +584,7 @@ func (r *Rules) handle(v ruleEvent, now float64) {
 
 	if st.Phase == "in" {
 		if v.State == "away" {
-			st.Phase, st.AC = "out", ""
+			st.Phase, st.AC = "out", acOwner{present: true}
 			dist := "?"
 			if d != nil {
 				dist = fmt.Sprintf("%.0f", *d)
@@ -582,10 +610,10 @@ func (r *Rules) handle(v ruleEvent, now float64) {
 			r.log("着いた: 暗いので照明と Hue をつける")
 			r.lights("on")
 		}
-		if st.AC == "" {
+		if st.AC.owner == "" {
 			r.acOnIfNeeded("着いた", -1)
 		}
-		st.AC = ""
+		st.AC = acOwner{present: true}
 		return
 	}
 
@@ -596,13 +624,13 @@ func (r *Rules) handle(v ruleEvent, now float64) {
 	if st.ACD != nil {
 		acD = *st.ACD
 	}
-	if st.AC == "rules" && *d > acD+c.CancelM {
+	if st.AC.owner == "rules" && *d > acD+c.CancelM {
 		r.log(fmt.Sprintf("エアコンをつけたあと離れた (%.0f m): 消す", *d))
 		r.run("aircon", "off")
-		st.AC = ""
+		st.AC = acOwner{present: true}
 		return
 	}
-	if st.AC != "" || speed == nil || *speed < 0.5 || *d > c.MaxKm*1000 {
+	if st.AC.owner != "" || speed == nil || *speed < 0.5 || *d > c.MaxKm*1000 {
 		return
 	}
 	eta := *d / *speed / 60
@@ -611,6 +639,6 @@ func (r *Rules) handle(v ruleEvent, now float64) {
 	}
 	st.Checked = now
 	if r.acOnIfNeeded("近づいている", eta) {
-		st.AC, st.ACD = "rules", ptr(*d)
+		st.AC, st.ACD = acOwner{"rules", true}, ptr(*d)
 	}
 }

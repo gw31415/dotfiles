@@ -23,8 +23,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -32,6 +34,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/gw31415/dotfiles/automation/internal/statefile"
 )
 
 const (
@@ -58,7 +62,20 @@ func human(b uint64) string {
 }
 
 func removeOldTemp(dir string, older time.Duration) {
-	entries, err := os.ReadDir(dir)
+	info, err := os.Lstat(dir)
+	if err != nil || !info.IsDir() {
+		return
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return
+	}
+	defer root.Close()
+	// 調べたあとで別のディレクトリに差し替わったら触らない。
+	if opened, err := root.Stat("."); err != nil || !os.SameFile(info, opened) {
+		return
+	}
+	entries, err := fs.ReadDir(root.FS(), ".")
 	if err != nil {
 		return
 	}
@@ -67,8 +84,8 @@ func removeOldTemp(dir string, older time.Duration) {
 		if !e.IsDir() || !strings.HasPrefix(e.Name(), "tmp-") {
 			continue
 		}
-		if info, err := e.Info(); err == nil && info.ModTime().Before(cut) {
-			os.RemoveAll(filepath.Join(dir, e.Name()))
+		if info, err := root.Lstat(e.Name()); err == nil && info.IsDir() && info.ModTime().Before(cut) {
+			root.RemoveAll(e.Name())
 		}
 	}
 }
@@ -111,23 +128,38 @@ func Run(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	}
 	removeOldTemp(filepath.Join(home, ".cache", "pkg"), 24*time.Hour)
 	run(stderr, "mise", "prune", "-y")
-	use, avail, _ := usage("/")
+	use, avail, err := usage("/")
+	if err != nil {
+		fmt.Fprintln(stderr, "disk-tidy:", err)
+		return 1
+	}
 	if use >= limit {
 		run(stderr, "go", "clean", "-cache")
 		os.RemoveAll(filepath.Join(home, ".npm", "_cacache"))
-		use, avail, _ = usage("/")
+		use, avail, err = usage("/")
+		if err != nil {
+			fmt.Fprintln(stderr, "disk-tidy:", err)
+			return 1
+		}
 	}
 	fmt.Fprintf(stdout, "disk-tidy: 使用 %d%% → %d%% (空き %s)\n", before, use, human(avail))
 
 	statePath := filepath.Join(home, ".local", "state", "disk-tidy.json")
 	var st state
-	if b, err := os.ReadFile(statePath); err == nil {
-		json.Unmarshal(b, &st)
+	b, err := os.ReadFile(statePath)
+	if err == nil {
+		err = json.Unmarshal(b, &st)
 	}
-	save := func() {
-		b, _ := json.Marshal(st)
-		os.MkdirAll(filepath.Dir(statePath), 0700)
-		os.WriteFile(statePath, b, 0600)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		fmt.Fprintf(stderr, "disk-tidy: %s を読めない: %v\n", statePath, err)
+		return 1
+	}
+	save := func() bool {
+		if err := statefile.WriteJSON(statePath, st); err != nil {
+			fmt.Fprintf(stderr, "disk-tidy: %s に残せない: %v\n", statePath, err)
+			return false
+		}
+		return true
 	}
 
 	// 覚えている番号が手で閉じられていたら忘れる。番号が無ければ、開いているものを題で探す。
@@ -138,7 +170,9 @@ func Run(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 			}
 			if json.Unmarshal(out, &v) == nil && v.State != "OPEN" {
 				st.Issue = 0
-				save()
+				if !save() {
+					return 1
+				}
 			}
 		}
 	}
@@ -167,7 +201,9 @@ func Run(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stdout, "disk-tidy: イシュー #%d を閉じた\n", st.Issue)
 			st.Issue = 0
 		}
-		save()
+		if !save() {
+			return 1
+		}
 	}
 	return 0
 }
