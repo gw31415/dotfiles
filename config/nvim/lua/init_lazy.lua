@@ -41,12 +41,21 @@ vim.cmd.packadd 'matchit'
 
 local path_sep = package.config:sub(1, 1) == '\\' and ';' or ':'
 
--- Use mise cmds
-vim.env.PATH = vim.env.HOME .. '/.local/share/mise/shims' .. path_sep .. vim.env.PATH
+-- mise の shims は PATH の最後に足す。mise を有効にしたシェルから起動したときは実体のパスが先に
+-- 並んでいるのでそちらを使い (shim を通すと 1 回ごとに mise が起動する)、GUI から起動して
+-- PATH に無いときだけ shims で補う。
+do
+    local shims = vim.env.HOME .. '/.local/share/mise/shims'
+    local entries = vim.split(vim.env.PATH or '', path_sep, { plain = true, trimempty = true })
+    if not vim.tbl_contains(entries, shims) then
+        vim.env.PATH = (vim.env.PATH or '') .. path_sep .. shims
+    end
+end
 
+-- 作業ディレクトリ (起動時と :cd のとき) の node_modules/.bin を PATH の先頭に足す。
+-- 開いたファイルごとには足さない (よそのリポジトリのファイルを開いただけで、その中のコマンドが
+-- git や LSP より先に見つかってしまうため。BufEnter のたびに上へたどる手間も省く)。
 local function prepend_node_modules_bin(path)
-    if not path or path == '' then return end
-
     local node_modules_dir = vim.fs.find('node_modules', {
         path = path,
         upward = true,
@@ -64,17 +73,8 @@ local function prepend_node_modules_bin(path)
 end
 
 prepend_node_modules_bin(vim.fn.getcwd())
-vim.api.nvim_create_autocmd({ 'VimEnter', 'DirChanged', 'BufEnter' }, {
-    callback = function (args)
-        prepend_node_modules_bin(vim.fn.getcwd())
-
-        -- ディレクトリや zip のバッファは goda-filer に開き直して消す (filer.toml) ので、無効になっていることがある
-        if not vim.api.nvim_buf_is_valid(args.buf) then return end
-        local bufname = vim.api.nvim_buf_get_name(args.buf)
-        if bufname ~= '' then
-            prepend_node_modules_bin(vim.fs.dirname(bufname))
-        end
-    end
+vim.api.nvim_create_autocmd('DirChanged', {
+    callback = function () prepend_node_modules_bin(vim.fn.getcwd()) end
 })
 
 -- 再起動は標準の ZR (:restart)。セッション（タブ・バッファ等）は :restart が自分で

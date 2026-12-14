@@ -43,7 +43,15 @@ func markLock(cache string, action func() error) error {
 		return e
 	}
 	defer f.Close()
-	if e = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); e != nil {
+	// 監視側が印を消している間や、同時に送った別のプロンプトとは少し待って順に取る。
+	for deadline := time.Now().Add(2 * time.Second); ; {
+		e = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if e != syscall.EWOULDBLOCK || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if e != nil {
 		return e
 	}
 	return action()
@@ -51,20 +59,40 @@ func markLock(cache string, action func() error) error {
 func safeID(s string) bool {
 	return s != "" && s != "." && s != ".." && !strings.HasPrefix(s, ".") && !strings.HasSuffix(s, ".tmp") && !strings.ContainsAny(s, "/\\\r\n\x00")
 }
+// claudePID は hook の親をたどって claude のプロセスを探す (ps は 1 回だけ)。
 func claudePID() int {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	b, e := exec.CommandContext(ctx, "/bin/ps", "-A", "-o", "pid=,ppid=,comm=").Output()
+	cancel()
+	if e != nil {
+		return 0
+	}
+	type proc struct {
+		ppid int
+		name string
+	}
+	procs := map[int]proc{}
+	for _, l := range strings.Split(string(b), "\n") {
+		f := strings.Fields(l)
+		if len(f) < 3 {
+			continue
+		}
+		pid, e1 := strconv.Atoi(f[0])
+		ppid, e2 := strconv.Atoi(f[1])
+		if e1 == nil && e2 == nil {
+			procs[pid] = proc{ppid, filepath.Base(strings.Join(f[2:], " "))}
+		}
+	}
 	pid := os.Getppid()
 	for i := 0; i < 4 && pid > 1; i++ {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		b, e := exec.CommandContext(ctx, "/bin/ps", "-o", "ppid=,comm=", "-p", strconv.Itoa(pid)).Output()
-		cancel()
-		f := strings.Fields(string(b))
-		if e != nil || len(f) < 2 {
+		p, ok := procs[pid]
+		if !ok {
 			return 0
 		}
-		if filepath.Base(strings.Join(f[1:], " ")) == "claude" {
+		if p.name == "claude" {
 			return pid
 		}
-		pid, _ = strconv.Atoi(f[0])
+		pid = p.ppid
 	}
 	return 0
 }
