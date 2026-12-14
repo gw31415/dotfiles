@@ -5,7 +5,7 @@ description: 複数エージェントで並行編集、引き継ぎ、確認待�
 
 実行場所: oci
 
-詳細と適用範囲は dotfiles の [OCI エージェントハーネス](../../../agent-jobs/README.md) を読む。OCI への入り方は `reach`。
+詳細と適用範囲は dotfiles の `~/.config/mise/oci/agent-jobs/README.md` を読む。OCI への入り方は `reach`。
 
 - 着手前に該当スキルと根拠を読み、`research-before-implementation` の着手判定を通す。許可・安全の規則は変更しない。
 - 同じリポジトリを複数の担当が編集するときだけ、実行係が案件ごとの worktree を用意する。未保存・未取り込みの変更は強制削除しない。

@@ -6,6 +6,7 @@ import re
 from runpy import run_path
 import shlex
 import sys
+from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 source = run_path(str(ROOT / "restore/source.py"))
@@ -44,6 +45,37 @@ def validate(path):
         require(value.isprintable() and value.strip() and len(value) <= 1024, path)
         if key == "name":
             require(value == path.parent.name and re.fullmatch("[a-z0-9-]+", value), path)
+    check_references(path, lines[lines.index("---", 1) + 1:])
+
+
+# この目録で使う単純な inline link のみ。外部URLや見出しは問い合わせない。
+LINK = re.compile(r"(?<!\\)\]\(\s*(?:<([^>]+)>|([^()\s]+))")
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+CODE = re.compile(r"(`+)[^`]*\1")
+
+
+def check_references(path, content):
+    fence = None
+    for line in content:
+        marker = FENCE.match(line)
+        if fence:
+            if (marker and marker[1][0] == fence[0] and len(marker[1]) >= len(fence)
+                    and not marker[2].strip()):
+                fence = None
+            continue
+        if marker:
+            fence = marker[1]
+            continue
+        for match in LINK.finditer(CODE.sub("", line)):
+            url = urlsplit(match[1] or match[2])
+            if url.scheme or url.netloc or not url.path:
+                continue
+            relative = Path(unquote(url.path))
+            target = path.parent / relative
+            resolved = target.resolve()
+            local = (not relative.is_absolute() and resolved.is_relative_to(path.parent)
+                     and resolved.is_file() and not target.is_symlink())
+            require(local, f"{path}: invalid packaged reference: {url.path}")
 
 
 def catalogue():

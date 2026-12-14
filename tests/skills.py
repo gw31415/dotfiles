@@ -96,6 +96,33 @@ class Skills(unittest.TestCase):
             path.write_text("\n".join(lines))
             self.cli(ok=False)
 
+    def test_missing_or_escaped_packaged_reference_is_rejected(self):
+        skill = self.repo / "oci/plugins/oci/skills/agent-harness/SKILL.md"
+        original = skill.read_text()
+        for link in ("references/missing.md", "../rex/SKILL.md", "/etc/passwd"):
+            with self.subTest(link=link):
+                skill.write_text(original + f"\n[required]({link})\n")
+                self.cli(ok=False)
+
+    def test_packaged_reference_cannot_be_a_symlink(self):
+        skill = self.repo / "oci/plugins/oci/skills/agent-harness/SKILL.md"
+        link = skill.parent / "linked.md"
+        link.symlink_to(self.repo / "oci/plugins/oci/skills/rex/SKILL.md")
+        skill.write_text(skill.read_text() + "\n[required](linked.md)\n")
+        self.cli(ok=False)
+
+    def test_literals_external_links_and_heading_do_not_require_files(self):
+        skill = self.repo / "oci/plugins/oci/skills/agent-harness/SKILL.md"
+        skill.write_text(skill.read_text() + """
+[external](https://example.invalid/path)
+[heading](#heading)
+Example: `[example](not-a-file.md)`
+```md
+[example](also-not-a-file.md)
+```
+""")
+        self.cli()
+
     def test_invalid_catalog(self):
         path = self.repo / ".claude-plugin/marketplace.json"
         data = json.loads(path.read_text())
