@@ -251,6 +251,24 @@ description = "Every hour: tidy the disk"
 on_calendar = "*-*-* *:43:00"
 unit = "disk-tidy"
 
+# 定期ジョブの失敗 (各 repo の job-failure イシュー) を 15 分ごとに Codex (gpt-6.3-astra、reasoning effort low) に
+# 調べさせ、結果をイシューにコメントする (dotops job-failure-dispatch。automation/internal/jobfailure/dispatch.go の先頭、
+# dotfiles:job-failures スキル)。OCI の Claude Code は使わない (2026-12-15 Ama)。
+# GitHub から OCI へ届く道 (鍵を足さないもの) が無いので、15 分ごとに GitHub の検索 1 回で見に行く。
+# gh と Codex のログインを使う (作り直すときは `codex login` もし直す)。
+[bootstrap.linux.systemd.units.job-failure-dispatch]
+description = "Have Codex look into new job-failure issues"
+exec_start = "{{ env.HOME }}/.local/libexec/dotfiles/dotops job-failure-dispatch"
+environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
+working_directory = "{{ env.HOME }}"
+start = false
+wanted_by = []
+
+[bootstrap.linux.systemd.units.job-failure-dispatch-timer]
+description = "Every 15 minutes: job-failure issues"
+on_calendar = "*-*-* *:07,22,37,52:00 Asia/Tokyo"
+unit = "job-failure-dispatch"
+
 # Tunnel rex-oci のレプリカ (config.toml の tasks."mcp-bridge:tunnel")。~/.config/mcp-bridge/ の tunnel.json・tunnel.yml は手で置く。
 # cloudflared は /usr/local/bin (apt)。
 [bootstrap.linux.systemd.units.mcp-bridge-tunnel]
@@ -297,6 +315,8 @@ run = 'exec cloudflared tunnel --no-autoupdate run --token-file "$HOME/.config/t
 # cloudflared もサーバーも Access の JWT (下の AUD) を確かめる。MCP ポータル mcp.amas.dev に上流 pomerado として載せ、
 # ElevenLabs と同じく Codemode からだけ使う (default_disabled)。作り直し方は config/tailnet-relay/README.md の Cloudflare 側。
 # 作り直すとき: `mise run pomerado:build` (gh のログインが要る) のあと bootstrap で unit を入れる。
+# 2026-12-15: 使っていないので常駐を止めた (Ama。片付けは後で)。unit は入れるが起動も有効化もしない。
+# 手で起こすなら `systemctl --user start dev.mise.pomerado`、常駐に戻すなら下の start・wanted_by を消す。
 [tasks."pomerado:build"]
 description = "Clone or update the Pomerado fork and build it"
 run = '''
@@ -352,6 +372,8 @@ exec_start = "/usr/local/bin/mise run pomerado"
 environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
 working_directory = "{{ env.HOME }}"
 restart = "always"
+start = false
+wanted_by = []
 
 # 秘密の控え (cloudflare/machine-secrets)。作り直すのが手間な秘密を Cloudflare Secrets Store に置く。
 # 控える: home-presence の設定を変えたら `mise run secrets:save`。戻す: 作り直したら `mise run secrets:restore`。

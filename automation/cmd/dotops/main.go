@@ -11,8 +11,8 @@ import (
 	"github.com/gw31415/dotfiles/automation/internal/continuation"
 	"github.com/gw31415/dotfiles/automation/internal/disktidy"
 	"github.com/gw31415/dotfiles/automation/internal/dispatch"
-	"github.com/gw31415/dotfiles/automation/internal/homeaudit"
 	"github.com/gw31415/dotfiles/automation/internal/home"
+	"github.com/gw31415/dotfiles/automation/internal/homeaudit"
 	"github.com/gw31415/dotfiles/automation/internal/hooksetup"
 	"github.com/gw31415/dotfiles/automation/internal/jobfailure"
 	"github.com/gw31415/dotfiles/automation/internal/researchdispatch"
@@ -32,21 +32,22 @@ var revision = "unknown"
 
 func main() {
 	os.Exit(dispatch.Run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr, map[string]dispatch.Command{
-		"adhoc-index":        adhocindex.Run,
-		"awake-hook":         awake.Hook,
-		"awake-monitor":      awake.Monitor,
-		"claude-settings":    hooksetup.ClaudeSettings,
-		"agent-worktree":     noInput(agentworktree.Run),
-		"home-audit":         noInput(homeaudit.Run),
-		"continuation-check": continuation.Run,
-		"outcome-check":      continuation.RunOutcome,
-		"disk-tidy":          disktidy.Run,
-		"home":               home.Run,
-		"job-failure-hook":   jobfailure.Hook,
-		"research-dispatch":  researchdispatch.Run,
-		"rex-observe":        noInput(rexobserve.Run),
-		"skills":             skillcatalog.Run,
-		"rex-reap":           noInput(rexreap.Run),
+		"adhoc-index":          adhocindex.Run,
+		"awake-hook":           awake.Hook,
+		"awake-monitor":        awake.Monitor,
+		"claude-settings":      hooksetup.ClaudeSettings,
+		"agent-worktree":       noInput(agentworktree.Run),
+		"home-audit":           noInput(homeaudit.Run),
+		"continuation-check":   continuation.Run,
+		"outcome-check":        continuation.RunOutcome,
+		"disk-tidy":            disktidy.Run,
+		"home":                 home.Run,
+		"job-failure-hook":     jobfailure.Hook,
+		"job-failure-dispatch": jobfailure.Dispatch,
+		"research-dispatch":    researchdispatch.Run,
+		"rex-observe":          noInput(rexobserve.Run),
+		"skills":               skillcatalog.Run,
+		"rex-reap":             noInput(rexreap.Run),
 		"version": func(_ []string, _ io.Reader, stdout, _ io.Writer) int {
 			fmt.Fprintln(stdout, revision)
 			return 0
