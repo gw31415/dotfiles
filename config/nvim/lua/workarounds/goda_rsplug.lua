@@ -214,12 +214,22 @@ function M.rebuild_if_moved(name)
     if changed then write_state(bin, state) end
 end
 
---- 今の世代の rsplug のパッケージ id (pack/_gen/generations/<世代 ID>.json の entries)。
+--- 起動中の世代だけを見る。既定の世代は起動後に切り替わることがある。
 ---@return string[]
 local function current_ids()
     local gen = package.loaded['_rsplug/generation']
     local gid = type(gen) == 'table' and gen.id
     if not gid then return {} end
+    if gen.dir then
+        -- 世代別の opt にはこの世代のリンクしかない。共有ストアの opt は列挙しない。
+        local ids = {}
+        for id in vim.fs.dir(gen.dir .. '/pack/_gen/opt') do
+            if id:match '^%x+$' then ids[#ids + 1] = id end
+        end
+        table.sort(ids)
+        return ids
+    end
+    -- 配布版の opt は全世代のパッケージが同居している。
     local manifest = vim.fn.globpath(vim.o.packpath, 'pack/*/generations/' .. gid .. '.json', true, true)[1]
     if not manifest then return {} end
     local ok, m = pcall(function() return vim.json.decode(table.concat(vim.fn.readfile(manifest), '\n')) end)
@@ -237,7 +247,7 @@ end
 --- パッケージのうち go.mod を持つもの (遅延でまだ読み込んでいないものも)。
 ---
 --- なぜ要るか: g:goda#workspace が無いと、goda.vim は 'runtimepath' に無いプラグインを
---- packpath の pack/*/opt/* (とその隣) から探す。rsplug の pack/_gen/opt には前の世代
+--- packpath の pack/*/opt/* (とその隣) から探す。配布版の pack/_gen/opt には前の世代
 --- (最大64) のパッケージも並ぶので、遅延でまだ読んでいないプラグインは古い世代のもの
 --- (名前順で最初のもの) でビルドされてしまう。これを今の世代だけに絞る。
 --- goda.vim の lua_before で設定する (lib.toml)。世代が分からなければ nil
@@ -250,13 +260,16 @@ function M.workspace()
     local dirs, seen = {}, {}
     local function add(dir)
         dir = vim.fs.normalize(vim.fn.fnamemodify(vim.fn.expand(dir), ':p'))
-        if not seen[dir] and vim.uv.fs_stat(dir .. '/go.mod') then
-            seen[dir] = true
+        if not vim.uv.fs_stat(dir .. '/go.mod') then return end
+        -- packadd が実体を返した場合も世代側のリンクと二重に登録しない。
+        local key = gen.dir and vim.uv.fs_realpath(dir) or dir
+        if not seen[key] then
+            seen[key] = true
             dirs[#dirs + 1] = dir
         end
     end
     for _, dir in ipairs(vim.opt.runtimepath:get()) do add(dir) end
-    for _, id in ipairs(ids) do add(gen.root .. '/pack/_gen/opt/' .. id) end
+    for _, id in ipairs(ids) do add((gen.dir or gen.root) .. '/pack/_gen/opt/' .. id) end
     return dirs
 end
 
@@ -272,8 +285,10 @@ function M.build_stale()
     local ok_all = true
     local cores, plugins = {}, {} -- 読み込む id (goda.vim 本体、設定型プラグイン)
     local names = {}
+    local gen = package.loaded['_rsplug/generation']
     for _, id in ipairs(current_ids()) do
-        local dir = vim.fn.globpath(vim.o.packpath, 'pack/*/opt/' .. id, true, true)[1]
+        local dir = gen.dir and (gen.dir .. '/pack/_gen/opt/' .. id)
+            or vim.fn.globpath(vim.o.packpath, 'pack/*/opt/' .. id, true, true)[1]
         if dir then
             if vim.uv.fs_stat(dir .. '/autoload/goda/configured.vim') then cores[#cores + 1] = id end
             local found = false
@@ -337,15 +352,18 @@ end
 --- 設定モジュールの置き場所 (dotfiles の config/goda-*)。
 local CONFIG_ROOT = vim.fn.expand '~/.config/mise/config'
 
---- 前の作り直しと比べるための印: 今公開されている rsplug の世代と、設定モジュールの
---- Go のソース (go.mod・go.sum・*.go) の場所・大きさ・時刻。中身は比べない (それは
---- build_stale() の仕事で、ここは裏の Neovim を立てるかどうかだけを決める)。
+--- 親では公開先、子では実際に読み込んだ世代を使う。設定モジュールの
+--- Go のソースは場所・大きさ・時刻で比較し、中身の比較は build_stale() に任せる。
+---@param id? string
 ---@return string
-local function signature()
-    local parts = {}
-    local gen = package.loaded['_rsplug/generation']
-    local link = type(gen) == 'table' and gen.root and vim.uv.fs_readlink(gen.root .. '/init.lua')
-    parts[#parts + 1] = 'gen\0' .. (link and vim.fn.fnamemodify(link, ':t:r') or '')
+local function signature(id)
+    if not id then
+        local gen = package.loaded['_rsplug/generation']
+        local link = type(gen) == 'table' and gen.root and vim.uv.fs_readlink(gen.root .. '/init.lua')
+        -- generations/<id>/init.lua と、配布版の generations/<id>.lua。
+        id = link and (link:match('/([^/]+)/init%.lua$') or vim.fn.fnamemodify(link, ':t:r'))
+    end
+    local parts = { 'gen\0' .. (id or '') }
     for _, dir in ipairs(vim.fn.glob(CONFIG_ROOT .. '/goda-*', true, true)) do
         for path, t in vim.fs.dir(dir, { depth = 4, skip = function (d) return d ~= '.git' end }) do
             local name = path:match '[^/]*$'
@@ -399,8 +417,13 @@ local running, pending = false, false
 --- 作り直しの印 (LOCK) を外すのもここ (立てた Neovim が先に閉じても最後まで流れるように)。
 function M._rebuild_child()
     local ok = M.build_stale()
-    if ok and vim.env.GODA_REBUILD_SIG then
-        pcall(vim.fn.writefile, { vim.env.GODA_REBUILD_SIG }, SIG)
+    local gen = package.loaded['_rsplug/generation']
+    if ok and type(gen) == 'table' and gen.id and vim.env.GODA_REBUILD_SIG then
+        -- 起動中に公開先や設定が変わっても、別の世代に完了印を付けない。
+        local valid, actual = pcall(signature, gen.id)
+        if valid and actual == vim.env.GODA_REBUILD_SIG then
+            pcall(vim.fn.writefile, { actual }, SIG)
+        end
     end
     unlock()
     vim.cmd(ok and 'qa!' or 'cq')
@@ -429,7 +452,8 @@ local function rebuild()
         'sh', '-c', 'exec "$0" --headless -c "lua require(\'workarounds.goda_rsplug\')._rebuild_child()" >>"$1" 2>&1',
         vim.v.progpath, LOG,
     }, {
-        env = { GODA_REBUILD_CHILD = '1', GODA_REBUILD_SIG = sig },
+        -- 親の明示指定を引き継ぐと、公開先とは別の世代を作り直してしまう。
+        env = { GODA_REBUILD_CHILD = '1', GODA_REBUILD_SIG = sig, RSPLUG_GENERATION = '' },
         detach = true,
     }, vim.schedule_wrap(function (res)
         running = false

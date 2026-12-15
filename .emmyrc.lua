@@ -6,14 +6,18 @@ local cache_home = os.getenv 'XDG_CACHE_HOME'
 if cache_home == nil or cache_home == '' then
 	cache_home = home ~= nil and home ~= '' and home .. '/.cache' or nil
 end
--- rsplug が ~/.cache/rsplug/pack/_gen/opt/<hash>/lua/ 以下に展開した
--- プラグイン群を library に追加し、require 'plugin-name' を解決する。
--- WORKAROUND: rsplug.nvim#80 までのつなぎ (消し方は config/nvim/lua/workarounds/emmylua_library.lua)。
--- Neovim から起動したときは、その Neovim の世代のディレクトリだけが
--- EMMYLUA_RSPLUG_LIBRARY に ':' 区切りで入る (config/nvim/lua/workarounds/emmylua_library.lua)。
--- 無いときは保持中の全世代が並ぶ opt を丸ごと読む (重い)。
+-- Neovim からは起動した世代を受け取る。単体の Lua では rsplug の入口が返す
+-- メタデータを使い、配布版や読み込み制限のある環境では従来の opt を参照する。
 local rsplug_library = os.getenv 'EMMYLUA_RSPLUG_LIBRARY'
 local rsplug_opt = cache_home ~= nil and cache_home ~= '' and cache_home .. '/rsplug/pack/_gen/opt' or nil
+if (not rsplug_library or rsplug_library == '') and home and home ~= '' and package and require and not vim then
+	-- dofile では RSPLUG_GENERATION が反映されない。探索先もプロジェクト内に広げない。
+	local previous = package.path
+	package.path = home .. '/.cache/?.lua'
+	local ok, generation = pcall(require, 'rsplug.init')
+	package.path = previous
+	if ok and type(generation) == 'table' and generation.dir then rsplug_opt = generation.dir end
+end
 -- cellwidths の templates/*.lua は UTF-8 でないデータファイルのため除外。
 local rsplug_ignore = { '**/cellwidths/templates/*' }
 

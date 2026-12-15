@@ -4,11 +4,13 @@ vim.loader.enable()
 -- 起動前に効かせるものは各 TOML の lua_start、起動後でよいものは lua/init_lazy.lua に置く。
 local rsplug_init = vim.fn.expand '~/.cache/rsplug/init.lua'
 if vim.uv.fs_stat(rsplug_init) then
-    dofile(rsplug_init)
-
-    -- WORKAROUND: rsplug.nvim#80 までのつなぎ。emmylua_ls に今の世代のプラグインだけを読ませる
-    -- (lua/workarounds/emmylua_library.lua)。#80 が入ったら、そのファイルの「消すとき」に従ってこの行も消す
-    require 'workarounds.emmylua_library'.setup()
+    local generation = dofile(rsplug_init)
+    if type(generation) == 'table' and generation.dir then
+        -- 既定の世代が変わっても、この Neovim と同じ世代を言語サーバーに渡す。
+        vim.env.EMMYLUA_RSPLUG_LIBRARY = generation.dir
+    else
+        require 'workarounds.emmylua_library'.setup()
+    end
 else
     vim.notify('rsplug の init.lua がまだ無い。`rsplug` を実行して作る', vim.log.levels.WARN)
 end

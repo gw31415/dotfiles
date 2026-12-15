@@ -1,0 +1,5 @@
+# Mac の手元だけで未リリースの世代形式を試す。通常の Mac と OCI は config.toml の配布版。
+# この版の署名済みバイナリと新しい世代を準備してから miserc.local.toml で
+# env = ["macos", "rsplug-main"] を選ぶ。戻すときは旧世代と環境指定を一緒に戻す。
+[tools]
+"github:gw31415/rsplug.nvim" = { version = "path:~/.local/share/rsplug/ceb8ae5e4186f3b134ca6bc9956b5598ba763862", bin = "rsplug" }
