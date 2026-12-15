@@ -358,8 +358,14 @@ run = "sh oci/mcp-portal/sync.sh"
 description = "ローカルの専用ソケットで Skydive MCP を受け、要求時だけ Mac を起こす"
 run = '''
 set -eu
+# 導入中は両方の入口とも送信を止める。本人向けに配備を確認した後、一度だけ有効にする。
+ready="$HOME/.config/skydive-mcp/ready"
+set -- -standby
+if [ -f "$ready" ] && [ ! -L "$ready" ] && [ "$(stat -c '%u:%a:%s' "$ready")" = "$(id -u):600:6" ] && grep -Fxq ready "$ready"; then
+  set --
+fi
 ip=$(tailscale ip -4 amacbook)
-exec "$HOME/.local/libexec/dotfiles/skydive-mcp" serve -mac "$ip:8932" \
+exec "$HOME/.local/libexec/dotfiles/skydive-mcp" serve "$@" -mac "$ip:8932" \
   -socket "$HOME/.local/state/skydive-mcp/mcp.sock" -identity "$HOME/.config/skydive-mcp" \
   -wake-hook "$HOME/.local/libexec/dotfiles/skydive-wake"
 '''
