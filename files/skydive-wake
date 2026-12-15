@@ -1,0 +1,4 @@
+#!/bin/sh
+# 明示的な送信前に応答が無いか画面が寝ているときだけ、wakepi の受領を確かめる。再疎通は専用の受付で確かめる。
+set -eu
+exec "$HOME/.local/libexec/dotfiles/skydive-mac-rex" --wake-only

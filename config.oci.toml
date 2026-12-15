@@ -181,6 +181,8 @@ GNCARDS_DATA = "{{ env.HOME }}/.local/share/goodnotes-cards/data"
 # OpenAI の Codex CLI (レジストリの codex = aqua:openai/codex)。コーダーの比較用。
 # ログインは手で (★ 認証のやり直し、手順 7)。
 codex = "latest"
+# aqua:openai/tunnel-client は管理機能を含むため runtime 専用配布を選ぶ。https://github.com/openai/tunnel-client/releases/tag/v0.0.23
+"github:openai/tunnel-client" = { version = "0.0.23", matching = "tunnel-client-runtime-v", bin = "tunnel-client-runtime" }
 
 # ログインシェル。fish は mise (aqua) 管理のため、版に依存しない latest の symlink を指す。
 # mise は path の存在を確かめずに chsh するので、先に `mise bootstrap tools` を済ませ、
@@ -351,10 +353,38 @@ description = "Sync the MCP server portal's upstream servers now and show their 
 dir = "{{ env.HOME }}/.config/mise"
 run = "sh oci/mcp-portal/sync.sh"
 
+# ★ 端末の証明書と OpenAI のトンネル専用資格情報は別。作り直しは config/tailnet-relay/README.md。
+[tasks."skydive:gateway"]
+description = "ローカルの専用ソケットで Skydive MCP を受け、要求時だけ Mac を起こす"
+run = '''
+set -eu
+ip=$(tailscale ip -4 amacbook)
+exec "$HOME/.local/libexec/dotfiles/skydive-mcp" serve -mac "$ip:8932" \
+  -socket "$HOME/.local/state/skydive-mcp/mcp.sock" -identity "$HOME/.config/skydive-mcp" \
+  -wake-hook "$HOME/.local/libexec/dotfiles/skydive-wake"
+'''
+
+[bootstrap.linux.systemd.units.skydive-mcp]
+description = "Skydive MCP の受付（専用 Unix ソケットのみ）"
+exec_start = "/usr/local/bin/mise run skydive:gateway"
+environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:{{ env.HOME }}/.local/bin:/usr/local/bin:/usr/bin:/bin" }
+working_directory = "{{ env.HOME }}"
+restart = "always"
+restart_sec = "5"
+
+[bootstrap.linux.systemd.units.skydive-tunnel]
+description = "Skydive 専用の OpenAI Secure MCP Tunnel"
+after = ["dev.mise.skydive-mcp.service"]
+exec_start = "{{ env.HOME }}/.local/libexec/dotfiles/skydive-tunnel"
+environment_file = ["-{{ env.HOME }}/.config/skydive-mcp/tunnel.env"]
+working_directory = "{{ env.HOME }}"
+restart = "on-failure"
+restart_sec = "5"
+
 # バイナリは config.toml の tasks."services:build" が作る。AUD は Access アプリ tailnet-relay のもの。
 [bootstrap.linux.systemd.units.tailnet-relay]
 description = "MCP server that reaches into the tailnet"
-exec_start = "{{ env.HOME }}/.local/libexec/dotfiles/tailnet-relay -local 127.0.0.1:8810 -local-rex oci -wake mac=iwd-homectl:wake-mac -access-team gw31415.cloudflareaccess.com -access-aud cf08f412e7cdadbcaa16f942de68bb81d8f37cfa9da4dba06b0e1b5362560e6a"
+exec_start = "{{ env.HOME }}/.local/libexec/dotfiles/tailnet-relay -local 127.0.0.1:8810 -local-rex oci -skydive-socket {{ env.HOME }}/.local/state/skydive-mcp/mcp.sock -wake mac=iwd-homectl:wake-mac -access-team gw31415.cloudflareaccess.com -access-aud cf08f412e7cdadbcaa16f942de68bb81d8f37cfa9da4dba06b0e1b5362560e6a"
 environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
 working_directory = "{{ env.HOME }}"
 restart = "always"

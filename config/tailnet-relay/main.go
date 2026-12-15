@@ -11,8 +11,8 @@
 // decides who may call it: whoever the policy lets reach the relay's port,
 // and, with -cap, only callers the policy grants that app capability.
 // There is no token. The caller Tailscale sees is the node
-// that forwards the request (the Cloudflare Tunnel replica), so the people
-// behind it are authenticated by the MCP portal in front of that tunnel.
+// that forwards the request. The loopback entrance can instead require
+// Cloudflare Access; only that verified path may dispatch local Skydive tools.
 package main
 
 import (
@@ -198,6 +198,9 @@ func (s *server) handle(ctx context.Context, req request) map[string]any {
 }
 
 func errOrOK(err error) any {
+	if _, private := err.(skydiveFailure); private {
+		return "Skydive request failed"
+	}
 	if err == nil {
 		return "ok"
 	}
@@ -310,6 +313,7 @@ func main() {
 	conf := homeDir(".config", "tailnet-relay")
 	port := flag.Int("port", 8810, "port of the MCP entrance on the relay node")
 	local := flag.String("local", "", "also serve the MCP entrance on this local address (e.g. 127.0.0.1:8810) for a Cloudflare Tunnel; with -access-team and -access-aud, only requests carrying a valid Access token are answered")
+	skydiveSocket := flag.String("skydive-socket", "", "Skydive MCP の専用 Unix ソケット（Access 認証のある手前の入口だけ）")
 	accessTeam := flag.String("access-team", "", "Cloudflare Access team domain (x.cloudflareaccess.com) whose tokens the local entrance requires")
 	accessAud := flag.String("access-aud", "", "AUD tag of the Access application in front of the local entrance")
 	capName := flag.String("cap", "", "app capability the policy must grant a caller, e.g. github.com/gw31415/dotfiles/cap/tailnet-relay (empty: anyone the policy lets reach the port)")
@@ -374,10 +378,11 @@ func main() {
 	}
 	log.Printf("tailnet-relay %s listening on %s:%d (capability %q)", version, strings.TrimSuffix(st.Self.DNSName, "."), *port, *capName)
 	if *local != "" {
-		ls := *s // same tools, but callers are vouched for by Cloudflare Access instead of Tailscale
+		ls := *s
 		switch {
 		case *accessTeam != "" && *accessAud != "":
 			ls.authorize = newAccessVerifier(*accessTeam, *accessAud).authorize
+			ls.tools = append(ls.tools[:len(ls.tools):len(ls.tools)], skydiveTools(*skydiveSocket)...)
 		case *accessTeam == "" && *accessAud == "":
 			ls.authorize = func(r *http.Request) (string, bool) { return "local " + r.RemoteAddr, true }
 		default:

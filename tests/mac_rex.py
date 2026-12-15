@@ -69,6 +69,13 @@ class MacRexTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
                 self.assertEqual(trace, ["probe", "wake"])
 
+    def test_wake_only_never_contacts_rex(self):
+        for mode, code in (("never", 0), ("no-receipt", 1), ("ssh-error", 1)):
+            with self.subTest(mode=mode):
+                result, trace = self.invoke(mode, "--wake-only")
+                self.assertEqual(trace, ["wake"])
+                self.assertEqual(result.returncode, code)
+
     def test_unreachable(self):
         result, trace = self.invoke("never", "run")
         self.assertEqual(result.returncode, 1)

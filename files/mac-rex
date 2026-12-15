@@ -4,8 +4,9 @@ set -eu
 
 case "${1:-}" in
     --display) mode=display; shift ;;
+    --wake-only) mode=receipt; shift ;;
     --check) mode=check; shift ;;
-    '') echo 'usage: mac-rex --display | --check | REX_ARGS...' >&2; exit 2 ;;
+    '') echo 'usage: mac-rex --display | --wake-only | --check | REX_ARGS...' >&2; exit 2 ;;
     *) mode=rex ;;
 esac
 if [ "$mode" != rex ] && [ "$#" -ne 0 ]; then
@@ -28,7 +29,7 @@ probe() {
     timeout --kill-after=1s 6s rex -S mac --autostart=false whoami >/dev/null 2>&1
 }
 
-if [ "$mode" = display ] || ! probe; then
+if [ "$mode" = display ] || [ "$mode" = receipt ] || ! probe; then
     if ! receipt=$(timeout --kill-after=1s 12s ssh -n -o BatchMode=yes -F "$HOME/.ssh/config" iwd-homectl wake-mac); then
         echo 'mac-rex: wakepi の送信に失敗。Mac の操作は未実行' >&2
         exit 1
@@ -38,6 +39,11 @@ if [ "$mode" = display ] || ! probe; then
         exit 1
     fi
 
+    # Skydive など Rex を経由しない利用者は、自分の経路で再疎通を確かめる。
+    if [ "$mode" = receipt ]; then
+        printf '%s\n' 'wake-mac: sent'
+        exit 0
+    fi
     for attempt in 1 2 3; do
         sleep 5
         if probe; then break; fi
