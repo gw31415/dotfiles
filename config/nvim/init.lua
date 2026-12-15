@@ -5,11 +5,10 @@ vim.loader.enable()
 local rsplug_init = vim.fn.expand '~/.cache/rsplug/init.lua'
 if vim.uv.fs_stat(rsplug_init) then
     local generation = dofile(rsplug_init)
-    if type(generation) == 'table' and generation.dir then
-        -- 既定の世代が変わっても、この Neovim と同じ世代を言語サーバーに渡す。
-        vim.env.EMMYLUA_RSPLUG_LIBRARY = generation.dir
-    else
-        require 'workarounds.emmylua_library'.setup()
+    if generation and generation.id then
+        -- 既定が変わっても EmmyLua はこの Neovim の世代を参照する。
+        -- 親の環境を変えると新世代の通知や :restart での切り替えを妨げる。
+        vim.lsp.config('kakehashi', { cmd_env = { RSPLUG_GENERATION = generation.id } })
     end
 else
     vim.notify('rsplug の init.lua がまだ無い。`rsplug` を実行して作る', vim.log.levels.WARN)
