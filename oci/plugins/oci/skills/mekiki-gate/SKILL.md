@@ -29,12 +29,22 @@ mekiki (github.com/sahenjp/mekiki) は、パッケージ名を公式のレジス
 | hook の無い経路 (claude.ai の `rex_exec`、クラウドのセッション) で `npm install`・`pip install`・`cargo install`・`go install`・`gem install` などを打つ | 打つ前に oci で `mekiki hook --command '<そのコマンド>'`。exit 2 なら止める |
 | mise の `[tools]` に `npm:`・`cargo:`・`pipx:`・`go:`・`gem:` を足す、`mise use …` (hook は見ない) | 同じ名前の導入コマンドに直して `mekiki hook --command`。`npm:foo` → `'npm install foo'`、`cargo:foo` → `'cargo install foo'`、`pipx:foo` → `'pipx install foo'`、`go:foo` → `'go install foo'`、`gem:foo` → `'gem install foo'` |
 | package.json・Cargo.toml・pyproject.toml・go.mod などを書き換えて足す | 足す名前を上と同じく `hook --command` で、書いた後に `mekiki audit <そのファイル>` |
-| mise の `github:`・`aqua:`、GitHub から入れるもの | `mekiki verify --repo <owner>/<repo> --json`。`status` が Fail か、`risk_flags` に `typosquatting_suspected`・`known_vulnerabilities`・`target_missing` があれば止める |
+| mise の `github:`・`aqua:`、GitHub から入れるもの | `mekiki verify --repo <owner>/<repo> --json`。`status` が Fail か、`risk_flags` に `typosquatting_suspected`・`known_vulnerabilities`・`target_missing` があれば止める。下記の登録済み Rust workspace だけは実名で再検査する |
 | Homebrew・apt・cask | mekiki は対応していない。いつもどおり出どころを確かめる |
 
 - 止めたものは入れず、理由 (`risk_flags` と detail) を Ama に伝える。止まらなかったものでも、`verify --json` の Warn の項目は一言添える。
 - 名前を推測で作らない。止められた名前を似た綴りに変えて試し続けない。正しい名前は公式のドキュメントで確かめる。
 - 候補を比べて選ぶときは `mekiki:mekiki` の手順 (discover → compare → inspect → verify)。
+
+## 自分の Rust workspace を GitHub で検査するとき
+
+公開元が正確に `https://github.com/gw31415/rsplug.nvim` のときだけ、リポジトリ名を crate 名と誤認した `target_missing` は次で再検査する。URL の別ホスト・転送先・類似名や、パッケージ導入の hook の拒否には使わない。
+
+```sh
+sh ~/.config/mise/oci/plugins/oci/skills/mekiki-gate/scripts/verify-workspace.sh gw31415/rsplug.nvim
+```
+
+対応表にある組だけ、元の誤判定・GitHub の所有者・実際の crate の参照先と勧告を照合する。失敗や情報不足なら停止。成功時も両レポートの Warn は伝える。導入時の検査は別に行う。
 
 ## 止められたとき
 
