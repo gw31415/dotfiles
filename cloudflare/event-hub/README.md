@@ -22,7 +22,7 @@ MCP Events (`io.modelcontextprotocol/events`) のハブ。出し手が `events_p
 | `src/index.ts`, `cloudflare.config.ts` | Worker の組み立てと束縛 (events.amas.dev) |
 
 秘密 (持ち主のメール、Access アプリの audience) はコードに書かず、Worker の secret に置く:
-`ACCESS_OWNER_EMAIL`・`ACCESS_AUD_PORTAL`・`ACCESS_AUD_CHATGPT`。
+`ACCESS_OWNER_EMAIL`・`ACCESS_AUD_PORTAL`・`ACCESS_AUD_CHATGPT`・`ACCESS_AUD_APPROVE`。
 
 ## イベントの種類
 
@@ -30,10 +30,27 @@ MCP Events (`io.modelcontextprotocol/events`) のハブ。出し手が `events_p
 | --- | --- | --- |
 | `design.instructions.updated` | portal | dots の設計の Doc が変わった (`docId`・`kind` fix/feedback・`revision`・`changedAt`) |
 | `routine.run.finished` | portal | 定期タスクが 1 回終わった (`routine`・`result`・`finishedAt`) |
+| `dots.task.requested` | portal (dots 宛て、Ama の承認が要る) | dots への作業の依頼 (`title`・`body`、ハブが `requestId`・`requestedAt` を足す) |
 | `hub.canary` | ハブ / portal (ハブ宛て) | 試しの合図。遅れを測る。dots は 12/16 の計測の後は購読できない |
 | `hub.alert.opened` / `hub.alert.closed` | ハブ | 自己点検の異常が出た / 直った |
 
 data は種類ごとの payloadSchema に合うものだけを受け付け、自由文は持たせない (受け手への指示を運ばない)。
+
+## 承認が要る種類 (dots への依頼)
+
+`dots.task.requested` は中身が dots への依頼文なので、ポータルにつながるどの道具が出しても、そのままでは届けない。
+`events_publish` は `{held: true, requestId, approveUrl}` を返して承認待ちに置き、Ama が
+`https://events.amas.dev/approve/` (Access のアプリ「Event Hub (承認)」、ブラウザでログイン、15 分、
+クッキーは SameSite=Strict) で中身を読んで「承認して届ける」を押したときに届ける。却下か 24 時間で捨てる。
+出し手ごとの承認待ちは 10 件まで。承認は MCP の入口からはできない。
+
+出し方 (ポータル経由):
+
+```json
+{"name": "dots.task.requested", "to": "dots", "data": {"title": "短い題", "body": "依頼の本文"}}
+```
+
+承認待ちの一覧は `https://events.amas.dev/approve/`、`events_status` の `waitingApproval` にも出る。
 
 ## 届け方
 

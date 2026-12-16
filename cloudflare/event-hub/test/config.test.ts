@@ -21,6 +21,8 @@ test("paths, audiences and names are unique; dots can read what portal publishes
     if (r.to && !r.to.includes("dots")) continue;
     assert.ok(dots.canRead.includes(r.name), r.name);
   }
+  // dots への依頼は Ama の承認が要る。
+  assert.equal(config.eventTypes.find((t) => t.name === "dots.task.requested")?.approval, true);
   // 12/16 の計測が終わったので、dots は試しの合図を購読できない。
   assert.ok(!dots.canRead.includes("hub.canary"));
   assert.ok(dots.limits);

@@ -5,6 +5,7 @@ import { Hub, type Transport } from "./core.ts";
 import { handleMessage } from "./mcp.ts";
 import { verifyAccessJwt } from "./access.ts";
 import { wellKnown } from "./discovery.ts";
+import { approvalPage, type PageResult } from "./approve.ts";
 import type { HubConfig } from "./types.ts";
 
 export interface HubEnv {
@@ -29,6 +30,11 @@ export abstract class HubObjectBase extends DurableObject {
   }
   async rpc(principal: string, msg: unknown, headers: [string, string][]): Promise<unknown | null> {
     const res = await handleMessage(this.h, principal, msg as never, new Headers(headers));
+    await this.arm();
+    return res;
+  }
+  async approval(method: string, rest: string, form: string | null, sameOrigin: boolean): Promise<PageResult> {
+    const res = approvalPage(this.h, method, rest, form === null ? null : new URLSearchParams(form), sameOrigin);
     await this.arm();
     return res;
   }
@@ -60,6 +66,22 @@ export function createWorker(config: HubConfig): ExportedHandler<HubEnv> {
       if (request.method === "GET" && url.pathname.startsWith("/.well-known/")) {
         const doc = await wellKnown(url, config);
         if (doc) return doc;
+      }
+      const ap = config.approval;
+      if (ap && (url.pathname === ap.path || url.pathname.startsWith(ap.path))) {
+        const audience = env[ap.audienceEnv], owner = env[config.ownerEmailEnv];
+        if (typeof audience !== "string" || !audience || typeof owner !== "string" || !owner) return json({ error: "not configured" }, 503);
+        const claims = await verifyAccessJwt(request.headers.get("cf-access-jwt-assertion"), config.accessTeamDomain, owner);
+        if (!claims || !claims.aud.includes(audience)) return new Response("unauthorized", { status: 401 });
+        if (request.method !== "GET" && request.method !== "POST") return new Response(null, { status: 405, headers: { allow: "GET, POST" } });
+        const form = request.method === "POST" ? (await request.text()).slice(0, 4096) : null;
+        const sameOrigin = request.headers.get("origin") === url.origin;
+        const stub = env.HUB.get(env.HUB.idFromName("hub"));
+        const page = await stub.approval(request.method, url.pathname.slice(ap.path.length), form, sameOrigin);
+        return new Response(page.html, { status: page.status, headers: {
+          "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-frame-options": "DENY",
+          "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'",
+        } });
       }
       const principal = config.principals.find((p) => p.path === url.pathname);
       if (!principal) return json({ error: "not found" }, 404);

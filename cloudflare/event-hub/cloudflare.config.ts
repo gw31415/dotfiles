@@ -3,7 +3,8 @@ import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 
 // MCP Events のハブ。events.amas.dev の /mcp (ポータル用) と /chatgpt/mcp (ChatGPT 用) は
 // それぞれ Cloudflare Access の self-hosted アプリ (managed OAuth) で守る (README)。
-// secret: ACCESS_OWNER_EMAIL・ACCESS_AUD_PORTAL・ACCESS_AUD_CHATGPT (cf で入れ、ここには書かない)。
+// /approve/ (承認のページ) はブラウザでログインする Access アプリで守る。
+// secret: ACCESS_OWNER_EMAIL・ACCESS_AUD_PORTAL・ACCESS_AUD_CHATGPT・ACCESS_AUD_APPROVE (cf で入れ、ここには書かない)。
 export default defineConfig({
   worker: {
     name: "event-hub",
@@ -20,6 +21,7 @@ export default defineConfig({
       ACCESS_OWNER_EMAIL: bindings.secret(),
       ACCESS_AUD_PORTAL: bindings.secret(),
       ACCESS_AUD_CHATGPT: bindings.secret(),
+      ACCESS_AUD_APPROVE: bindings.secret(),
     },
   },
 });

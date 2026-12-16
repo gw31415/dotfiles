@@ -17,6 +17,25 @@ export interface EventType {
   alert?: boolean;
   /** 宛先 (to) の扱い。既定は optional。 */
   to?: "forbidden" | "optional" | "required";
+  /**
+   * 持ち主の承認が要る種類。出し手が出しても承認待ちに置き、持ち主が承認のページで承認したときに届ける。
+   * 届ける data にはハブが requestId と requestedAt を足す (payloadSchema に書いておく。出し手は渡さない)。
+   */
+  approval?: boolean;
+}
+
+/** 承認のページ (HubConfig.approval)。 */
+export interface ApprovalConfig {
+  /** ページの道 ("/approve/")。Access のアプリをこの道に置き、持ち主がブラウザで入る。 */
+  path: string;
+  /** その Access アプリの audience を入れた環境変数の名前。 */
+  audienceEnv: string;
+  /** ページの URL の頭 (https://<host>/approve/)。出し手に返す approveUrl になる。 */
+  baseUrl: string;
+  /** 承認されないまま捨てるまでの長さ。 */
+  ttlMs: number;
+  /** 出し手ごとの承認待ちの上限。 */
+  maxPending: number;
 }
 
 /** 受け手ごとの送る量の上限 (トークンバケツと 1 日の上限)。 */
@@ -69,6 +88,8 @@ export interface HubConfig {
   ownerEmailEnv: string;
   eventTypes: EventType[];
   principals: Principal[];
+  /** approval の種類があるときに要る。 */
+  approval?: ApprovalConfig;
   /** webhook の宛先として許すホスト。"*.example.com" で下のホストすべて。 */
   callbackHosts: string[];
   /** 日付の境目と期限の時刻帯 (分)。 */
