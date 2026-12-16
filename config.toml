@@ -262,48 +262,6 @@ build neoskkd config/goda-skk 1 github.com/gw31415/neoskkd/cmd/neoskkd || failed
 [ -z "$failed" ] || { echo "services:build: ビルド・配置・起動に失敗:$failed" >&2; exit 1; }
 '''
 
-# Skydive 本体は必要なときだけ Mac で起こす。常駐するのは専用の受付だけ。
-# 両端で利用者の checkout の絶対パスを渡す。秘密や配布先は dotfiles に含めない。
-[tasks."skydive:build"]
-description = "指定したソースから Skydive の受付をビルドして配置する（Mac は Developer ID で署名）"
-dir = "{{ env.HOME }}/.config/mise"
-run = '''
-#!/bin/sh
-set -eu
-. ./automation/libexec.sh
-if [ "${1:-}" = -- ]; then shift; fi
-[ "$#" = 1 ] || { echo "使い方: mise run skydive:build /path/to/skydive-mcp" >&2; exit 2; }
-src=$1
-case "$src" in /*) ;; *) echo '絶対パスを指定してください' >&2; exit 2;; esac
-grep -Eq '^module [^[:space:]]+/skydive-mcp$' "$src/go.mod" || exit 2
-tmp=$(mktemp -d "$dest/.skydive.XXXXXXXX")
-trap 'rm -rf "$tmp"' EXIT
-bin="$tmp/skydive-mcp"
-case "$platform" in Darwin) cgo=1 ;; Linux) cgo=0 ;; *) exit 2 ;; esac
-# go.mod の最低版を mise が自動導入し、共通ロックを書き換えるのを避ける。
-go_bin=$(mise which go)
-(cd "$src" && GOTOOLCHAIN=local GOWORK=off CGO_ENABLED=$cgo GOTMPDIR="$tmp" "$go_bin" build -mod=readonly -trimpath -o "$bin" .)
-if [ "$platform" = Darwin ]; then
-  identity=${DOTOPS_CODESIGN_IDENTITY:-Developer ID Application}
-  case "$identity" in -|'') exit 2 ;; esac
-  /usr/bin/codesign --force --sign "$identity" --identifier dev.amas.skydive-mcp --options runtime --timestamp=none "$bin"
-  /usr/bin/codesign --verify --strict "-R=anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists" "$bin"
-fi
-"$bin" version
-if [ "$platform" = Linux ]; then
-  # Git は実行属性しか記録しない。共同書き込み可の umask でも専用フックを 0700 に固定する。
-  install -m 700 ./files/mac-rex "$tmp/skydive-mac-rex"
-  install -m 700 ./files/skydive-wake "$tmp/skydive-wake"
-  install -m 700 ./files/skydive-tunnel "$tmp/skydive-tunnel"
-  for hook in skydive-mac-rex skydive-wake skydive-tunnel; do
-    [ ! -L "$dest/$hook" ] && [ ! -d "$dest/$hook" ] || exit 2
-    mv -f "$tmp/$hook" "$dest/$hook"
-  done
-fi
-[ ! -L "$dest/skydive-mcp" ] && [ ! -d "$dest/skydive-mcp" ] || exit 2
-mv -f "$bin" "$dest/skydive-mcp"
-'''
-
 # mise が Go を導入した後にだけビルドする。稼働時は OS が dotops を直接呼ぶ。
 [tasks."automation:install"]
 description = "Build and install the private host automation binary"

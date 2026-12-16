@@ -34,23 +34,3 @@ checksum = "sha256:5cd7fc4752b7f9043fcbbf006ebe3bc733c7171ee5cdbf116fd43df1949b9
 checksum_source = "mise-versions"
 url = "https://github.com/openai/codex/releases/download/rust-v0.177.3/codex-package-aarch64-apple-darwin.tar.gz"
 url_api = "https://api.github.com/repos/openai/codex/releases/assets/867707702"
-
-[[tools."github:openai/tunnel-client"]]
-version = "0.0.23"
-backend = "github:openai/tunnel-client"
-specifiers = ["0.0.23"]
-
-[tools."github:openai/tunnel-client".options]
-matching = "tunnel-client-runtime-v"
-
-[tools."github:openai/tunnel-client"."platforms.linux-arm64"]
-checksum = "sha256:ce2dd7b6b1a33ec09fdd6ea44879ed86ed1ff7170dc24f3b3ac7f31134e84fff"
-url = "https://github.com/openai/tunnel-client/releases/download/v0.0.23/tunnel-client-runtime-v0.0.23-linux-arm64.zip"
-url_api = "https://api.github.com/repos/openai/tunnel-client/releases/assets/866662666"
-provenance = "github-attestations"
-
-[tools."github:openai/tunnel-client"."platforms.macos-arm64"]
-checksum = "sha256:5fb7d5e74b655c7223e7f42e8ed3eea2e3544be98bfff4b4dddcd3848df4f870"
-url = "https://github.com/openai/tunnel-client/releases/download/v0.0.23/tunnel-client-runtime-v0.0.23-darwin-arm64.zip"
-url_api = "https://api.github.com/repos/openai/tunnel-client/releases/assets/866662668"
-provenance = "github-attestations"

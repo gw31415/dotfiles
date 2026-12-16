@@ -81,18 +81,3 @@ relay ノードはタグを持たず、Ama のログインのノード (Rex サ�
 ## ビルド
 
 `CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" .`。Pi Zero W (ARMv6) 向けは `GOOS=linux GOARCH=arm GOARM=6`。tsnet を含むので 20〜30MB、常駐の RSS は 30MB ほど。
-
-## Skydive を要求時だけ使う
-
-`mcp.amas.dev` は既存の `tailnet-relay` 上流のうち、Cloudflare Access の JWT を確かめる入口だけに `skydive_send`・`skydive_status`・`skydive_stop` を加える。relay 自身の tailnet 側や Access の無い入口には出さない。OpenAI の [Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels) は同じ専用 Unix ソケットに届くもう一つの入口。Cloudflare Tunnel と別物で、片方をもう片方に中継しない。
-
-1. 両端で利用者の `skydive-mcp` の checkout を用意し、`mise run skydive:build /絶対パス/skydive-mcp`。Mac は Developer ID Application で署名し、OCI には起床専用フックとその呼び先も 0700 で配置する。★ ChatGPT で Skydive の初期設定を済ませ、テキスト入力モードにしてマイク権限はオフにする。手で起動した Skydive は Dock から終了しておく。
-   - macOS 27.3 以降は「システム設定 → プライバシーとセキュリティ → [システムとアプリの保護の上書き](https://support.apple.com/ja-jp/149699)」の「＋」で署名済みの受付を選び、「アプリを選択」で **Skydive だけ**を指定する。Mac 全体の保護は上書きしない。27.3 より前は「アクセシビリティ」を使う。
-   - 受付（0.2.2 以降）を手順 4 で起動後、必要ならロック解除済みの Mac で `launchctl kill SIGUSR1 "gui/$(id -u)/dev.mise.skydive-mcp"` を一度実行する。常駐中の受付から限定的な許可を求めるだけで、許可は本人が行う。ダイアログが出ない場合は上記「＋」の「最近の要求」を確認する。ターミナルと常駐側の許可は違うことがあるため、手順 5 の `skydive_status` で再確認する。
-2. ★ Mac では `role=mac`、OCI では `role=gateway` として、一度だけそれぞれ `~/.local/libexec/dotfiles/skydive-mcp pair -role "$role" -identity "$HOME/.config/skydive-mcp"`。`identity.crt` だけを相手側の同じディレクトリに `peer.crt` の名前で渡す。秘密鍵は生成した端末から出さない。証明書の期限切れ・紛失時は再ペアリング。Tailscale 内の他のノードからも受付に接続できるため、Mac で要求を通す相手をペアの OCI だけに絞る。
-3. ★ OCI に `install -d -m 700 "$HOME/.local/state/skydive-mcp"`。OpenAI で個人のワークスペースに限定した専用トンネルを用意し、`~/.config/skydive-mcp/tunnel.env`（0600）に `CONTROL_PLANE_TUNNEL_ID` と `CONTROL_PLANE_API_KEY` を置く。キーはトンネルの Read・Use だけ。値はログにも Git にも残さない。
-4. 先に新しい `tailnet-relay` を配置する。新しい引数を旧バイナリで読み込むと共用経路も起動できない。進行中の作業がないときに `mise bootstrap` で Mac の `skydive-mcp`、OCI の `skydive-mcp` と `skydive-tunnel` を反映。資格情報が未配置の間はトンネルだけ休止する。配置後に `systemctl --user restart dev.mise.skydive-tunnel`。OCI の実行用クライアントは [公式の管理 UI なし版](https://github.com/openai/tunnel-client/releases/tag/v0.0.23)。`systemctl --user is-active dev.mise.tailnet-relay` で確認する。`mise run mcp:sync tailnet-relay` で一覧を更新する。
-5. `curl --unix-socket "$HOME/.local/state/skydive-mcp/health.sock" http://localhost/readyz` はトンネル自体の準備のみを確かめる。★ [ChatGPT のカスタム MCP](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels#connect-from-chatgpt) で接続方法に Tunnel を選び、選択済みのワークスペースと同じトンネルを紐付ける。ポータル・トンネル両入口の `skydive_status` は個別に確認する。一覧取得・状態確認・終了では Mac を起こさない。送信時にスリープ中か応答がなければ `files/mac-rex --wake-only` で wakepi の受領を確かめ、短く待って Skydive の専用経路から直接 Mac の準備状態を調べる。Rex の起動は不要。画面ロックは解除しない。最終送信後は既定 30 秒（5–120 秒）で終了し、同じ依頼への追記は `continue_from` に最新の `request_id` を付ければ同じプロセスを使う。起動からの上限は合計 300 秒。作業が済んだら `skydive_stop` に最新の `request_id` を渡して早めに閉じる。
-6. `submitted` は送信操作だけを示す。`skydive_status` に `request_id` を渡し、必ず依頼先の実際の状態を別途確認する。`expect_frontmost` で確認できるのは指定したアプリへの前面切替だけで、他の処理の成功は証明しない。本人確認、上限、期限切れ、応答不明なら再送しない。Mac の `~/.local/state/skydive-mcp/receipts` は依頼 ID のハッシュと受付状態だけを持ち、再起動後の二重実行を防ぐ。
-
-7. 導入中は `-standby` で両方の入口からの送信を、起床要求や Mac への接続より先に拒否する。起動中の受付の `skydive_status` には `standby: true` が付く。公開範囲・Mac の準備・トンネルの疎通を確認したら、OCI の `~/.config/skydive-mcp/ready` に `ready` と改行だけを本人所有、0600 で一度置き、`systemctl --user restart dev.mise.skydive-mcp` で切り替える。以後の操作で毎回ファイルを作る必要はない。このファイルを取り除いて同じ受付を再起動すれば休止に戻る。ファイルを置いても共有ポータルの権限は変わらない。

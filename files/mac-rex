@@ -39,7 +39,7 @@ if [ "$mode" = display ] || [ "$mode" = receipt ] || ! probe; then
         exit 1
     fi
 
-    # Skydive など Rex を経由しない利用者は、自分の経路で再疎通を確かめる。
+    # Rex を経由しない利用側は、自分の経路で再疎通を確かめる。
     if [ "$mode" = receipt ]; then
         printf '%s\n' 'wake-mac: sent'
         exit 0
