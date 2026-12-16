@@ -125,6 +125,13 @@ ssh -F ~/.ssh/config iwd-homectl wake-mac      # 成功すると wake-mac: sent
 - `ssh: …` で失敗したら、Pi が Tailscale に出ていない。ユーザーに伝えて止める。
 - `agent-gate: … は使えない` は、許可されていないコマンド。別の手段を探さず、ユーザーに伝える。
 
+### Pi を再構築した後に Hue を復旧する
+
+1. `lamp status` が **`Hue 電球 lamp (…) が見つからない`（終了コード 1）** を返したら、壁スイッチがオンの状態で `lamp discover` を実行する。0 台なら電源と Bluetooth の到達範囲を確認する。復元設定と同じアドレスが出るならアドレスは書き換えず、Pi 側のペアリング状態を確認する。
+2. 復元設定と異なるアドレスが出たら、本人の確認か対象だけを消灯・再点灯したときの検出差で、目的の電球だと特定する。複数の候補から推測で選ばない。Hue アプリの「検出可能にする」を押して閉じた直後に、Pi の管理接続で `bluetoothctl --agent NoInputNoOutput` を開く。そこで `default-agent`、`scan on`、対象が表示されたら `pair <検出したアドレス>`、`info <検出したアドレス>` の順に実行する。 `Paired: yes` と `Bonded: yes` が揃うまで設定は変更しない。`AuthenticationFailed` の場合は検出可能にした直後に再試行する。既存のペアリングや電球の初期化は行わない。
+3. アドレスが変わった場合だけ、Pi の `/home/agent/.config/homectl/homectl.json` の `hue.lights.lamp` をペアリング済みのアドレスに更新する。他の設定とファイルの所有者・権限は変えない。設定には秘密情報も含まれるので、ファイル全体や実機のアドレスを Git やチャットに貼らない。
+4. `iwd-homectl` 経由の `lamp status` が終了コード 0 で `power` と `brightness` を返せば復旧完了。確認のためだけに電源や明るさを変えない。
+
 ## ニトリのシーリングライト (mainlight、Smart Life / Tuya)
 
 Smart Life アプリ (Tuya) の照明を LAN 内で操作する。1 回 10–20 秒かかる。`Connection reset` などで失敗したら 1 回だけやり直し、それでも失敗したらユーザーに伝えて止める。
