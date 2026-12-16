@@ -1,0 +1,83 @@
+# event-hub
+
+MCP Events (`io.modelcontextprotocol/events`) のハブ。出し手が `events_publish` で出したイベントを、
+購読している受け手 (ChatGPT の dots など) の webhook へ、署名を付けてすぐに届ける。
+
+- 入口: `https://events.amas.dev/mcp` (mcp.amas.dev のポータル経由。Claude の定期タスク・Duet・Muse)
+  と `https://events.amas.dev/chatgpt/mcp` (ChatGPT のコネクタ)。どちらも Cloudflare Access の
+  self-hosted アプリ (managed OAuth) で守り、Worker は `Cf-Access-Jwt-Assertion` の JWT
+  (発行元・期限・持ち主のメール・アプリの audience) を確かめる。
+- 状態は Durable Object 1 つの SQLite に置く。届けるのは Durable Object の alarm。
+- 10 分ごとの cron で自己点検し、結果を KV (`HEALTH` の `health`) に置く。OCI のタイマーがそれを読み、
+  異常を dotfiles の job-failure の issue にする。
+
+## 分け方
+
+| 場所 | 中身 |
+| --- | --- |
+| `hub/` | 汎用の本体。個人や環境に依存する値を持たない (ドメイン・メール・受け手は設定から受け取る) |
+| `src/config.ts` | Ama の環境の設定: 種類、受け手 (portal・dots)、上限、期限、受け口のホスト |
+| `src/index.ts`, `cloudflare.config.ts` | Worker の組み立てと束縛 (events.amas.dev) |
+
+秘密 (持ち主のメール、Access アプリの audience) はコードに書かず、Worker の secret に置く:
+`ACCESS_OWNER_EMAIL`・`ACCESS_AUD_PORTAL`・`ACCESS_AUD_CHATGPT`。
+
+## イベントの種類
+
+| name | 出し手 | 中身 |
+| --- | --- | --- |
+| `design.instructions.updated` | portal | dots の設計の Doc が変わった (`docId`・`kind` fix/feedback・`revision`・`changedAt`) |
+| `routine.run.finished` | portal | 定期タスクが 1 回終わった (`routine`・`result`・`finishedAt`) |
+| `hub.canary` | ハブ / portal (dots 宛て) | 試しの合図。遅れを測る |
+| `hub.alert.opened` / `hub.alert.closed` | ハブ | 自己点検の異常が出た / 直った |
+
+data は種類ごとの payloadSchema に合うものだけを受け付け、自由文は持たせない (受け手への指示を運ばない)。
+
+## 届け方
+
+- 1 件ずつ POST する (`{eventId, name, timestamp, data, cursor}`)。ヘッダは `webhook-id`・`webhook-timestamp`・
+  `webhook-signature` (`v1,` + HMAC-SHA256)・`x-mcp-subscription-id`。ChatGPT (`profile: "openai"`) は
+  `webhook-id` = `eventId`、それ以外は再送でも同じ `msg_` の id。
+- 続けて来たときは、前に送ってから 5 秒たつまで待って、たまった分を続けて送る (ChatGPT は届いた件を自分で
+  1 回の実行にまとめる)。1 通に詰めるのは仕様に無いのでしない。
+- 上限は暴走したときだけ当たる量: dots は 10 件まで続けて、そのあと 1 分に 1 件、1 日 300 件 (警報は別に 50 件)。
+- 失敗は 30 秒・2 分・10 分・1 時間・6 時間の間隔で再送。410 は購読を消し、413 はその件を飛ばす。
+- 同じ Doc の同じ kind が 60 秒以内に重なったら、まだ届けていない古いほうを捨てる。
+- 自分が出したイベントは自分に届けない。
+
+## 自己点検 (警報)
+
+ハブ自身宛ての `hub.canary` を 1 時間ごとに流し、署名の確認まで通るかを見るほか、次を異常とする:
+alarm の停止、30 分を超える配信の失敗、1 時間を超える未配信、上限に当たった日、
+`dots-design-check` の `routine.run.finished` が 03:00-04:30 (JST) に来ない日 (12/17 から)、
+一度できた dots の `design.instructions.updated` の購読が無くなったとき。
+
+## 動かす
+
+テスト (Node 22 以降、型を外して直接走らせる):
+
+```sh
+node --test test/*.test.ts
+```
+
+型の検査・ビルド・デプロイ (OCI で):
+
+```sh
+npm install
+npm run typecheck
+npm run build
+npm run deploy
+```
+
+secret を入れる:
+
+```sh
+cf workers secrets put event-hub ACCESS_OWNER_EMAIL
+cf workers secrets put event-hub ACCESS_AUD_PORTAL
+cf workers secrets put event-hub ACCESS_AUD_CHATGPT
+```
+
+## 使う
+
+- Claude (ポータル経由) から: `events_publish` で出す、`events_status` で購読・警報・自己点検の時刻を読む。
+- ChatGPT から: コネクタに `https://events.amas.dev/chatgpt/mcp` を足すと、dots が種類を選んで購読できる。
