@@ -7,6 +7,8 @@ MCP Events (`io.modelcontextprotocol/events`) のハブ。出し手が `events_p
   と `https://events.amas.dev/chatgpt/mcp` (ChatGPT のコネクタ)。どちらも Cloudflare Access の
   self-hosted アプリ (managed OAuth) で守り、Worker は `Cf-Access-Jwt-Assertion` の JWT
   (発行元・期限・持ち主のメール・アプリの audience) を確かめる。
+- 入口の道ごとにアプリを分けたので Access は `/.well-known/` を受け持たない。OAuth の発見用の文書
+  (保護される資源の文書と Access の認可サーバーの文書の写し) は Worker が返す (`hub/discovery.ts`)。
 - 状態は Durable Object 1 つの SQLite に置く。届けるのは Durable Object の alarm。
 - 10 分ごとの cron で自己点検し、結果を KV (`HEALTH` の `health`) に置く。OCI のタイマーがそれを読み、
   異常を dotfiles の job-failure の issue にする。

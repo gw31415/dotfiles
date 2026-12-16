@@ -4,6 +4,7 @@ import { DurableObject } from "cloudflare:workers";
 import { Hub, type Transport } from "./core.ts";
 import { handleMessage } from "./mcp.ts";
 import { verifyAccessJwt } from "./access.ts";
+import { wellKnown } from "./discovery.ts";
 import type { HubConfig } from "./types.ts";
 
 export interface HubEnv {
@@ -56,6 +57,10 @@ export function createWorker(config: HubConfig): ExportedHandler<HubEnv> {
   return {
     async fetch(request, env) {
       const url = new URL(request.url);
+      if (request.method === "GET" && url.pathname.startsWith("/.well-known/")) {
+        const doc = await wellKnown(url, config);
+        if (doc) return doc;
+      }
       const principal = config.principals.find((p) => p.path === url.pathname);
       if (!principal) return json({ error: "not found" }, 404);
       if (request.method !== "POST") return json({ error: "POST only" }, 405, { allow: "POST" });
