@@ -1,0 +1,8 @@
+{
+  "name": "@google/genai",
+  "version": "0.0.0-glm-hub-stub",
+  "description": "pi-ai の Google の部品の代わりの空き箱。glm-hub は GLM (zai) しか使わず、pi-ai はこれを Google のモデルを選んだときにだけ読む。本物の依存 (google-auth-library・gaxios など) を入れないために置く",
+  "type": "module",
+  "main": "index.js",
+  "exports": { ".": "./index.js" }
+}

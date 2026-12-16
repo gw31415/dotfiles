@@ -69,6 +69,9 @@ GLM は大きな直しを一度で通せないので、依頼は小さく区切�
 OCI の `~/.local/state/glm-hub/sessions/` に requestId の名前で残る。Z.AI の上限で止まったら `result: failed`・
 `reason: limit`・`resetAt` (解ける時刻) が返り、やり直しはしない。受け手は oci/glm-hub (config.oci.toml の `glm-hub`)。
 GLM の種類は dots には見せない。
+受け手の依存の `@google/genai` は空き箱 (oci/glm-hub/stubs) に差し替えている。pi が Google のモデルにだけ使う部品で、
+その先の `gaxios`・`buffer-equal-constant-time`・`node-domexception` が mekiki に止められたため。GLM だけなら読まれない
+(`npm ls` はこの差し替えを invalid と出すが、`npm ci` と動きには障らない)。
 
 ## 届け方
 
