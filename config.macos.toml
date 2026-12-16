@@ -575,7 +575,7 @@ throttle_interval = 30
 stdout_path = "~/Library/Logs/chrome-mcp.log"
 stderr_path = "~/Library/Logs/chrome-mcp.log"
 
-# ★ 署名済みの受付に「アクセシビリティ」を許可する。Skydive の初期設定は本人が行う。
+# ★ 本人が初期設定し、macOS 27.3 以降は署名済みの受付に Skydive だけの操作を許可する。
 # 端末ごとに pair を一度だけ行い、公開証明書だけ交換する。手順は config/tailnet-relay/README.md。
 [tasks."skydive:mac"]
 description = "接続を許可したゲートウェイからの要求だけを受ける（Skydive は起動しない）"
