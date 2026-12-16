@@ -60,22 +60,35 @@ alarm の停止、30 分を超える配信の失敗、1 時間を超える未配
 node --test test/*.test.ts
 ```
 
-型の検査・ビルド・デプロイ (OCI で):
+型の検査・ビルド・デプロイ (OCI で。Cloudflare のアカウントが 2 つあるので `CLOUDFLARE_ACCOUNT_ID` を付ける):
 
 ```sh
 npm install
 npm run typecheck
 npm run build
-npm run deploy
+CLOUDFLARE_ACCOUNT_ID=<アカウント> npm run deploy
 ```
 
-secret を入れる:
+secret: 新しい Worker は secret が揃わないとデプロイできないので、初回と値を変えるときは
+`KEY=値` の行を並べた一時ファイル (umask 077) を渡し、デプロイの後で消す。値はコマンド行に書かない。
 
 ```sh
-cf workers secrets put event-hub ACCESS_OWNER_EMAIL
-cf workers secrets put event-hub ACCESS_AUD_PORTAL
-cf workers secrets put event-hub ACCESS_AUD_CHATGPT
+CLOUDFLARE_ACCOUNT_ID=<アカウント> npx cf deploy --secrets-file <一時ファイル>
 ```
+
+Access のアプリ (Zero Trust → Access controls → Applications):
+
+| アプリ | 道 | 使うところ |
+| --- | --- | --- |
+| Event Hub (portal) | `events.amas.dev/mcp` | ポータル (mcp.amas.dev) のコールバックだけ通す |
+| Event Hub (ChatGPT) | `events.amas.dev/chatgpt/mcp` | `https://chatgpt.com/connector/oauth/*` だけ通す |
+
+ポータルには upstream `event-hub` として足してある (Access の Event Hub MCP アプリ)。初回は
+ダッシュボードの AI controls で `Event Hub` の「Re-authenticate server」を一度押す。
+
+OCI の見張り: systemd の `dev.mise.event-hub-health-timer` が 15 分ごとに `dotops event-hub-health` を動かし、
+KV の `health` を読む (automation/internal/hubhealth)。2 回続けて読めない、点検が 30 分止まっている、
+問題があるときは dotfiles に issue「定期ジョブの失敗: event-hub / ハブの見張り」を開き、直れば閉じる。
 
 ## 使う
 

@@ -14,6 +14,7 @@ import (
 	"github.com/gw31415/dotfiles/automation/internal/home"
 	"github.com/gw31415/dotfiles/automation/internal/homeaudit"
 	"github.com/gw31415/dotfiles/automation/internal/hooksetup"
+	"github.com/gw31415/dotfiles/automation/internal/hubhealth"
 	"github.com/gw31415/dotfiles/automation/internal/jobfailure"
 	"github.com/gw31415/dotfiles/automation/internal/researchdispatch"
 	"github.com/gw31415/dotfiles/automation/internal/rexobserve"
@@ -41,6 +42,7 @@ func main() {
 		"continuation-check":   continuation.Run,
 		"outcome-check":        continuation.RunOutcome,
 		"disk-tidy":            disktidy.Run,
+		"event-hub-health":     hubhealth.Run,
 		"home":                 home.Run,
 		"job-failure-hook":     jobfailure.Hook,
 		"job-failure-dispatch": jobfailure.Dispatch,

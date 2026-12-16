@@ -255,6 +255,22 @@ description = "Every hour: tidy the disk"
 on_calendar = "*-*-* *:43:00"
 unit = "disk-tidy"
 
+# MCP Events のハブ (cloudflare/event-hub、events.amas.dev) の自己点検の結果を 15 分ごとに読み、問題があれば
+# job-failure のイシューで知らせる (dotops event-hub-health。automation/internal/hubhealth の先頭)。
+# ハブが止まると購読者への hub.alert.* も止まるので、外から見る。cf のログインを使う。
+[bootstrap.linux.systemd.units.event-hub-health]
+description = "Watch the MCP Events hub's self-check"
+exec_start = "{{ env.HOME }}/.local/libexec/dotfiles/dotops event-hub-health"
+environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin", CLOUDFLARE_ACCOUNT_ID = "13a55b9dcc294b710f7ce0e6085364a1", EVENT_HUB_KV = "66dc7e510b2d47dba36661421770f5c7" }
+working_directory = "{{ env.HOME }}"
+start = false
+wanted_by = []
+
+[bootstrap.linux.systemd.units.event-hub-health-timer]
+description = "Every 15 minutes: the MCP Events hub's self-check"
+on_calendar = "*-*-* *:04,19,34,49:00"
+unit = "event-hub-health"
+
 # MCP サーバーポータル (mcp.amas.dev) の呼び出しログを 1 時間ごとに差分だけ読み、Claude の行を
 # ~/.local/state/mcp-usage/rows.json に溜める (oci/mcp-usage/usage.mjs の先頭)。週 1 回の見張り
 # (claude.ai の定期タスク「MCP の Code Mode の使い分けを確かめる」) が usage.mjs の mark と report で要約を読む。
