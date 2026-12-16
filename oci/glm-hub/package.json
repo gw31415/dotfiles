@@ -1,0 +1,11 @@
+{
+  "name": "glm-hub",
+  "private": true,
+  "type": "module",
+  "description": "GLM の受け手 (MCP Events のハブ → pi → ハブ)。lib.ts の先頭を見る",
+  "engines": { "node": ">=22.19.0" },
+  "scripts": { "test": "node --test lib.test.ts" },
+  "dependencies": {
+    "@earendil-works/pi-coding-agent": "1.10.0"
+  }
+}

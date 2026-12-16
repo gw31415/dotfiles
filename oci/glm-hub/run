@@ -1,0 +1,8 @@
+#!/bin/sh
+# GLM の受け手を動かす (config.oci.toml の glm-hub)。依存は package-lock.json のとおりに入れる。
+set -eu
+cd "$(dirname "$0")"
+if [ ! -f node_modules/.package-lock.json ] || [ package-lock.json -nt node_modules/.package-lock.json ]; then
+  npm ci --no-audit --no-fund --loglevel=error
+fi
+exec node main.ts

@@ -66,7 +66,13 @@ export function createWorker(config: HubConfig): ExportedHandler<HubEnv> {
       if (request.method !== "POST") return json({ error: "POST only" }, 405, { allow: "POST" });
       const audience = env[principal.audienceEnv], owner = env[config.ownerEmailEnv];
       if (typeof audience !== "string" || !audience || typeof owner !== "string" || !owner) return json({ error: "not configured" }, 503);
-      const claims = await verifyAccessJwt(request.headers.get("cf-access-jwt-assertion"), config.accessTeamDomain, owner);
+      let who: string | { serviceToken: string } = owner;
+      if (principal.serviceTokenEnv) {
+        const id = env[principal.serviceTokenEnv];
+        if (typeof id !== "string" || !id) return json({ error: "not configured" }, 503);
+        who = { serviceToken: id };
+      }
+      const claims = await verifyAccessJwt(request.headers.get("cf-access-jwt-assertion"), config.accessTeamDomain, who);
       if (!claims || !claims.aud.includes(audience)) return json({ error: "unauthorized" }, 401);
       const text = await request.text();
       if (text.length > 65_536) return json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "request too large" } }, 413);

@@ -49,6 +49,13 @@ export interface Principal {
   admin?: boolean;
   /** webhook で届けるときの上限。無ければ上限なし。 */
   limits?: Limits;
+  /**
+   * マシンの受け手: 人のログインではなく Access のサービストークンで来る。値はその Client ID を入れた
+   * 環境変数の名前。付けると持ち主のメールの JWT は通さない。
+   */
+  serviceTokenEnv?: string;
+  /** この受け手の webhook の宛先として許すホスト。無ければ HubConfig.callbackHosts。 */
+  callbackHosts?: string[];
 }
 
 /** 来るはずの合図。毎日 dueAt までに windowStart 以降の該当イベントが無ければ異常。 */

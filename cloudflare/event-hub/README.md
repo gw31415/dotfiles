@@ -1,11 +1,11 @@
 # event-hub
 
 MCP Events (`io.modelcontextprotocol/events`) のハブ。出し手が `events_publish` で出したイベントを、
-購読している受け手 (ChatGPT の dots など) の webhook へ、署名を付けてすぐに届ける。
+購読している受け手 (ChatGPT の dots、OCI の GLM など) の webhook へ、署名を付けてすぐに届ける。
 
 - 入口: `https://events.amas.dev/mcp` (mcp.amas.dev のポータル経由。Claude の定期タスク・Duet・Muse)
-  と `https://events.amas.dev/chatgpt/mcp` (ChatGPT のコネクタ)。どちらも Cloudflare Access の
-  self-hosted アプリ (managed OAuth) で守り、Worker は `Cf-Access-Jwt-Assertion` の JWT
+  と `https://events.amas.dev/chatgpt/mcp` (ChatGPT のコネクタ)、`https://events.amas.dev/glm/mcp` (OCI の GLM の
+  受け手)。どれも Cloudflare Access の self-hosted アプリ (前の 2 つは managed OAuth、GLM はサービストークン) で守り、Worker は `Cf-Access-Jwt-Assertion` の JWT
   (発行元・期限・持ち主のメール・アプリの audience) を確かめる。
 - 入口の道ごとにアプリを分けたので Access は `/.well-known/` を受け持たない。OAuth の発見用の文書
   (保護される資源の文書と Access の認可サーバーの文書の写し) は Worker が返す (`hub/discovery.ts`)。
@@ -18,11 +18,12 @@ MCP Events (`io.modelcontextprotocol/events`) のハブ。出し手が `events_p
 | 場所 | 中身 |
 | --- | --- |
 | `hub/` | 汎用の本体。個人や環境に依存する値を持たない (ドメイン・メール・受け手は設定から受け取る) |
-| `src/config.ts` | Ama の環境の設定: 種類、受け手 (portal・dots)、上限、期限、受け口のホスト |
+| `src/config.ts` | Ama の環境の設定: 種類、受け手 (portal・dots・glm)、上限、期限、受け口のホスト |
 | `src/index.ts`, `cloudflare.config.ts` | Worker の組み立てと束縛 (events.amas.dev) |
 
 秘密 (持ち主のメール、Access アプリの audience) はコードに書かず、Worker の secret に置く:
-`ACCESS_OWNER_EMAIL`・`ACCESS_AUD_PORTAL`・`ACCESS_AUD_CHATGPT`。
+`ACCESS_OWNER_EMAIL`・`ACCESS_AUD_PORTAL`・`ACCESS_AUD_CHATGPT`・`ACCESS_AUD_GLM`・`ACCESS_SERVICE_GLM`
+(GLM の入口で受けるサービストークンの Client ID。これがある受け手は持ち主のメールの JWT を受けない)。
 
 ## イベントの種類
 
@@ -32,6 +33,8 @@ MCP Events (`io.modelcontextprotocol/events`) のハブ。出し手が `events_p
 | `routine.run.finished` | portal | 定期タスクが 1 回終わった (`routine`・`result`・`finishedAt`) |
 | `dots.task.requested` | portal (dots 宛て) | dots への作業の依頼 (`title`・`body`・任意の `showInChat`、ハブが `requestId`・`requestedAt` を足す) |
 | `dots.task.finished` | dots | 依頼の返事 (`requestId`・`result` done/failed・`summary`・任意の `repo`・`branch`・`pr`・`finishedAt`) |
+| `glm.task.requested` | portal (glm 宛て) | GLM への作業の依頼 (`title`・`body`・任意の `repo` owner/name、ハブが `requestId`・`requestedAt` を足す) |
+| `glm.task.finished` | glm | 依頼の返事 (`requestId`・`result` done/failed・任意の `reason` limit/timeout/error・`resetAt`・`summary`・`repo`・`branch`・受け手が git で数えた `commits`・`diffstat`・`finishedAt`) |
 | `hub.canary` | ハブ / portal (ハブ宛て) | 試しの合図。遅れを測る。dots は 12/16 の計測の後は購読できない |
 | `hub.alert.opened` / `hub.alert.closed` | ハブ | 自己点検の異常が出た / 直った |
 
@@ -49,6 +52,23 @@ data は種類ごとの payloadSchema に合うものだけを受け付け、自
 結果は `{requestId, eventId, cursor}`。dots は終わると `dots.task.finished` を同じ `requestId` で出すので、
 `events_recent` (`{"name": "dots.task.finished"}`、次からは返った `cursor` を `after` に) で読む。
 `showInChat: true` を付けたときだけ、dots は結果をチャットにも出す (dots への購読の文でそう頼む)。
+
+## GLM への依頼
+
+`glm.task.requested` は OCI の GLM (Z.AI Coding Plan、pi を組み込んだ常駐) に作業を渡す種類。dots と同じく承認は無い。
+GLM は大きな直しを一度で通せないので、依頼は小さく区切って出す。
+
+```json
+{"name": "glm.task.requested", "to": "glm", "data": {"title": "短い題", "body": "依頼の本文", "repo": "gw31415/dotfiles"}}
+```
+
+`repo` を付けると、受け手は `~/ghq/github.com/<repo>` に新しい枝 `glm/<requestId の頭>` の worktree を作って
+そこで作業させる (同じ名前の枝への push まで。既定の枝・強制 push・マージはしない)。付けなければ空の作業場所。
+結果は `glm.task.finished` を `events_recent` (`{"name": "glm.task.finished"}`) で読む。`summary` は GLM の言い分で、
+`commits`・`diffstat` は受け手が git で数えた実際の変更。中身は枝 (`branch`) の diff で確かめる。pi のセッションの記録は
+OCI の `~/.local/state/glm-hub/sessions/` に requestId の名前で残る。Z.AI の上限で止まったら `result: failed`・
+`reason: limit`・`resetAt` (解ける時刻) が返り、やり直しはしない。受け手は oci/glm-hub (config.oci.toml の `glm-hub`)。
+GLM の種類は dots には見せない。
 
 ## 届け方
 
@@ -99,6 +119,7 @@ Access のアプリ (Zero Trust → Access controls → Applications):
 | --- | --- | --- |
 | Event Hub (portal) | `events.amas.dev/mcp` | ポータル (mcp.amas.dev) のコールバックだけ通す |
 | Event Hub (ChatGPT) | `events.amas.dev/chatgpt/mcp` | `https://chatgpt.com/connector/oauth/*` だけ通す |
+| Event Hub (GLM) | `events.amas.dev/glm/mcp` | Service Auth: サービストークン `event-hub-glm` だけ通す |
 
 ポータルには upstream `event-hub` として足してある (Access の Event Hub MCP アプリ)。初回は
 ダッシュボードの AI controls で `Event Hub` の「Re-authenticate server」を一度押す。
@@ -111,4 +132,5 @@ KV の `health` を読む (automation/internal/hubhealth)。2 回続けて読め
 
 - Claude (ポータル経由) から: `events_publish` で出す、`events_recent` で出たイベントを読む、
   `events_status` で購読・警報・自己点検の時刻を読む。
+- GLM: OCI の `dev.mise.glm-hub` が購読して受け、返事を出す (上の「GLM への依頼」)。
 - ChatGPT から: コネクタに `https://events.amas.dev/chatgpt/mcp` を足すと、dots が種類を選んで購読できる。

@@ -153,7 +153,7 @@ export class Hub {
     if (!delivery || typeof delivery !== "object") throw new RpcError(ERR.invalidParams, "delivery is required");
     if (delivery.mode !== "webhook") throw new RpcError(ERR.unsupported, "only webhook delivery is supported", { supported: ["webhook"] });
     const url = delivery.url;
-    const urlErr = checkCallbackUrl(url, this.config.callbackHosts);
+    const urlErr = checkCallbackUrl(url, this.principals.get(p)?.callbackHosts ?? this.config.callbackHosts);
     if (urlErr) {
       console.log(`subscribe refused: ${urlErr} (${typeof url === "string" ? safeHost(url) : "-"})`);
       throw new RpcError(ERR.invalidParams, `callback url refused: ${urlErr}`);
