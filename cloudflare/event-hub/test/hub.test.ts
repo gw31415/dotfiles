@@ -323,62 +323,6 @@ test("taking an event out of canRead drops the subscription and refuses its refr
   assert.equal(await rpcCode(after.subscribe("reader", subParams({ name: "hub.canary" }))), ERR.notFound);
 });
 
-const taskConfig = () => {
-  const base = testConfig();
-  return testConfig({
-    approval: { path: "/approve/", audienceEnv: "AUD_A", baseUrl: "https://hub.example.com/approve/", ttlMs: 3_600_000, maxPending: 2 },
-    eventTypes: [...base.eventTypes, {
-      name: "task.requested", description: "t", inputSchema: { type: "object", additionalProperties: false, properties: {} },
-      payloadSchema: { type: "object", additionalProperties: false, required: ["requestId", "requestedAt", "body"], properties: {
-        requestId: { type: "string", pattern: "^req_[a-f0-9]{24}$", maxLength: 28 }, requestedAt: { type: "string", format: "date-time" },
-        body: { type: "string", minLength: 1, maxLength: 100 } } },
-      to: "required", approval: true,
-    }],
-    principals: base.principals.map((p) => p.name === "pub" ? { ...p, canPublish: [...p.canPublish, { name: "task.requested", to: ["reader"] }] }
-      : { ...p, canRead: [...p.canRead, "task.requested"] }),
-  });
-};
-
-test("an approval event waits for the owner, and only an approved one is delivered", async () => {
-  const c = clock(), r = fakeReceiver();
-  const hub = new Hub(memorySql(), taskConfig(), { transport: r.transport, now: c.now });
-  await hub.subscribe("reader", subParams({ name: "task.requested" }));
-  const code = (f: () => unknown) => { try { f(); } catch (e) { return (e as RpcError).code; } return 0; };
-  assert.equal(code(() => hub.publish("pub", "task.requested", { body: "x", requestId: "req_" + "a".repeat(24) }, "reader")), ERR.invalidParams);
-  assert.equal(code(() => hub.publish("pub", "task.requested", { body: "" }, "reader")), ERR.invalidParams);
-  assert.equal(code(() => hub.publish("pub", "task.requested", { body: "x" })), ERR.invalidParams); // 宛先が要る
-  const held = hub.publish("pub", "task.requested", { body: "片付けて" }, "reader") as { held: boolean; requestId: string; approveUrl: string };
-  assert.equal(held.held, true);
-  assert.equal(held.approveUrl, "https://hub.example.com/approve/" + held.requestId);
-  await hub.runDue();
-  assert.equal(r.events().length, 0);
-  assert.equal(hub.status("pub", true).waitingApproval.length, 1);
-  const ok = hub.decide(held.requestId, "approve") as { approved: boolean; eventId: string };
-  assert.ok(ok.approved);
-  await hub.runDue();
-  const ev = r.events();
-  assert.equal(ev.length, 1);
-  assert.deepEqual(ev[0]!.json.data, { body: "片付けて", requestId: held.requestId, requestedAt: "2026-12-16T00:00:00.000Z" });
-  assert.equal(hub.decide(held.requestId, "approve"), null); // 二度は届けない
-
-  const second = hub.publish("pub", "task.requested", { body: "やめる" }, "reader") as { requestId: string };
-  assert.deepEqual(hub.decide(second.requestId, "reject"), { rejected: true, requestId: second.requestId });
-  await hub.runDue();
-  assert.equal(r.events().length, 1);
-
-  hub.publish("pub", "task.requested", { body: "1" }, "reader");
-  hub.publish("pub", "task.requested", { body: "2" }, "reader");
-  assert.equal(code(() => hub.publish("pub", "task.requested", { body: "3" }, "reader")), ERR.forbidden); // 待ちの上限
-  c.add(3_600_001);
-  assert.equal(hub.heldList().length, 0); // 期限切れは消える
-});
-
-test("a hub with approval types needs the approval config", () => {
-  const cfg = taskConfig();
-  delete (cfg as { approval?: unknown }).approval;
-  assert.throws(() => new Hub(memorySql(), cfg, { transport: fakeReceiver().transport }));
-});
-
 const requestConfig = () => {
   const base = testConfig();
   return testConfig({

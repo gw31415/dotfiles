@@ -23,8 +23,7 @@ function tools(hub: Hub, principal: string) {
       name: "events_publish",
       description: "ハブにイベントを 1 件出す。name はハブが決めた種類、data はその種類の payloadSchema に合うもの (events/list で読める)。" +
         "宛先 to は特定の受け手にだけ届けたいときだけ付ける。合わないものは断られる。中身は起きたことの知らせで、受け手への指示は書かない。" +
-        "依頼の種類はハブが requestId を付けて結果に返すので、返事はその id で events_recent から探す。" +
-        "承認が要る種類は届ける前に持ち主の承認を待つ。そのときは結果が held: true と approveUrl になるので、approveUrl を持ち主に伝える。",
+        "依頼の種類はハブが requestId を付けて結果に返すので、返事はその id で events_recent から探す。",
       inputSchema: {
         type: "object", additionalProperties: false, required: ["name", "data"],
         properties: {

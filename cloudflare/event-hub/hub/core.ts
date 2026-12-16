@@ -70,7 +70,6 @@ export class Hub {
     this.types = new Map(config.eventTypes.map((t) => [t.name, t]));
     this.principals = new Map(config.principals.map((p) => [p.name, p]));
     for (const t of config.eventTypes) { assertSchema(t.inputSchema, `${t.name}.input`); assertSchema(t.payloadSchema, `${t.name}.payload`); }
-    if (config.eventTypes.some((t) => t.approval) && !config.approval) throw new Error("approval の種類があるのに approval の設定が無い");
     this.init();
   }
 
@@ -93,8 +92,7 @@ export class Hub {
     this.q(`CREATE TABLE IF NOT EXISTS alerts (key TEXT PRIMARY KEY, since INTEGER NOT NULL, detail TEXT NOT NULL)`);
     this.q(`CREATE TABLE IF NOT EXISTS seen (principal TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (principal, name))`);
     this.q(`CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
-    this.q(`CREATE TABLE IF NOT EXISTS held (id TEXT PRIMARY KEY, name TEXT NOT NULL, data TEXT NOT NULL, source TEXT NOT NULL,
-      recipient TEXT, created INTEGER NOT NULL, expires INTEGER NOT NULL)`);
+    this.q(`DROP TABLE IF EXISTS held`); // 12/16 にやめた承認待ちの表
     this.q(`CREATE TABLE IF NOT EXISTS stats (day TEXT NOT NULL, principal TEXT NOT NULL, counter TEXT NOT NULL, value INTEGER NOT NULL,
       PRIMARY KEY (day, principal, counter))`);
   }
@@ -260,15 +258,12 @@ export class Hub {
   }
 
   // ---- 発行 ----
-  /**
-   * 出し手が出す。request の種類はハブが requestId と requestedAt を付けて { requestId, eventId, cursor } を返す。
-   * approval の種類は承認待ちに置き、{ held: true, requestId, approveUrl } を返す。
-   */
+  /** 出し手が出す。request の種類はハブが requestId と requestedAt を付けて { requestId, eventId, cursor } を返す。 */
   publish(source: string, name: string, data: unknown, to?: string) {
     return this.emit(source, name, data, to, false);
   }
 
-  private emit(source: string, name: string, data: unknown, to: string | undefined, approved: boolean) {
+  private emit(source: string, name: string, data: unknown, to: string | undefined, stamped: boolean) {
     const type = this.types.get(name);
     if (!type) throw new RpcError(ERR.notFound, "unknown event");
     if (source !== HUB) {
@@ -279,9 +274,8 @@ export class Hub {
     if (to !== undefined && type.to === "forbidden") throw new RpcError(ERR.invalidParams, "this event takes no recipient");
     if (to === undefined && type.to === "required") throw new RpcError(ERR.invalidParams, "this event needs a recipient");
     if (to !== undefined && to !== HUB && !this.principals.has(to)) throw new RpcError(ERR.invalidParams, "unknown recipient");
-    if ((type.request || type.approval) && !approved && source !== HUB) {
+    if (type.request && !stamped && source !== HUB) {
       this.checkRequest(type, data);
-      if (type.approval) return this.hold(source, type, data, to);
       const requestId = `req_${randomHex(12)}`;
       const res = this.emit(source, name, { ...(data as object), requestId, requestedAt: iso(this.now()) }, to, true) as { eventId: string; cursor: string };
       return { requestId, ...res };
@@ -308,47 +302,13 @@ export class Hub {
     return { eventId: id, cursor: String(seq) };
   }
 
-  // ---- 依頼と承認待ち ----
+  // ---- 依頼 ----
   /** 依頼の data を、ハブが付ける 2 つを仮に足して確かめる。出し手が付けてきたら断る。 */
   private checkRequest(type: EventType, data: unknown) {
     if (!data || typeof data !== "object" || Array.isArray(data)) throw new RpcError(ERR.invalidParams, "data must be an object");
     if ("requestId" in data || "requestedAt" in data) throw new RpcError(ERR.invalidParams, "requestId と requestedAt はハブが付ける");
     const errors = validate(type.payloadSchema, { ...data, requestId: `req_${"0".repeat(24)}`, requestedAt: iso(this.now()) });
     if (errors.length) throw new RpcError(ERR.invalidParams, "data does not match the event's payloadSchema", { errors });
-  }
-
-  private hold(source: string, type: EventType, data: unknown, to: string | undefined) {
-    const a = this.config.approval!;
-    const now = this.now();
-    this.q(`DELETE FROM held WHERE expires < ?`, now);
-    const waiting = this.q<{ n: number }>(`SELECT COUNT(*) AS n FROM held WHERE source = ?`, source)[0]!.n;
-    if (waiting >= a.maxPending) throw new RpcError(ERR.forbidden, "too many requests are waiting for approval");
-    const id = `req_${randomHex(12)}`, expires = now + a.ttlMs;
-    this.q(`INSERT INTO held (id, name, data, source, recipient, created, expires) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      id, type.name, JSON.stringify(data), source, to ?? null, now, expires);
-    this.count(source, "held");
-    return { held: true, requestId: id, approveUrl: a.baseUrl + id, expiresAt: iso(expires) };
-  }
-
-  /** 承認待ちの一覧 (古い順)。期限の切れたものは消す。 */
-  heldList() {
-    this.q(`DELETE FROM held WHERE expires < ?`, this.now());
-    return this.q<{ id: string; name: string; data: string; source: string; recipient: string | null; created: number; expires: number }>(
-      `SELECT * FROM held ORDER BY created`).map((h) => ({
-      requestId: h.id, name: h.name, source: h.source, to: h.recipient, data: JSON.parse(h.data) as Record<string, unknown>,
-      createdAt: iso(h.created), expiresAt: iso(h.expires), approveUrl: (this.config.approval?.baseUrl ?? "") + h.id,
-    }));
-  }
-
-  /** 持ち主の答え。approve なら届け、reject なら捨てる。無い (期限切れ・済み) なら null。 */
-  decide(id: string, action: "approve" | "reject") {
-    const h = this.heldList().find((x) => x.requestId === id);
-    if (!h) return null;
-    this.q(`DELETE FROM held WHERE id = ?`, id);
-    if (action === "reject") { this.count(h.source, "rejected"); return { rejected: true as const, requestId: id }; }
-    const res = this.emit(h.source, h.name, { ...h.data, requestId: id, requestedAt: h.createdAt }, h.to ?? undefined, true) as { eventId: string; cursor: string };
-    this.count(h.source, "approved");
-    return { approved: true as const, requestId: id, ...res };
   }
 
   // ---- events_recent ----
@@ -583,7 +543,6 @@ export class Hub {
     // 古いイベントを消す (連番が戻らないよう、最後の 1 件は残す)。
     this.q(`DELETE FROM events WHERE ts < ? AND seq < (SELECT MAX(seq) FROM events)`, now - this.config.retentionDays * 24 * 60 * MIN);
     this.q(`DELETE FROM verified WHERE at < ?`, now - this.config.verificationTtlMs);
-    this.q(`DELETE FROM held WHERE expires < ?`, now);
     this.q(`DELETE FROM stats WHERE day < ?`, this.day(now - 30 * 24 * 60 * MIN));
 
     const problems: Problem[] = [];
@@ -675,8 +634,6 @@ export class Hub {
       canary: { sent: this.meta("canary_sent") ? iso(Number(this.meta("canary_sent"))) : null, seen: this.meta("canary_seen") ? iso(Number(this.meta("canary_seen"))) : null },
       cursor: String(this.headSeq()),
       calls: this.callStats(p, all),
-      waitingApproval: this.heldList().filter((h) => all || h.source === p)
-        .map(({ requestId, name, to, createdAt, expiresAt, approveUrl }) => ({ requestId, name, to, createdAt, expiresAt, approveUrl })),
     };
   }
 

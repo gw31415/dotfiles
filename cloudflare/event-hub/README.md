@@ -3,9 +3,8 @@
 MCP Events (`io.modelcontextprotocol/events`) のハブ。出し手が `events_publish` で出したイベントを、
 購読している受け手 (ChatGPT の dots など) の webhook へ、署名を付けてすぐに届ける。
 
-- 入口: `https://events.amas.dev/mcp` (mcp.amas.dev のポータル経由。Claude の定期タスク・Duet・Muse)、
-  `https://events.amas.dev/duet/mcp` (ポータルの別のサーバー。dots への依頼を出せる入口) と
-  `https://events.amas.dev/chatgpt/mcp` (ChatGPT のコネクタ)。どれも Cloudflare Access の
+- 入口: `https://events.amas.dev/mcp` (mcp.amas.dev のポータル経由。Claude の定期タスク・Duet・Muse)
+  と `https://events.amas.dev/chatgpt/mcp` (ChatGPT のコネクタ)。どちらも Cloudflare Access の
   self-hosted アプリ (managed OAuth) で守り、Worker は `Cf-Access-Jwt-Assertion` の JWT
   (発行元・期限・持ち主のメール・アプリの audience) を確かめる。
 - 入口の道ごとにアプリを分けたので Access は `/.well-known/` を受け持たない。OAuth の発見用の文書
@@ -19,11 +18,11 @@ MCP Events (`io.modelcontextprotocol/events`) のハブ。出し手が `events_p
 | 場所 | 中身 |
 | --- | --- |
 | `hub/` | 汎用の本体。個人や環境に依存する値を持たない (ドメイン・メール・受け手は設定から受け取る) |
-| `src/config.ts` | Ama の環境の設定: 種類、受け手 (portal・duet・dots)、上限、期限、受け口のホスト |
+| `src/config.ts` | Ama の環境の設定: 種類、受け手 (portal・dots)、上限、期限、受け口のホスト |
 | `src/index.ts`, `cloudflare.config.ts` | Worker の組み立てと束縛 (events.amas.dev) |
 
 秘密 (持ち主のメール、Access アプリの audience) はコードに書かず、Worker の secret に置く:
-`ACCESS_OWNER_EMAIL`・`ACCESS_AUD_PORTAL`・`ACCESS_AUD_DUET`・`ACCESS_AUD_CHATGPT`・`ACCESS_AUD_APPROVE`。
+`ACCESS_OWNER_EMAIL`・`ACCESS_AUD_PORTAL`・`ACCESS_AUD_CHATGPT`。
 
 ## イベントの種類
 
@@ -31,7 +30,7 @@ MCP Events (`io.modelcontextprotocol/events`) のハブ。出し手が `events_p
 | --- | --- | --- |
 | `design.instructions.updated` | portal | dots の設計の Doc が変わった (`docId`・`kind` fix/feedback・`revision`・`changedAt`) |
 | `routine.run.finished` | portal | 定期タスクが 1 回終わった (`routine`・`result`・`finishedAt`) |
-| `dots.task.requested` | duet (dots 宛て) | dots への作業の依頼 (`title`・`body`・任意の `showInChat`、ハブが `requestId`・`requestedAt` を足す) |
+| `dots.task.requested` | portal (dots 宛て) | dots への作業の依頼 (`title`・`body`・任意の `showInChat`、ハブが `requestId`・`requestedAt` を足す) |
 | `dots.task.finished` | dots | 依頼の返事 (`requestId`・`result` done/failed・`summary`・任意の `repo`・`branch`・`pr`・`finishedAt`) |
 | `hub.canary` | ハブ / portal (ハブ宛て) | 試しの合図。遅れを測る。dots は 12/16 の計測の後は購読できない |
 | `hub.alert.opened` / `hub.alert.closed` | ハブ | 自己点検の異常が出た / 直った |
@@ -40,15 +39,8 @@ data は種類ごとの payloadSchema に合うものだけを受け付け、自
 
 ## dots への依頼
 
-`dots.task.requested` は中身が dots への依頼文なので、出せる入口を `/duet/mcp` (受け手 `duet`) だけにした。
-この入口はポータルの別のサーバー `event-hub-duet` で、ポータルのサーバーは利用者ごと・コネクタごとに承認が要るので、
-Ama が承認した claude.ai の 2 つのコネクタ (「Amas mcp」「Amas MCP Codemode」) からしか呼べない。
-ChatGPT・Muse などほかのポータルの道具はこのサーバーを持たず、`/mcp` の入口からは出せない。
-
-残る危うさ: Ama の claude.ai で 2 つのコネクタを持つ会話や定期タスクなら、どれでも出せる
-(読んだメールに仕込まれた指示に Claude が従ったときなど)。ほかの道具でこのサーバーを承認しない。
-
-出し方 (`event-hub-duet` の `events_publish`):
+`dots.task.requested` は dots に作業を渡す種類。ポータル (Access の後ろ) の道具は信頼する前提なので、
+承認も出し手の絞り込みも無く、ポータルの `events_publish` からそのまま届く (Ama、2026-12-16)。
 
 ```json
 {"name": "dots.task.requested", "to": "dots", "data": {"title": "短い題", "body": "依頼の本文"}}
@@ -56,13 +48,7 @@ ChatGPT・Muse などほかのポータルの道具はこのサーバーを持�
 
 結果は `{requestId, eventId, cursor}`。dots は終わると `dots.task.finished` を同じ `requestId` で出すので、
 `events_recent` (`{"name": "dots.task.finished"}`、次からは返った `cursor` を `after` に) で読む。
-`showInChat: true` を付けたときだけ、dots は結果をチャットにも出す。
-
-### 承認のページ (今は使っていない)
-
-種類に `approval: true` を付けると、`events_publish` は `{held: true, requestId, approveUrl}` を返して承認待ちに置き、
-Ama が `https://events.amas.dev/approve/` (Access のアプリ「Event Hub (承認)」、ブラウザでログイン、15 分、
-クッキーは SameSite=Lax) で「承認して届ける」を押したときに届ける。却下か 24 時間で捨てる。出し手ごとに 10 件まで。
+`showInChat: true` を付けたときだけ、dots は結果をチャットにも出す (dots への購読の文でそう頼む)。
 
 ## 届け方
 
@@ -112,9 +98,7 @@ Access のアプリ (Zero Trust → Access controls → Applications):
 | アプリ | 道 | 使うところ |
 | --- | --- | --- |
 | Event Hub (portal) | `events.amas.dev/mcp` | ポータル (mcp.amas.dev) のコールバックだけ通す |
-| Event Hub (Duet) | `events.amas.dev/duet/mcp` | 同じ。ポータルの upstream `event-hub-duet` |
 | Event Hub (ChatGPT) | `events.amas.dev/chatgpt/mcp` | `https://chatgpt.com/connector/oauth/*` だけ通す |
-| Event Hub (承認) | `events.amas.dev/approve` | ブラウザでのログイン (承認のページ) |
 
 ポータルには upstream `event-hub` として足してある (Access の Event Hub MCP アプリ)。初回は
 ダッシュボードの AI controls で `Event Hub` の「Re-authenticate server」を一度押す。
@@ -126,5 +110,5 @@ KV の `health` を読む (automation/internal/hubhealth)。2 回続けて読め
 ## 使う
 
 - Claude (ポータル経由) から: `events_publish` で出す、`events_recent` で出たイベントを読む、
-  `events_status` で購読・警報・自己点検の時刻を読む。dots への依頼は `event-hub-duet` から。
+  `events_status` で購読・警報・自己点検の時刻を読む。
 - ChatGPT から: コネクタに `https://events.amas.dev/chatgpt/mcp` を足すと、dots が種類を選んで購読できる。
