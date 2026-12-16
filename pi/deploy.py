@@ -36,6 +36,9 @@ HomeKit の常駐 (homectl-homekit@agent) は systemd で /dev もシステム�
    mise run pi:apply --data tailnet_gate_bin=~/.cache/tailnet-gate/tailnet-gate-linux-armv6。
    journalctl -u tailnet-gate に出るログイン URL を開いて tailnet に入れ、管理画面で key expiry を切る
    (状態は /var/lib/tailnet-gate。消せばノードを作り直すことになる)
+8. ★ 再構築後は OCI から管理用と家電用の SSH ホスト鍵を別々に照合する。MCP の help が
+   成功しても OCI の登録は更新されない。手順は config/tailnet-gate/README.md を参照。
+   OCI で ssh -F ~/.ssh/config iwd-homectl help が成功し、wake-mac 等が並ぶことを確かめる。
 ─────────────────────────────────────────────────────────────────────────
 """
 
