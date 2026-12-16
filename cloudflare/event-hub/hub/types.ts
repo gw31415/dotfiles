@@ -22,6 +22,13 @@ export interface EventType {
    * 出した結果にも requestId が返るので、出し手は返事 (別の種類) をその id で探せる。
    */
   request?: boolean;
+  /** 依頼の種類の返事の種類 (同じ requestId を持つ)。依頼の状態と結果の道具がこれで返事を探す。 */
+  reply?: string;
+  /**
+   * 届けた後に取り消すときにハブが出す種類 (data は requestId と cancelledAt)。無ければ、届けた後の取り消しは断る。
+   * 届ける前の取り消しはハブが届けるのをやめるだけなので、どの依頼の種類でもできる。
+   */
+  cancel?: string;
 }
 
 /** 受け手ごとの送る量の上限 (トークンバケツと 1 日の上限)。 */

@@ -61,6 +61,8 @@ export class Hub {
   private transport: Transport;
   private types: Map<string, EventType>;
   private principals: Map<string, Principal>;
+  /** 依頼の状態が変わるのを待っている呼び出し (requests_status の waitSeconds)。 */
+  private waiters = new Set<() => void>();
 
   constructor(sql: SqlLike, config: HubConfig, opts: { transport: Transport; now?: () => number }) {
     this.sql = sql;
@@ -98,6 +100,8 @@ export class Hub {
       created INTEGER NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY (principal, event_id))`);
     this.q(`CREATE TABLE IF NOT EXISTS stats (day TEXT NOT NULL, principal TEXT NOT NULL, counter TEXT NOT NULL, value INTEGER NOT NULL,
       PRIMARY KEY (day, principal, counter))`);
+    // 依頼の届いた時刻と取り消した時刻 (依頼の状態の道具が読む)。依頼そのものと返事は events にある。
+    this.q(`CREATE TABLE IF NOT EXISTS request_marks (request_id TEXT PRIMARY KEY, delivered INTEGER, cancelled INTEGER)`);
   }
 
   // ---- 小物 ----
@@ -301,6 +305,7 @@ export class Hub {
       id, name, now, JSON.stringify(data), source, to ?? null, dedupe);
     const seq = this.headSeq();
     this.count(source, "published");
+    this.notify();
     for (const s of this.q<{ id: string }>(`SELECT id FROM subs WHERE name = ?`, name)) this.wake(s.id);
     if (to !== undefined && this.principals.get(to)?.socket && this.readable(to, name)) {
       const rid = (data as Record<string, unknown>).requestId;
@@ -330,6 +335,7 @@ export class Hub {
   /** 受け手が依頼を預かった。 */
   jobAccepted(p: string, requestId: string) {
     this.q(`UPDATE jobs SET state = 'accepted', updated = ? WHERE principal = ? AND request_id = ? AND state = 'pending'`, this.now(), p, requestId);
+    this.markRequest({ requestId }, "delivered", this.now());
   }
   /**
    * 受け手から返事が来た。この受け手を出し手として出し、依頼を終わりにする。同じ requestId の返事が
@@ -365,6 +371,119 @@ export class Hub {
     if ("requestId" in data || "requestedAt" in data) throw new RpcError(ERR.invalidParams, "requestId と requestedAt はハブが付ける");
     const errors = validate(type.payloadSchema, { ...data, requestId: `req_${"0".repeat(24)}`, requestedAt: iso(this.now()) });
     if (errors.length) throw new RpcError(ERR.invalidParams, "data does not match the event's payloadSchema", { errors });
+  }
+
+  // ---- 依頼の状態・結果・取り消し (requests_*) ----
+  /** 依頼の状態が変わったかもしれないことを、待っている呼び出しに知らせる。 */
+  private notify() {
+    const ws = [...this.waiters];
+    this.waiters.clear();
+    for (const w of ws) w();
+  }
+  /** 何かが変わるか ms たつまで待つ (Durable Object の中で、次の出来事を待つあいだ他の呼び出しを止めない)。 */
+  changed(ms: number): Promise<void> {
+    return new Promise((resolve) => {
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const done = () => { if (timer !== null) clearTimeout(timer); this.waiters.delete(done); resolve(); };
+      timer = setTimeout(done, Math.max(0, ms));
+      this.waiters.add(done);
+    });
+  }
+  private markRequest(data: Record<string, unknown>, col: "delivered" | "cancelled", at: number) {
+    const rid = data.requestId;
+    if (typeof rid !== "string") return;
+    this.q(`INSERT INTO request_marks (request_id, ${col}) VALUES (?, ?)
+      ON CONFLICT(request_id) DO UPDATE SET ${col} = COALESCE(${col}, excluded.${col})`, rid, at);
+    this.notify();
+  }
+  private cancelledAt(data: string): number | null {
+    const rid = (JSON.parse(data) as Record<string, unknown>).requestId;
+    if (typeof rid !== "string") return null;
+    return this.q<{ c: number | null }>(`SELECT cancelled AS c FROM request_marks WHERE request_id = ?`, rid)[0]?.c ?? null;
+  }
+  /** 依頼の道具を使える入口か (依頼の種類を出せる入口)。 */
+  canRequest(p: string): boolean {
+    return this.principals.get(p)?.canPublish.some((r) => this.types.get(r.name)?.request) ?? false;
+  }
+  /** requestId の依頼と返事を探す。出し手か管理の入口でなければ見つからない扱い。 */
+  private findRequest(p: string, requestId: unknown) {
+    if (typeof requestId !== "string" || !/^req_[a-f0-9]{8,64}$/.test(requestId)) throw new RpcError(ERR.invalidParams, "requestId は req_ で始まる受付番号");
+    const names = this.config.eventTypes.filter((t) => t.request).map((t) => t.name);
+    if (!names.length) throw new RpcError(ERR.notFound, "unknown request");
+    const req = this.q<EventRow>(`SELECT seq, id, name, ts, data, source, recipient FROM events
+      WHERE name IN (${names.map(() => "?").join(", ")}) AND json_extract(data, '$.requestId') = ? ORDER BY seq LIMIT 1`, ...names, requestId)[0];
+    if (!req || (req.source !== p && !this.principals.get(p)?.admin)) {
+      throw new RpcError(ERR.notFound, `受付番号 ${requestId} の依頼が無い (${this.config.retentionDays} 日より前のものは消える)`);
+    }
+    const type = this.types.get(req.name)!;
+    const reply = type.reply === undefined ? undefined : this.q<EventRow>(`SELECT seq, id, name, ts, data, source, recipient FROM events
+      WHERE name = ? AND json_extract(data, '$.requestId') = ? ORDER BY seq LIMIT 1`, type.reply, requestId)[0];
+    const marks = this.q<{ delivered: number | null; cancelled: number | null }>(
+      `SELECT delivered, cancelled FROM request_marks WHERE request_id = ?`, requestId)[0];
+    const to = req.recipient;
+    const socket = to !== null && !!this.principals.get(to)?.socket;
+    const job = socket ? this.q<{ state: string }>(`SELECT state FROM jobs WHERE principal = ? AND event_id = ?`, to, req.id)[0] : undefined;
+    // 届いた時刻を記録する前に出した依頼は、受け手の購読の位置から届いたかだけを見る。
+    const sub = !socket && to !== null ? this.q<{ last_seq: number }>(
+      `SELECT MAX(last_seq) AS last_seq FROM subs WHERE principal = ? AND name = ? AND internal = 0`, to, req.name)[0] : undefined;
+    const delivered = marks?.delivered != null || job?.state === "accepted" || (sub?.last_seq != null && sub.last_seq >= req.seq);
+    const listening = socket || (sub?.last_seq != null);
+    return { req, type, reply, delivered, deliveredAt: marks?.delivered ?? null, cancelledAt: marks?.cancelled ?? null, socket, listening };
+  }
+
+  /**
+   * 依頼の状態。state は waiting (まだ受け手に届いていない)・working (届いた、返事はまだ)・done・failed (返事の result)・
+   * cancelled (取り消した)。lastNoticeAt は出した・届いた・返事・取り消しのうち最後の時刻。
+   */
+  requestStatus(p: string, requestId: unknown) {
+    const f = this.findRequest(p, requestId);
+    const replyData = f.reply ? JSON.parse(f.reply.data) as Record<string, unknown> : null;
+    const state = f.cancelledAt !== null ? "cancelled"
+      : replyData ? (replyData.result === "failed" ? "failed" : "done")
+      : f.delivered ? "working" : "waiting";
+    const times = [f.req.ts, f.deliveredAt, f.reply?.ts ?? null, f.cancelledAt].filter((t): t is number => t !== null);
+    return {
+      requestId, name: f.req.name, to: f.req.recipient, state,
+      requestedAt: iso(f.req.ts),
+      deliveredAt: f.deliveredAt === null ? null : iso(f.deliveredAt),
+      finishedAt: f.reply ? iso(f.reply.ts) : null,
+      cancelledAt: f.cancelledAt === null ? null : iso(f.cancelledAt),
+      lastNoticeAt: iso(Math.max(...times)),
+      // 受け手が購読していない (webhook の受け手) と、待ちのまま届かない。
+      listening: f.listening,
+    };
+  }
+
+  /** 依頼の返事 (返事の種類の data)。まだ無ければ result は null。 */
+  requestResult(p: string, requestId: unknown) {
+    const f = this.findRequest(p, requestId);
+    const status = this.requestStatus(p, requestId);
+    return { requestId, state: status.state, name: f.reply?.name ?? f.type.reply ?? null, result: f.reply ? JSON.parse(f.reply.data) as unknown : null };
+  }
+
+  /**
+   * 依頼を取り消す。届ける前ならハブが届けるのをやめる。届いた後は、種類に cancel があればそれを受け手に出す
+   * (止めるかは受け手しだい)。socket の受け手が預かった後と、終わった依頼は取り消せない。
+   */
+  cancelRequest(p: string, requestId: unknown) {
+    const before = this.requestStatus(p, requestId);
+    if (before.state === "done" || before.state === "failed" || before.state === "cancelled") {
+      return { requestId, cancelled: false, state: before.state, note: "もう終わっている依頼なので、何もしていない" };
+    }
+    const f = this.findRequest(p, requestId);
+    const now = this.now();
+    if (before.state === "waiting") {
+      this.markRequest(JSON.parse(f.req.data) as Record<string, unknown>, "cancelled", now);
+      if (f.socket) this.q(`UPDATE jobs SET state = 'finished', updated = ? WHERE principal = ? AND event_id = ?`, now, f.req.recipient, f.req.id);
+      return { requestId, cancelled: true, state: "cancelled", note: "受け手に届ける前だったので、届けるのをやめた" };
+    }
+    if (f.socket || !f.type.cancel || f.req.recipient === null) {
+      throw new RpcError(ERR.unsupported, `${f.req.recipient ?? "受け手"} は作業を始めた依頼を止められない。返事を待つ`);
+    }
+    this.markRequest(JSON.parse(f.req.data) as Record<string, unknown>, "cancelled", now);
+    this.emit(HUB, f.type.cancel, { requestId, cancelledAt: iso(now) }, f.req.recipient, true);
+    return { requestId, cancelled: true, state: "cancelled",
+      note: `届いた後だったので、${f.req.recipient} に取り消し (${f.type.cancel}) を送った。止まるかは受け手しだいで、返事が来れば requests_result で読める` };
   }
 
   // ---- events_recent ----
@@ -422,6 +541,7 @@ export class Hub {
     if (e.recipient !== null && e.recipient !== sub.principal) return false;
     if (!sub.internal && e.source === sub.principal) return false; // 自分の出した合図で自分を起こさない
     if (sub.internal && e.recipient !== HUB) return false;
+    if (this.types.get(e.name)?.request && this.cancelledAt(e.data) !== null) return false; // 届ける前に取り消した依頼
     const keys = this.types.get(sub.name)?.filterKeys ?? [];
     const args = JSON.parse(sub.args) as Record<string, unknown>, data = JSON.parse(e.data) as Record<string, unknown>;
     return keys.every((k) => args[k] === undefined || args[k] === data[k]);
@@ -499,7 +619,7 @@ export class Hub {
         this.q(`UPDATE subs SET last_seq = ?, attempt = 0, msg_id = NULL, msg_seq = NULL, failed_since = NULL,
           last_error = ?, last_delivery = CASE WHEN ? THEN ? ELSE last_delivery END WHERE id = ?`,
           e.seq, r === "skip" ? "http_413" : null, r === "ok" ? 1 : 0, t, sub.id);
-        if (r === "ok") sent++;
+        if (r === "ok") { sent++; if (this.types.get(e.name)?.request) this.markRequest(JSON.parse(e.data) as Record<string, unknown>, "delivered", t); }
         continue;
       }
       if (r === "gone") { this.q(`DELETE FROM subs WHERE id = ?`, sub.id); return; }
@@ -599,6 +719,7 @@ export class Hub {
     // 古いイベントを消す (連番が戻らないよう、最後の 1 件は残す)。
     this.q(`DELETE FROM events WHERE ts < ? AND seq < (SELECT MAX(seq) FROM events)`, now - this.config.retentionDays * 24 * 60 * MIN);
     this.q(`DELETE FROM verified WHERE at < ?`, now - this.config.verificationTtlMs);
+    this.q(`DELETE FROM request_marks WHERE COALESCE(cancelled, delivered, 0) < ?`, now - this.config.retentionDays * 24 * 60 * MIN);
     this.q(`DELETE FROM stats WHERE day < ?`, this.day(now - 30 * 24 * 60 * MIN));
 
     const problems: Problem[] = [];

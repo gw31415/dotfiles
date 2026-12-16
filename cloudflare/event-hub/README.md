@@ -32,7 +32,8 @@ Workers VPC の TCP でつないで届け、返事も同じ接続で受ける (�
 | `design.instructions.updated` | portal | dots の設計の Doc が変わった (`docId`・`kind` fix/feedback・`revision`・`changedAt`) |
 | `routine.run.finished` | portal | 定期タスクが 1 回終わった (`routine`・`result`・`finishedAt`) |
 | `dots.task.requested` | portal (dots 宛て) | dots への作業の依頼 (`title`・`body`・任意の `showInChat`、ハブが `requestId`・`requestedAt` を足す) |
-| `dots.task.finished` | dots | 依頼の返事 (`requestId`・`result` done/failed・`summary`・任意の `repo`・`branch`・`pr`・`finishedAt`) |
+| `dots.task.finished` | dots | 依頼の返事 (`requestId`・`result` done/failed・`summary`・任意の `repo`・`branch`・`pr`・`commit`・`tests` passed/failed/notRun・`finishedAt`) |
+| `dots.task.cancelled` | ハブ (dots 宛て) | 届いた後の依頼の取り消し (`requestId`・`cancelledAt`)。`requests_cancel` でハブが出す |
 | `glm.task.requested` | portal (glm 宛て) | GLM への作業の依頼 (`title`・`body`・任意の `repo` owner/name、ハブが `requestId`・`requestedAt` を足す) |
 | `glm.task.finished` | glm | 依頼の返事 (`requestId`・`result` done/failed・任意の `reason` limit/timeout/error・`resetAt`・`summary`・`repo`・`branch`・受け手が git で数えた `commits`・`diffstat`・`finishedAt`) |
 | `hub.canary` | ハブ / portal (ハブ宛て) | 試しの合図。遅れを測る。dots は 12/16 の計測の後は購読できない |
@@ -49,9 +50,28 @@ data は種類ごとの payloadSchema に合うものだけを受け付け、自
 {"name": "dots.task.requested", "to": "dots", "data": {"title": "短い題", "body": "依頼の本文"}}
 ```
 
-結果は `{requestId, eventId, cursor}`。dots は終わると `dots.task.finished` を同じ `requestId` で出すので、
-`events_recent` (`{"name": "dots.task.finished"}`、次からは返った `cursor` を `after` に) で読む。
+結果は `{requestId, eventId, cursor}`。その後は受付番号 `requestId` で下の「依頼の状態・結果・取り消し」の道具を使う。
+dots は終わると `dots.task.finished` を同じ `requestId` で出す。
 `showInChat: true` を付けたときだけ、dots は結果をチャットにも出す (dots への購読の文でそう頼む)。
+
+## 依頼の状態・結果・取り消し
+
+依頼の種類 (`request: true`) を出せる入口 (ポータル) には、受付番号で使う道具が 3 つある。種類の設定の `reply` (返事の種類) と
+`cancel` (届いた後の取り消しの種類) で、どの依頼の種類にも使える。exec 系の道具と同じく「出す・状態を見る・結果を読む・止める」だけで、
+範囲・環境・続きの依頼などは依頼の本文に書く。
+
+| 道具 (ポータルでの名前) | 引数 | 返すもの |
+| --- | --- | --- |
+| `requests_status` (`event-hub_requests_status`) | `requestId`、任意の `waitSeconds` (0〜25) | `state` (waiting 届く前・working 届いた・done・failed・cancelled)、`requestedAt`・`deliveredAt`・`finishedAt`・`cancelledAt`・`lastNoticeAt`、`listening` (受け手が購読しているか) |
+| `requests_result` (`event-hub_requests_result`) | `requestId` | `state` と、返事の data (`result`。まだ無ければ null) |
+| `requests_cancel` (`event-hub_requests_cancel`) | `requestId` | `cancelled` と `note` |
+
+- `waitSeconds` を付けると、状態が変わるかその秒数がたつまで待ってから返す。ハブの中で返事や配信を待つだけで、見回り (ポーリング) はしない。
+  Code Mode の execute は 30 秒前後で切れるので最長 25 秒。終わるまで待つときは繰り返し呼ぶ。
+- 「届いた」は webhook の受け手なら 2xx が返ったとき、GLM なら受け手が預かったとき。`waiting` のまま `listening: false` なら、受け手が購読していない。
+- 取り消し: 届く前ならハブが届けるのをやめる (どの受け手でも)。dots に届いた後は `dots.task.cancelled` を dots に出す。止まるかは dots しだいで、
+  ChatGPT の動いている実行は外から止められない。GLM は預かった後は止められないので断る。終わった依頼には何もしない。
+- 出し手か管理の入口からしか読めない。受付番号は `events_publish` の結果の `requestId`。14 日 (`retentionDays`) で消える。
 
 ## GLM への依頼
 
@@ -64,7 +84,7 @@ GLM は大きな直しを一度で通せないので、依頼は小さく区切�
 
 `repo` を付けると、受け手は `~/ghq/github.com/<repo>` に新しい枝 `glm/<requestId の頭>` の worktree を作って
 そこで作業させる (同じ名前の枝への push まで。既定の枝・強制 push・マージはしない)。付けなければ空の作業場所。
-結果は `glm.task.finished` を `events_recent` (`{"name": "glm.task.finished"}`) で読む。`summary` は GLM の言い分で、
+結果は受付番号で `requests_status`・`requests_result` (上の節) で読む。`summary` は GLM の言い分で、
 `commits`・`diffstat` は受け手が git で数えた実際の変更。中身は枝 (`branch`) の diff で確かめる。pi のセッションの記録は
 OCI の `~/.local/state/glm-hub/sessions/` に requestId の名前で残る。Z.AI の上限で止まったら `result: failed`・
 `reason: limit`・`resetAt` (解ける時刻) が返り、やり直しはしない。受け手は oci/glm-hub (config.oci.toml の `glm-hub`)。
