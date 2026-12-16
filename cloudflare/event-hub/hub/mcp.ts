@@ -67,6 +67,15 @@ async function callTool(hub: Hub, principal: string, params: Record<string, unkn
 
 /** 1 つのメッセージに答える。通知 (id が無い) には null を返す。 */
 export async function handleMessage(hub: Hub, principal: string, msg: Msg, headers: Headers): Promise<unknown | null> {
+  const out = await answer(hub, principal, msg, headers);
+  if (typeof msg.method === "string") {
+    const err = (out as { error?: { message?: string } } | null)?.error;
+    hub.noteRpc(principal, msg.method.slice(0, 40), err ? String(err.message).slice(0, 200) : undefined);
+  }
+  return out;
+}
+
+async function answer(hub: Hub, principal: string, msg: Msg, headers: Headers): Promise<unknown | null> {
   const id = msg.id;
   const isRequest = id !== undefined && id !== null;
   // 2026-07-28 からはどの結果にも resultType が要る (無いとポータルの MCP クライアントが結果を捨てる)。

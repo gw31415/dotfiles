@@ -76,3 +76,15 @@ test("every result carries resultType, and lists carry ttlMs and cacheScope, as 
     assert.equal(r.result.cacheScope, "private", method);
   }
 });
+
+test("calls are counted per entry, and the last refused call is kept for events_status", async () => {
+  const { hub } = makeHub();
+  await call(hub, "reader", "events/list");
+  const bad = await call(hub, "reader", "events/subscribe", subParams({ name: "zzz" }));
+  assert.ok(bad.error);
+  const s = hub.status("reader", false) as { calls: Record<string, { today: Record<string, number>; lastError: { method: string } | null }> };
+  assert.equal(s.calls.reader.today["events/list"], 1);
+  assert.equal(s.calls.reader.today["events/subscribe"], 1);
+  assert.equal(s.calls.reader.lastError?.method, "events/subscribe");
+  assert.deepEqual(Object.keys(s.calls), ["reader"]);
+});

@@ -116,6 +116,11 @@ export class Hub {
       ON CONFLICT(day, principal, counter) DO UPDATE SET value = value + excluded.value`, this.day(), principal, counter, by);
   }
   principal(name: string): Principal | undefined { return this.principals.get(name); }
+  /** 入口ごとの呼び出しを数え、断った最後の 1 件を残す (疎通の確認用。events_status と点検に出る)。 */
+  noteRpc(principal: string, method: string, error?: string) {
+    this.count(principal, `rpc:${method}`);
+    if (error !== undefined) this.setMeta(`last_rpc_error:${principal}`, JSON.stringify({ at: iso(this.now()), method, error }));
+  }
   private readable(p: string, name: string): boolean {
     if (p === HUB) return name === "hub.canary";
     return this.principals.get(p)?.canRead.includes(name) ?? false;
@@ -559,7 +564,22 @@ export class Hub {
       lastAlarm: this.meta("last_alarm") ? iso(Number(this.meta("last_alarm"))) : null,
       canary: { sent: this.meta("canary_sent") ? iso(Number(this.meta("canary_sent"))) : null, seen: this.meta("canary_seen") ? iso(Number(this.meta("canary_seen"))) : null },
       cursor: String(this.headSeq()),
+      calls: this.callStats(p, all),
     };
+  }
+
+  /** 今日の入口ごとの呼び出しの数と、断った最後の 1 件。 */
+  private callStats(p: string, all: boolean) {
+    const out: Record<string, { today: Record<string, number>; lastError: unknown }> = {};
+    const rows = this.q<{ principal: string; counter: string; value: number }>(
+      `SELECT principal, counter, value FROM stats WHERE day = ? AND counter LIKE 'rpc:%' ${all ? "" : "AND principal = ?"}`,
+      ...(all ? [this.day()] : [this.day(), p]));
+    for (const r of rows) (out[r.principal] ??= { today: {}, lastError: null }).today[r.counter.slice(4)] = r.value;
+    for (const name of all ? [...this.principals.keys()] : [p]) {
+      const raw = this.meta(`last_rpc_error:${name}`);
+      if (raw) (out[name] ??= { today: {}, lastError: null }).lastError = JSON.parse(raw);
+    }
+    return out;
   }
 }
 
