@@ -327,6 +327,16 @@ export class Hub {
     return out;
   }
 
+  /** 設定で読めなくなった種類の購読を消す (canRead から外すと、ハブの側から購読を止められる)。 */
+  private prune() {
+    for (const s of this.q<{ id: string; principal: string; name: string }>(`SELECT id, principal, name FROM subs WHERE internal = 0`)) {
+      if (!this.readable(s.principal, s.name)) {
+        this.q(`DELETE FROM subs WHERE id = ?`, s.id);
+        this.count(s.principal, "pruned");
+      }
+    }
+  }
+
   /** 次に alarm を張る時刻 (無ければ null)。 */
   nextDue(): number | null {
     return this.q<{ t: number | null }>(`SELECT MIN(next_at) AS t FROM subs WHERE next_at IS NOT NULL`)[0]?.t ?? null;
@@ -337,6 +347,7 @@ export class Hub {
     const now = this.now();
     this.setMeta("last_alarm", String(now));
     this.q(`DELETE FROM subs WHERE expires IS NOT NULL AND expires < ?`, now);
+    this.prune();
     const flushed = new Set<string>();
     const due = this.q<Sub>(`SELECT * FROM subs WHERE next_at IS NOT NULL AND next_at <= ? ORDER BY next_at`, now);
     for (const sub of due) await this.flush(sub, flushed);
@@ -471,6 +482,7 @@ export class Hub {
   async selfCheck(): Promise<Health> {
     const now = this.now();
     await this.ensureCanary();
+    this.prune();
     // 古いイベントを消す (連番が戻らないよう、最後の 1 件は残す)。
     this.q(`DELETE FROM events WHERE ts < ? AND seq < (SELECT MAX(seq) FROM events)`, now - this.config.retentionDays * 24 * 60 * MIN);
     this.q(`DELETE FROM verified WHERE at < ?`, now - this.config.verificationTtlMs);

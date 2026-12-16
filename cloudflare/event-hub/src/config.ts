@@ -90,7 +90,7 @@ export const config: HubConfig = {
       canPublish: [
         { name: "design.instructions.updated" },
         { name: "routine.run.finished" },
-        { name: "hub.canary", to: ["dots"] },
+        { name: "hub.canary", to: ["hub"] },
       ],
     },
     {
@@ -99,7 +99,8 @@ export const config: HubConfig = {
       path: "/chatgpt/mcp",
       audienceEnv: "ACCESS_AUD_CHATGPT",
       profile: "openai",
-      canRead: ALL,
+      // hub.canary は 12/16 の遅れの計測だけに使った。外すとハブがその購読を消し、更新も断る。
+      canRead: ALL.filter((n) => n !== "hub.canary"),
       canPublish: [],
       // 合図のたびに dot が 1 回動くので、暴走したときだけ当たる数にする。
       limits: { burst: 10, refillPerMinute: 1, perDay: 300, alertsPerDay: 50 },

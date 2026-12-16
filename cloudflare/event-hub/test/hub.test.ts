@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ERR, RpcError } from "../hub/core.ts";
 import { verifySignature } from "../hub/webhook.ts";
-import { drain, makeHub, SECRET, SECRET2, subParams } from "./helpers.ts";
+import { Hub } from "../hub/core.ts";
+import { clock, drain, fakeReceiver, makeHub, memorySql, SECRET, SECRET2, subParams, testConfig } from "./helpers.ts";
 
 const rpcCode = async (p: Promise<unknown>) => {
   try { await p; } catch (e) { assert.ok(e instanceof RpcError, String(e)); return e.code; }
@@ -305,4 +306,19 @@ test("status hides secrets and full urls; admin sees everyone", async () => {
   assert.ok(s.includes("hooks.example.com"));
   assert.equal(hub.status("pub", false).subscriptions.length, 0);
   assert.equal(hub.status("pub", true).subscriptions.length, 1);
+});
+
+test("taking an event out of canRead drops the subscription and refuses its refresh", async () => {
+  const sql = memorySql(), c = clock(), r = fakeReceiver();
+  const before = new Hub(sql, testConfig(), { transport: r.transport, now: c.now });
+  await before.subscribe("reader", subParams({ name: "hub.canary" }));
+  const base = testConfig();
+  const after = new Hub(sql, testConfig({
+    principals: base.principals.map((p) => p.name === "reader" ? { ...p, canRead: p.canRead.filter((n) => n !== "hub.canary") } : p),
+  }), { transport: r.transport, now: c.now });
+  after.publish("pub", "hub.canary", { sentAt: "2026-12-16T00:00:00Z", nonce: "abc" }, "reader");
+  await after.runDue();
+  assert.equal(r.events().length, 0);
+  assert.equal(after.status("pub", true).subscriptions.length, 0);
+  assert.equal(await rpcCode(after.subscribe("reader", subParams({ name: "hub.canary" }))), ERR.notFound);
 });

@@ -17,6 +17,11 @@ test("paths, audiences and names are unique; dots can read what portal publishes
   assert.equal(new Set(paths).size, paths.length);
   assert.equal(new Set(auds).size, auds.length);
   const dots = config.principals.find((p) => p.name === "dots")!;
-  for (const r of config.principals.find((p) => p.name === "portal")!.canPublish) assert.ok(dots.canRead.includes(r.name), r.name);
+  for (const r of config.principals.find((p) => p.name === "portal")!.canPublish) {
+    if (r.to && !r.to.includes("dots")) continue;
+    assert.ok(dots.canRead.includes(r.name), r.name);
+  }
+  // 12/16 の計測が終わったので、dots は試しの合図を購読できない。
+  assert.ok(!dots.canRead.includes("hub.canary"));
   assert.ok(dots.limits);
 });

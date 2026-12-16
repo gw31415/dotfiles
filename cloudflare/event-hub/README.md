@@ -30,7 +30,7 @@ MCP Events (`io.modelcontextprotocol/events`) のハブ。出し手が `events_p
 | --- | --- | --- |
 | `design.instructions.updated` | portal | dots の設計の Doc が変わった (`docId`・`kind` fix/feedback・`revision`・`changedAt`) |
 | `routine.run.finished` | portal | 定期タスクが 1 回終わった (`routine`・`result`・`finishedAt`) |
-| `hub.canary` | ハブ / portal (dots 宛て) | 試しの合図。遅れを測る |
+| `hub.canary` | ハブ / portal (ハブ宛て) | 試しの合図。遅れを測る。dots は 12/16 の計測の後は購読できない |
 | `hub.alert.opened` / `hub.alert.closed` | ハブ | 自己点検の異常が出た / 直った |
 
 data は種類ごとの payloadSchema に合うものだけを受け付け、自由文は持たせない (受け手への指示を運ばない)。
