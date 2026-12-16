@@ -4,6 +4,7 @@ import { ERR, RpcError, type Hub } from "./core.ts";
 
 const VERSIONS = ["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26"];
 const EXT = "io.modelcontextprotocol/events";
+const CACHE_TTL_MS = 5 * 60_000;
 
 type Msg = { jsonrpc?: string; id?: string | number | null; method?: string; params?: Record<string, unknown> };
 
@@ -71,6 +72,9 @@ export async function handleMessage(hub: Hub, principal: string, msg: Msg, heade
   // 2026-07-28 からはどの結果にも resultType が要る (無いとポータルの MCP クライアントが結果を捨てる)。
   // 古い版の受け手には知らない欄が 1 つ増えるだけなので、版によらず付ける。
   const reply = (result: Record<string, unknown>) => ({ jsonrpc: "2.0", id, result: { resultType: "complete", ...result } });
+  // 一覧と server/discover には ttlMs と cacheScope も要る (2026-07-28 の CacheableResult)。
+  // 一覧は入口 (受け手) ごとに違うので private。デプロイまで変わらないので 5 分。
+  const cacheable = (result: Record<string, unknown>) => reply({ ...result, ttlMs: CACHE_TTL_MS, cacheScope: "private" });
   try {
     if (msg.jsonrpc !== "2.0" || typeof msg.method !== "string") throw new RpcError(-32600, "invalid request");
     const params = (msg.params ?? {}) as Record<string, unknown>;
@@ -89,18 +93,18 @@ export async function handleMessage(hub: Hub, principal: string, msg: Msg, heade
           ...(hub.config.instructions ? { instructions: hub.config.instructions } : {}) });
       }
       case "server/discover":
-        return reply({ resultType: "complete", supportedVersions: VERSIONS, capabilities: capabilities(), serverInfo: hub.config.serverInfo,
+        return cacheable({ supportedVersions: VERSIONS, capabilities: capabilities(), serverInfo: hub.config.serverInfo,
           ...(hub.config.instructions ? { instructions: hub.config.instructions } : {}) });
       case "ping":
         return reply({});
       case "tools/list":
-        return reply({ tools: tools(hub, principal) });
+        return cacheable({ tools: tools(hub, principal) });
       case "tools/call":
         return reply(await callTool(hub, principal, params));
       case "resources/list":
-        return reply({ resources: [] });
+        return cacheable({ resources: [] });
       case "prompts/list":
-        return reply({ prompts: [] });
+        return cacheable({ prompts: [] });
       case "events/list":
         return reply(hub.listEvents(principal));
       case "events/subscribe":

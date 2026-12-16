@@ -62,11 +62,17 @@ test("tools: publish only where allowed, status for everyone", async () => {
   assert.equal(missing.error.code, -32601);
 });
 
-test("every result carries resultType, as 2026-07-28 requires (the portal's client drops results without it)", async () => {
+test("every result carries resultType, and lists carry ttlMs and cacheScope, as 2026-07-28 requires (the portal rejects results without them)", async () => {
   const { hub } = makeHub();
   const meta = { _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } };
   for (const [method, params] of [["tools/list", meta], ["ping", meta], ["events/list", meta], ["initialize", { protocolVersion: "2025-06-18" }]] as const) {
     const r = await call(hub, "pub", method, params);
     assert.equal(r.result.resultType, "complete", method);
+  }
+  for (const method of ["tools/list", "resources/list", "prompts/list", "server/discover"]) {
+    const r = await call(hub, "pub", method, meta);
+    assert.equal(typeof r.result.ttlMs, "number", method);
+    assert.ok(r.result.ttlMs >= 0, method);
+    assert.equal(r.result.cacheScope, "private", method);
   }
 });
