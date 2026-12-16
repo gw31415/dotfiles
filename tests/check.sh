@@ -20,11 +20,15 @@ check_relay() {
   esac
   (cd config/tailnet-relay && GOTOOLCHAIN=local "$go_bin" test -mod=readonly ./...)
 }
+check_restore() {
+  "$python" -I tests/restore.py
+  "$python" -I -B tests/pi_recovery.py
+}
 case "${1:-}" in
   automation) check_automation ;;
-  restore) "$python" -I tests/restore.py ;;
+  restore) check_restore ;;
   relay) check_relay ;;
   guard) sh tests/self_improve_pre_push.sh ;;
-  all) check_automation; "$python" -I tests/restore.py; check_relay; sh tests/self_improve_pre_push.sh ;;
+  all) check_automation; check_restore; check_relay; sh tests/self_improve_pre_push.sh ;;
   *) printf '%s\n' 'usage: sh tests/check.sh automation|restore|relay|guard|all'; exit 2 ;;
 esac

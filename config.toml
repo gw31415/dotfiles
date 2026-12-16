@@ -429,7 +429,13 @@ run = 'exec cloudflared tunnel --no-autoupdate --config "$HOME/.config/mcp-bridg
 # Pi の秘密 (Tuya の鍵を含む家電の設定、HomeKit のペアリング) を Cloudflare Secrets Store に控える・戻す。
 # cf のログインがある OCI の cloudflare/machine-secrets で読み書きし (pi/oci-secrets.sh)、Pi との間は
 # 実行したマシンが中継する (agent では Pi のファイルを読めないため)。パスは cloudflare/machine-secrets/secrets.json と揃える。
-# 家電の設定を変えたり、ホームのペアリングをし直したりしたら pi:secrets-save。作り直したら pi:apply のあとに pi:secrets-restore。
+# 家電の設定を変えたり、ホームのペアリングをし直したりしたら pi:secrets-save。作り直す場合は pi:recover が不足分だけを戻す。
+[tasks."pi:recover"]
+description = "Pi Zero W を段階的に復旧する（--check は読み取りのみ、--dry-run は接続しない）"
+dir = "{{ env.HOME }}/.config/mise/pi"
+raw = true
+run = 'python3 -I -B recovery/recover.py'
+
 [tasks."pi:secrets-save"]
 description = "Save the Pi's secrets to the Cloudflare Secrets Store (through OCI)"
 run = '"$HOME/.config/mise/pi/with-agent.sh" "$HOME/.config/mise/pi/secrets-save.sh"'

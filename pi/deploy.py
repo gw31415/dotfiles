@@ -13,33 +13,8 @@ MuPDF を静的リンクしてビルドする)。家電の設定と鍵、HomeKit
 claude.ai (AI) からは、Pi の中の別ノード iwd-homectl (tailnet-gate) が Tailscale の身元で受け、同じ agent-gate に渡す。
 sudo は wake-mac (root) の 1 行だけ。Mac のキーボード /dev/hidg0 には agent は直接書けない。
 HomeKit の常駐 (homectl-homekit@agent) は systemd で /dev もシステムも見えないようにして動かす。
-ここに書いていないもの (Tuya の鍵 /home/agent/.config/homectl/homectl.json、HomeKit のペアリング
-/home/agent/.local/share/homectl/homekit/、Tailscale のログイン、Wi-Fi) は秘密か Pi だけが持つ状態なので、
-作り直したら手で戻す (下の「作り直す手順」)。
-
-─── 作り直す手順 ──────────────────────────────────────────────────────────
-0. Raspberry Pi Imager で Raspberry Pi OS Lite (32-bit) を焼く。ホスト名 raspi-zerow、ユーザー ama、
-   SSH は公開鍵のみ (Mac の鍵)、Wi-Fi、国 JP を Imager で設定する。
-1. Pi で: sudo apt install -y tailscale (apt の source はこの deploy が置くので、先に 2 を流してもよい)
-   ★ sudo tailscale up --hostname=raspi-zerow (Tailscale SSH は deploy の最後の operation が有効にする)
-2. Mac で: mise run pi:apply (Tailscale SSH が有効になるまでは Imager に入れた Mac の鍵で入る。以後は OCI からも当てられる)
-3. リモートウェイク用のカーネル部品 (約 6 分。下の KERNEL_MODULES が無いとこの deploy が止まる):
-   Pi で gw31415/wakepi の pi/kernel/build.sh <raspberrypi/linux の SHA> → 再起動
-4. ★ 家電の設定 (Tuya の鍵) と HomeKit のペアリング: Mac で mise run pi:secrets-restore
-   (Cloudflare Secrets Store の控えから戻す。OCI に cf のログインが要る)。控えが無いときは
-   sudo -u agent mainlight configure < light.json (homectl の README) と、
-   journalctl -u homectl-homekit@agent | grep コード でホームにペアリングし直す。
-   家電の設定やペアリングを変えたら Mac で mise run pi:secrets-save。
-5. (欠番)
-6. (欠番)
-7. ★ tailnet-gate (AI 用の入口のノード iwd-homectl): Mac で `mise run pi:tailnet-gate` し、
-   mise run pi:apply --data tailnet_gate_bin=~/.cache/tailnet-gate/tailnet-gate-linux-armv6。
-   journalctl -u tailnet-gate に出るログイン URL を開いて tailnet に入れ、管理画面で key expiry を切る
-   (状態は /var/lib/tailnet-gate。消せばノードを作り直すことになる)
-8. ★ 再構築後は OCI から管理用と家電用の SSH ホスト鍵を別々に照合する。MCP の help が
-   成功しても OCI の登録は更新されない。手順は config/tailnet-gate/README.md を参照。
-   OCI で ssh -F ~/.ssh/config iwd-homectl help が成功し、wake-mac 等が並ぶことを確かめる。
-─────────────────────────────────────────────────────────────────────────
+作り直すときは Mac で mise run pi:recover。初回だけ必要な OS 準備・認証・ビルド・
+秘密の復元・Hue・HomeKit の順序は pi/README.md を参照。通常の構成差分は pi:apply。
 """
 
 from io import StringIO
@@ -154,7 +129,7 @@ for ko in KERNEL_MODULES:
     if not host.get_fact(File, f"/lib/modules/{kver}/updates/wakemod/{ko}"):
         raise SystemExit(
             f"/lib/modules/{kver}/updates/wakemod/{ko} が無い。"
-            " gw31415/wakepi の pi/kernel/build.sh を Pi で流してからもう一度 (deploy.py の作り直す手順 3)"
+            " Mac から mise run pi:recover --resume で対応モジュールを配備 (pi/README.md)"
         )
 if not WAKEPI_BIN and not host.get_fact(File, "/usr/local/sbin/wakepi"):
     raise SystemExit(
@@ -344,21 +319,30 @@ systemd.service(
     enabled=False,
     _sudo=True,
 )
-systemd.service(
-    name="homectl-homekit@agent",
-    service="homectl-homekit@agent.service",
-    running=True,
-    enabled=True,
+# 初回に新しい橋を先に作ると、バックアップの HomeKit ペアリングと衝突する。
+# 不足時は pi:recover の後半が設定・状態を復元してから初めて enable --now する。
+if host.data.get("recovery") != "yes" or host.get_fact(
+    Command,
+    "test -s /home/agent/.config/homectl/homectl.json && "
+    "test -d /home/agent/.local/share/homectl/homekit && "
+    "find /home/agent/.local/share/homectl/homekit -type f -size +0c -print -quit || true",
     _sudo=True,
-)
-homekit_bin = homectl_changed.get("homekit")
-systemd.service(
-    name="homectl-homekit@agent を新しい homekit で起動し直す",
-    service="homectl-homekit@agent.service",
-    restarted=True,
-    _if=lambda: units[2].did_change() or bool(homekit_bin and homekit_bin.did_change()),
-    _sudo=True,
-)
+):
+    systemd.service(
+        name="homectl-homekit@agent",
+        service="homectl-homekit@agent.service",
+        running=True,
+        enabled=True,
+        _sudo=True,
+    )
+    homekit_bin = homectl_changed.get("homekit")
+    systemd.service(
+        name="homectl-homekit@agent を新しい homekit で起動し直す",
+        service="homectl-homekit@agent.service",
+        restarted=True,
+        _if=lambda: units[2].did_change() or bool(homekit_bin and homekit_bin.did_change()),
+        _sudo=True,
+    )
 # サブコマンド式だったころの 1 本の homectl を片付ける (HomeKit が homekit で動き出してから)。
 # hue・light は名前を lamp・mainlight に変える前に一度入ったもの。
 for name in ["homectl", "hue", "light"]:

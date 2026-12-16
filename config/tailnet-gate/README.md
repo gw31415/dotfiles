@@ -5,10 +5,10 @@
 - そのノード自身が SSH を受ける (tsnet の `ListenSSH`)。クライアント認証は Tailscale の身元を使う。クライアントの SSH 鍵は不要だが、サーバーのホスト鍵はある。通すのは同じ Tailscale ログインのノードだけ (タグの付いたノードは通さない。`-allow-login` で足せる)。
 - 受けたコマンドは `SSH_ORIGINAL_COMMAND` に入れて agent-gate に渡す (sshd の ForceCommand と同じ)。許可リストは `/usr/local/lib/agent/bin` の 1 か所のまま。
 - セッションだけ。ポート転送・サブシステム (sftp)・pty は無い。
-- 機器の本体のノード (`raspi-zerow`) は今までどおりで、Tailscale SSH も policy の `ssh` の行も要らない。
+- 家電ノードは Tailscale SSH も policy の `ssh` も不要。本体への管理接続（raspi-zerow）は別の Tailscale SSH 経路。
 - 使い方: tailnet の中から `ssh iwd-homectl aircon status` (ユーザー名は見ない)。claude.ai からは tailnet-relay の `ssh_exec`。
 
-Pi への入れ方は [作り直す手順](../../pi/deploy.py) の 7–8。
+Pi への入れ方は [作り直す手順](../../pi/README.md)。配備後は `mise run pi:recover --post` が下記の照合と不足分だけの反映を行う。
 
 ## Pi 再構築後の SSH ホスト鍵（OCI）
 
