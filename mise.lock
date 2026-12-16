@@ -1695,19 +1695,20 @@ backend = "cargo:mergiraf"
 specifiers = ["latest"]
 
 [[tools.claude]]
-version = "2.1.340"
+version = "2.1.347"
 backend = "aqua:anthropics/claude-code"
 specifiers = ["latest"]
 
 [tools.claude."platforms.linux-arm64"]
-checksum = "sha256:87d2cbe7ece05e26f073f87d0cd3ff19457cc9b5b11ef244fb50933f57b46fce"
-url = "https://github.com/anthropics/claude-code/releases/download/v2.1.340/claude-linux-arm64.tar.gz"
-url_api = "https://api.github.com/repos/anthropics/claude-code/releases/assets/852097223"
+checksum = "sha256:0a0f45935fb7b0795153ddf80af9793e950217634bd7ac59d4309967e49cd75b"
+checksum_source = "mise-versions"
+url = "https://github.com/anthropics/claude-code/releases/download/v2.1.347/claude-linux-arm64.tar.gz"
+url_api = "https://api.github.com/repos/anthropics/claude-code/releases/assets/880670348"
 
 [tools.claude."platforms.macos-arm64"]
-checksum = "sha256:96fda964ffca41146d3e370ea55be15e773c1f4654587abd6122a9bc686b6a22"
-url = "https://github.com/anthropics/claude-code/releases/download/v2.1.340/claude-darwin-arm64.tar.gz"
-url_api = "https://api.github.com/repos/anthropics/claude-code/releases/assets/852097227"
+checksum = "sha256:1a4aa87e2f80de662363c4e05162f1603674abf5a8baa65667671839dacd8d3d"
+url = "https://github.com/anthropics/claude-code/releases/download/v2.1.347/claude-darwin-arm64.tar.gz"
+url_api = "https://api.github.com/repos/anthropics/claude-code/releases/assets/880668771"
 
 [[tools."conda:librsvg"]]
 version = "2.62.4"
