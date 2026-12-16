@@ -125,6 +125,15 @@ ssh -F ~/.ssh/config iwd-homectl wake-mac      # 成功すると wake-mac: sent
 - `ssh: …` で失敗したら、Pi が Tailscale に出ていない。ユーザーに伝えて止める。
 - `agent-gate: … は使えない` は、許可されていないコマンド。別の手段を探さず、ユーザーに伝える。
 
+### Hue の BLE アドレスが変わる条件と検出
+
+- Bluetooth LE の random static アドレス（random 型で先頭オクテットの上位 2 ビットが `11`）は、電球が通電している間は変わらず、電球を電源再投入したときに機器の実装次第で変わり得る。Pi の再起動や再イメージ化だけで電球側のアドレスが変わるという意味ではない。再構築では古い登録値が復元されたり、Pi 側のボンドが失われたりする。今回の旧値・新値はどちらも random static のビットパターンだったが、変更のきっかけや毎回変わるかは未確認。
+- Resolvable Private Address（RPA、同じ上位ビットが `01`）は稼働中にも変わり得る別物。BlueZ ではペアリング後の identity address を参照し、スキャンで見えた一時アドレスの変化を登録値の変更として扱わない。
+- **機械的な候補検出**：復元後の疎通確認、または登録済みアドレスでの「見つからない」時に一度だけ `lamp discover` を実行し、JSON 配列の `address` を大文字に正規化して登録値と比較する。登録値が集合にあれば変更なし、空集合なら未検出、登録値がなく別アドレスが 1 件なら変更候補、複数なら曖昧。コネクタ経由なら終了コードやホスト鍵の付記を JSON 本体と分ける。SSH エラーや不正 JSON は「判定不能」で、空集合にはしない。
+- `lamp discover` のアドレスと名称だけでは同じ個体と証明できない。1 件でも自動で書き換えず、既存ボンドで同一 identity を確認できる場合はその identity を使い、それ以外は下の個体確認と再ペアリングを行う。上の比較は診断手順であり、現行のサービスに自動再登録や常駐監視が実装されているわけではない。
+
+参照: [Bluetooth Core Specification: Link Layer / Device Address](https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/Core-62/out/en/low-energy-controller/link-layer-specification.html)、[BlueZ Device API: AddressType](https://github.com/bluez/bluez/blob/master/doc/org.bluez.Device.rst)
+
 ### Pi を再構築した後に Hue を復旧する
 
 1. `lamp status` が **`Hue 電球 lamp (…) が見つからない`（終了コード 1）** を返したら、壁スイッチがオンの状態で `lamp discover` を実行する。0 台なら電源と Bluetooth の到達範囲を確認する。復元設定と同じアドレスが出るならアドレスは書き換えず、Pi 側のペアリング状態を確認する。
