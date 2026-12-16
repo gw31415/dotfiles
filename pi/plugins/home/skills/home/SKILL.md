@@ -142,6 +142,7 @@ ssh -F ~/.ssh/config iwd-homectl wake-mac      # 成功すると wake-mac: sent
 2. 復元設定と異なるアドレスが出たら、本人の確認か対象だけを消灯・再点灯したときの検出差で、目的の電球だと特定する。複数の候補から推測で選ばない。Hue アプリの「検出可能にする」を押して閉じた直後に、Pi の管理接続で `bluetoothctl --agent NoInputNoOutput` を開く。そこで `default-agent`、`scan on`、対象が表示されたら `pair <検出したアドレス>`、`info <検出したアドレス>` の順に実行する。 `Paired: yes` と `Bonded: yes` が揃うまで設定は変更しない。`AuthenticationFailed` の場合は検出可能にした直後に再試行する。既存のペアリングや電球の初期化は行わない。
 3. アドレスが変わった場合だけ、Pi の `/home/agent/.config/homectl/homectl.json` の `hue.lights.lamp` をペアリング済みのアドレスに更新する。他の設定とファイルの所有者・権限は変えない。設定には秘密情報も含まれるので、ファイル全体や実機のアドレスを Git やチャットに貼らない。
 4. `iwd-homectl` 経由の `lamp status` が終了コード 0 で `power` と `brightness` を返せば復旧完了。確認のためだけに電源や明るさを変えない。
+5. `homectl-homekit@agent` は読み込んだ設定を保持する。アドレスを更新したときは、管理接続で `sudo systemctl restart homectl-homekit@agent` を実行し、`systemctl is-active homectl-homekit@agent` と起動ログで再読込を確認する。CLI の状態取得が成功しても、それだけではホームアプリの経路が復旧したことにはならない。再起動だけなら HomeKit のペアリング情報は削除しない。
 
 ## ニトリのシーリングライト (mainlight、Smart Life / Tuya)
 
