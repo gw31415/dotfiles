@@ -24,16 +24,10 @@ async function keys(issuer: string, fetcher: typeof fetch, force = false): Promi
   return map;
 }
 
-export interface AccessClaims { aud: string[]; email: string | null; sub: string; serviceToken: string | null }
+export interface AccessClaims { aud: string[]; email: string; sub: string }
 
-/**
- * 誰の JWT を通すか。文字列は持ち主のメール (人が Access にログインして来る入口)。
- * serviceToken は Access のサービストークンの Client ID (マシンが来る入口。JWT の common_name に入る)。
- */
-export type AccessWho = string | { email: string } | { serviceToken: string };
-
-/** JWT を確かめる。issuer・期限・署名と、メールかサービストークンが合えば claims を返す。 */
-export async function verifyAccessJwt(token: string | null, issuer: string, who: AccessWho,
+/** JWT を確かめる。issuer・期限・署名・メールが合えば claims を返す。 */
+export async function verifyAccessJwt(token: string | null, issuer: string, ownerEmail: string,
   opts: { fetcher?: typeof fetch; nowSec?: number } = {}): Promise<AccessClaims | null> {
   if (!token || token.length > 16_384) return null;
   const parts = token.split(".");
@@ -52,15 +46,8 @@ export async function verifyAccessJwt(token: string | null, issuer: string, who:
     if (payload.iss !== issuer || typeof payload.exp !== "number" || payload.exp <= now) return null;
     if (typeof payload.nbf === "number" && payload.nbf > now + 60) return null;
     const aud = Array.isArray(payload.aud) ? payload.aud.filter((a): a is string => typeof a === "string") : typeof payload.aud === "string" ? [payload.aud] : [];
-    if (typeof payload.sub !== "string") return null;
-    const w = typeof who === "string" ? { email: who } : who;
-    if ("serviceToken" in w) {
-      // サービストークンの JWT にはメールが無く、common_name に Client ID が入る。人のトークンは通さない。
-      if (!w.serviceToken || payload.common_name !== w.serviceToken || payload.email !== undefined) return null;
-      return { aud, email: null, sub: payload.sub, serviceToken: w.serviceToken };
-    }
-    if (typeof payload.email !== "string" || payload.email.toLowerCase() !== w.email.toLowerCase()) return null;
-    return { aud, email: payload.email.toLowerCase(), sub: payload.sub, serviceToken: null };
+    if (typeof payload.email !== "string" || payload.email.toLowerCase() !== ownerEmail.toLowerCase() || typeof payload.sub !== "string") return null;
+    return { aud, email: payload.email.toLowerCase(), sub: payload.sub };
   } catch {
     return null;
   }

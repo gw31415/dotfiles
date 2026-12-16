@@ -35,10 +35,10 @@ export interface Limits {
 export interface Principal {
   /** 受け手・出し手の名前 (dots・portal など)。 */
   name: string;
-  /** この受け手が入ってくる MCP の入口のパス。Access アプリをパスごとに分ける。 */
-  path: string;
-  /** Access アプリの audience を入れた環境変数の名前 (値は Worker の変数か secret)。 */
-  audienceEnv: string;
+  /** この受け手が入ってくる MCP の入口のパス。Access アプリをパスごとに分ける。socket の受け手には無い。 */
+  path?: string;
+  /** Access アプリの audience を入れた環境変数の名前 (値は Worker の変数か secret)。path と組。 */
+  audienceEnv?: string;
   /** 受け手の作法の違い。openai は ChatGPT の説明に合わせる (webhook-id = eventId、-32015)。 */
   profile: "spec" | "openai";
   /** 購読できる種類 (name)。 */
@@ -50,12 +50,11 @@ export interface Principal {
   /** webhook で届けるときの上限。無ければ上限なし。 */
   limits?: Limits;
   /**
-   * マシンの受け手: 人のログインではなく Access のサービストークンで来る。値はその Client ID を入れた
-   * 環境変数の名前。付けると持ち主のメールの JWT は通さない。
+   * 入口を持たず、ハブのほうから TCP でつなぎに行く受け手。宛先がこの受け手のイベント (依頼) を、同じ requestId の返事が
+   * 来るまでその接続で送り、返事もその接続で受けて、この受け手を出し手として出す。
+   * binding は Workers VPC (vpc_networks) の束縛の名前、address は "host:port"。
    */
-  serviceTokenEnv?: string;
-  /** この受け手の webhook の宛先として許すホスト。無ければ HubConfig.callbackHosts。 */
-  callbackHosts?: string[];
+  socket?: { binding: string; address: string };
 }
 
 /** 来るはずの合図。毎日 dueAt までに windowStart 以降の該当イベントが無ければ異常。 */

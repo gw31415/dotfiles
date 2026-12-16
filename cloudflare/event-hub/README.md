@@ -1,11 +1,12 @@
 # event-hub
 
 MCP Events (`io.modelcontextprotocol/events`) のハブ。出し手が `events_publish` で出したイベントを、
-購読している受け手 (ChatGPT の dots、OCI の GLM など) の webhook へ、署名を付けてすぐに届ける。
+購読している受け手 (ChatGPT の dots など) の webhook へ、署名を付けてすぐに届ける。OCI の GLM へは、ハブのほうから
+Workers VPC の TCP でつないで届け、返事も同じ接続で受ける (下の「GLM への依頼」)。
 
 - 入口: `https://events.amas.dev/mcp` (mcp.amas.dev のポータル経由。Claude の定期タスク・Duet・Muse)
-  と `https://events.amas.dev/chatgpt/mcp` (ChatGPT のコネクタ)、`https://events.amas.dev/glm/mcp` (OCI の GLM の
-  受け手)。どれも Cloudflare Access の self-hosted アプリ (前の 2 つは managed OAuth、GLM はサービストークン) で守り、Worker は `Cf-Access-Jwt-Assertion` の JWT
+  と `https://events.amas.dev/chatgpt/mcp` (ChatGPT のコネクタ)。どちらも Cloudflare Access の self-hosted アプリ
+  (managed OAuth) で守り、Worker は `Cf-Access-Jwt-Assertion` の JWT
   (発行元・期限・持ち主のメール・アプリの audience) を確かめる。
 - 入口の道ごとにアプリを分けたので Access は `/.well-known/` を受け持たない。OAuth の発見用の文書
   (保護される資源の文書と Access の認可サーバーの文書の写し) は Worker が返す (`hub/discovery.ts`)。
@@ -19,11 +20,10 @@ MCP Events (`io.modelcontextprotocol/events`) のハブ。出し手が `events_p
 | --- | --- |
 | `hub/` | 汎用の本体。個人や環境に依存する値を持たない (ドメイン・メール・受け手は設定から受け取る) |
 | `src/config.ts` | Ama の環境の設定: 種類、受け手 (portal・dots・glm)、上限、期限、受け口のホスト |
-| `src/index.ts`, `cloudflare.config.ts` | Worker の組み立てと束縛 (events.amas.dev) |
+| `src/index.ts`, `cloudflare.config.ts` | Worker の組み立てと束縛 (events.amas.dev、GLM へつなぐ `OCI_TUNNEL`) |
 
 秘密 (持ち主のメール、Access アプリの audience) はコードに書かず、Worker の secret に置く:
-`ACCESS_OWNER_EMAIL`・`ACCESS_AUD_PORTAL`・`ACCESS_AUD_CHATGPT`・`ACCESS_AUD_GLM`・`ACCESS_SERVICE_GLM`
-(GLM の入口で受けるサービストークンの Client ID。これがある受け手は持ち主のメールの JWT を受けない)。
+`ACCESS_OWNER_EMAIL`・`ACCESS_AUD_PORTAL`・`ACCESS_AUD_CHATGPT`。
 
 ## イベントの種類
 
@@ -69,6 +69,14 @@ GLM は大きな直しを一度で通せないので、依頼は小さく区切�
 OCI の `~/.local/state/glm-hub/sessions/` に requestId の名前で残る。Z.AI の上限で止まったら `result: failed`・
 `reason: limit`・`resetAt` (解ける時刻) が返り、やり直しはしない。受け手は oci/glm-hub (config.oci.toml の `glm-hub`)。
 GLM の種類は dots には見せない。
+
+届き方: GLM の受け手は入口を持たない (Ama、12/16)。ハブは GLM 宛ての依頼が出るとすぐ、Tunnel `tailnet-relay` への
+Workers VPC の束縛 `OCI_TUNNEL` の `connect()` で OCI の `127.0.0.1:8830` に TCP でつなぎ、1 行 1 つの JSON で依頼を流す
+(`hub/socket.ts` の先頭)。受け手は終えたその場で返事を同じ接続に流し、ハブがそれを `glm.task.finished` として出す。
+接続は終わっていない依頼があるあいだだけ開いておき、受け手が 20 秒ごとに ping を送る。切れたら 2 秒・10 秒・30 秒・
+60 秒と間を置いてつなぎ直し、受け手はハブが受け取るまで返事を送り直す (ハブは同じ requestId を二度は出さない)。
+deploy などで Durable Object が作り直されても、60 秒ごとの alarm でつなぎ直す。依頼があるのに 10 分つながらなければ
+警報 `socket.down:glm`、1 日終わらない依頼は捨てる。つながり具合は `events_status` の `sockets`。
 受け手の依存の `@google/genai` は空き箱 (oci/glm-hub/stubs) に差し替えている。pi が Google のモデルにだけ使う部品で、
 その先の `gaxios`・`buffer-equal-constant-time`・`node-domexception` が mekiki に止められたため。GLM だけなら読まれない
 (`npm ls` はこの差し替えを invalid と出すが、`npm ci` と動きには障らない)。
@@ -122,7 +130,6 @@ Access のアプリ (Zero Trust → Access controls → Applications):
 | --- | --- | --- |
 | Event Hub (portal) | `events.amas.dev/mcp` | ポータル (mcp.amas.dev) のコールバックだけ通す |
 | Event Hub (ChatGPT) | `events.amas.dev/chatgpt/mcp` | `https://chatgpt.com/connector/oauth/*` だけ通す |
-| Event Hub (GLM) | `events.amas.dev/glm/mcp` | Service Auth: サービストークン `event-hub-glm` だけ通す |
 
 ポータルには upstream `event-hub` として足してある (Access の Event Hub MCP アプリ)。初回は
 ダッシュボードの AI controls で `Event Hub` の「Re-authenticate server」を一度押す。
@@ -135,5 +142,5 @@ KV の `health` を読む (automation/internal/hubhealth)。2 回続けて読め
 
 - Claude (ポータル経由) から: `events_publish` で出す、`events_recent` で出たイベントを読む、
   `events_status` で購読・警報・自己点検の時刻を読む。
-- GLM: OCI の `dev.mise.glm-hub` が購読して受け、返事を出す (上の「GLM への依頼」)。
+- GLM: ハブが OCI の `dev.mise.glm-hub` につないで依頼を渡し、返事を受ける (上の「GLM への依頼」)。
 - ChatGPT から: コネクタに `https://events.amas.dev/chatgpt/mcp` を足すと、dots が種類を選んで購読できる。

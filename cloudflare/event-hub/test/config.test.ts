@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Hub } from "../hub/core.ts";
 import { config } from "../src/config.ts";
-import { fakeReceiver, memorySql, SECRET } from "./helpers.ts";
+import { fakeReceiver, memorySql } from "./helpers.ts";
 
 test("the deployed config builds a hub and its self-check passes", async () => {
   const hub = new Hub(memorySql(), config, { transport: fakeReceiver().transport, now: () => Date.parse("2026-12-16T12:00:00Z") });
@@ -43,23 +43,23 @@ test("the portal sends a task to dots, dots answers, and the portal reads the an
   assert.throws(() => hub.publish("portal", "dots.task.finished", { requestId: sent.requestId, result: "done", summary: "x", finishedAt: "2026-12-16T12:00:05Z" }));
 });
 
-test("the portal sends a task to GLM; GLM subscribes only on its own host and answers", async () => {
-  const r = fakeReceiver();
-  const hub = new Hub(memorySql(), config, { transport: r.transport, now: () => Date.parse("2026-12-16T14:00:00Z") });
+test("the portal sends a task to GLM over the socket; GLM answers on it", () => {
+  const hub = new Hub(memorySql(), config, { transport: fakeReceiver().transport, now: () => Date.parse("2026-12-16T14:00:00Z") });
   const glm = config.principals.find((p) => p.name === "glm")!;
-  assert.ok(glm.serviceTokenEnv);
-  assert.deepEqual(glm.canRead, ["glm.task.requested"]);
+  assert.equal(glm.path, undefined); // 入口は無い
+  assert.deepEqual(glm.socket, { binding: "OCI_TUNNEL", address: "127.0.0.1:8830" });
   // dots は GLM 宛ての依頼を読めない。
   assert.ok(!config.principals.find((p) => p.name === "dots")!.canRead.some((n) => n.startsWith("glm.")));
-  const sub = (url: string) => hub.subscribe("glm", { name: "glm.task.requested", delivery: { mode: "webhook", url, secret: SECRET } });
-  await assert.rejects(sub("https://chatgpt.com/hook"));
-  const s = await sub("https://glm-hook.amas.dev/hook") as { cursor: string };
-  const sent = hub.publish("portal", "glm.task.requested", { title: "試し", body: "返事だけ", repo: "gw31415/dotfiles" }, "glm") as { requestId: string; cursor: string };
-  assert.ok(Number(sent.cursor) > Number(s.cursor));
+  const sent = hub.publish("portal", "glm.task.requested", { title: "試し", body: "返事だけ", repo: "gw31415/dotfiles" }, "glm") as { requestId: string };
   assert.throws(() => hub.publish("portal", "glm.task.requested", { title: "x", body: "y" })); // to が要る
-  hub.publish("glm", "glm.task.finished", { requestId: sent.requestId, result: "failed", reason: "limit", resetAt: "2026-12-16T19:00:00Z",
-    summary: "Z.AI の上限", commits: 0, finishedAt: "2026-12-16T14:00:05Z" });
+  assert.deepEqual(hub.socketWanted(), ["glm"]);
+  const done = { requestId: sent.requestId, result: "failed", reason: "limit", resetAt: "2026-12-16T19:00:00Z",
+    summary: "Z.AI の上限", commits: 0, finishedAt: "2026-12-16T14:00:05Z" };
+  assert.equal(hub.socketResult("glm", "glm.task.finished", done), sent.requestId);
+  hub.socketResult("glm", "glm.task.finished", done); // 送り直しは出し直さない
   const got = hub.recent("portal", { name: "glm.task.finished" });
+  assert.equal(got.events.length, 1);
   assert.equal((got.events[0]!.data as { requestId: string }).requestId, sent.requestId);
-  assert.throws(() => hub.publish("glm", "dots.task.finished", { requestId: sent.requestId, result: "done", summary: "x", finishedAt: "2026-12-16T12:00:05Z" }));
+  assert.deepEqual(hub.socketWanted(), []);
+  assert.throws(() => hub.socketResult("glm", "dots.task.finished", { ...done, requestId: sent.requestId }));
 });

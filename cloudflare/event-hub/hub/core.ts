@@ -93,6 +93,9 @@ export class Hub {
     this.q(`CREATE TABLE IF NOT EXISTS seen (principal TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (principal, name))`);
     this.q(`CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
     this.q(`DROP TABLE IF EXISTS held`); // 12/16 にやめた承認待ちの表
+    // socket の受け手に渡す依頼。state は pending (まだ受け手が持っていない)・accepted (受け手が預かった)・finished。
+    this.q(`CREATE TABLE IF NOT EXISTS jobs (principal TEXT NOT NULL, event_id TEXT NOT NULL, request_id TEXT, state TEXT NOT NULL,
+      created INTEGER NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY (principal, event_id))`);
     this.q(`CREATE TABLE IF NOT EXISTS stats (day TEXT NOT NULL, principal TEXT NOT NULL, counter TEXT NOT NULL, value INTEGER NOT NULL,
       PRIMARY KEY (day, principal, counter))`);
   }
@@ -153,7 +156,7 @@ export class Hub {
     if (!delivery || typeof delivery !== "object") throw new RpcError(ERR.invalidParams, "delivery is required");
     if (delivery.mode !== "webhook") throw new RpcError(ERR.unsupported, "only webhook delivery is supported", { supported: ["webhook"] });
     const url = delivery.url;
-    const urlErr = checkCallbackUrl(url, this.principals.get(p)?.callbackHosts ?? this.config.callbackHosts);
+    const urlErr = checkCallbackUrl(url, this.config.callbackHosts);
     if (urlErr) {
       console.log(`subscribe refused: ${urlErr} (${typeof url === "string" ? safeHost(url) : "-"})`);
       throw new RpcError(ERR.invalidParams, `callback url refused: ${urlErr}`);
@@ -299,7 +302,60 @@ export class Hub {
     const seq = this.headSeq();
     this.count(source, "published");
     for (const s of this.q<{ id: string }>(`SELECT id FROM subs WHERE name = ?`, name)) this.wake(s.id);
+    if (to !== undefined && this.principals.get(to)?.socket && this.readable(to, name)) {
+      const rid = (data as Record<string, unknown>).requestId;
+      this.q(`INSERT INTO jobs (principal, event_id, request_id, state, created, updated) VALUES (?, ?, ?, 'pending', ?, ?)`,
+        to, id, typeof rid === "string" ? rid : null, now, now);
+    }
     return { eventId: id, cursor: String(seq) };
+  }
+
+  // ---- socket の受け手 (Principal.socket) ----
+  /** 終わっていない依頼を持つ socket の受け手。 */
+  socketWanted(): string[] {
+    return this.q<{ principal: string }>(`SELECT DISTINCT principal FROM jobs WHERE state != 'finished'`).map((r) => r.principal);
+  }
+  /** 受け手にまだ渡し終えていない依頼 (古い順)。消えたイベントの依頼は捨てる。 */
+  openJobs(p: string): { eventId: string; name: string; data: unknown; state: string }[] {
+    const rows = this.q<{ event_id: string; state: string; name: string | null; data: string | null }>(
+      `SELECT j.event_id, j.state, e.name, e.data FROM jobs j LEFT JOIN events e ON e.id = j.event_id
+       WHERE j.principal = ? AND j.state != 'finished' ORDER BY j.created`, p);
+    const out = [];
+    for (const r of rows) {
+      if (r.name === null || r.data === null) { this.q(`DELETE FROM jobs WHERE principal = ? AND event_id = ?`, p, r.event_id); continue; }
+      out.push({ eventId: r.event_id, name: r.name, data: JSON.parse(r.data) as unknown, state: r.state });
+    }
+    return out;
+  }
+  /** 受け手が依頼を預かった。 */
+  jobAccepted(p: string, requestId: string) {
+    this.q(`UPDATE jobs SET state = 'accepted', updated = ? WHERE principal = ? AND request_id = ? AND state = 'pending'`, this.now(), p, requestId);
+  }
+  /**
+   * 受け手から返事が来た。この受け手を出し手として出し、依頼を終わりにする。同じ requestId の返事が
+   * もう出ていれば出し直さない (つなぎ直したときの送り直し)。返事の requestId を返す (ack に使う)。
+   */
+  socketResult(p: string, name: string, data: unknown): string {
+    const rid = (data as Record<string, unknown> | null)?.requestId;
+    if (typeof rid !== "string") throw new RpcError(ERR.invalidParams, "result needs a requestId");
+    const dup = this.q(`SELECT 1 FROM events WHERE name = ? AND source = ? AND json_extract(data, '$.requestId') = ?`, name, p, rid).length;
+    if (!dup) this.publish(p, name, data);
+    this.q(`UPDATE jobs SET state = 'finished', updated = ? WHERE principal = ? AND request_id = ?`, this.now(), p, rid);
+    return rid;
+  }
+  /** 受け手のおかしな行など、つながりは保ったままの問題を残す。 */
+  noteSocketError(p: string, error: string) {
+    this.setMeta(`socket_error:${p}`, JSON.stringify({ at: iso(this.now()), error }));
+  }
+  /** つながり具合を残す (点検と events_status に出る)。 */
+  noteSocket(p: string, up: boolean, error?: string) {
+    const now = this.now();
+    if (up) { this.setMeta(`socket_up:${p}`, String(now)); this.q(`DELETE FROM meta WHERE key = ?`, `socket_down:${p}`); }
+    else {
+      if (this.meta(`socket_down:${p}`) === null) this.setMeta(`socket_down:${p}`, String(now));
+      if (error) this.setMeta(`socket_error:${p}`, JSON.stringify({ at: iso(now), error }));
+      this.count(p, "socket_failed");
+    }
   }
 
   // ---- 依頼 ----
@@ -572,6 +628,13 @@ export class Hub {
       }
     }
 
+    // socket の受け手: 終わらない依頼は 1 日で捨て、依頼があるのに 10 分以上つながらなければ異常。
+    this.q(`DELETE FROM jobs WHERE (state = 'finished' AND updated < ?) OR created < ?`, now - 24 * 60 * MIN, now - 24 * 60 * MIN);
+    for (const p of this.socketWanted()) {
+      const down = Number(this.meta(`socket_down:${p}`) ?? 0);
+      if (down && now - down > 10 * MIN) add(`socket.down:${p}`, "依頼があるのに受け手に 10 分以上つながらない", down);
+    }
+
     const today = this.day(now);
     for (const p of this.config.principals) {
       for (const pool of ["normal", "alert"]) {
@@ -634,6 +697,13 @@ export class Hub {
       canary: { sent: this.meta("canary_sent") ? iso(Number(this.meta("canary_sent"))) : null, seen: this.meta("canary_seen") ? iso(Number(this.meta("canary_seen"))) : null },
       cursor: String(this.headSeq()),
       calls: this.callStats(p, all),
+      sockets: this.config.principals.filter((x) => x.socket && (all || x.name === p)).map((x) => ({
+        principal: x.name,
+        openJobs: this.q<{ n: number }>(`SELECT COUNT(*) AS n FROM jobs WHERE principal = ? AND state != 'finished'`, x.name)[0]!.n,
+        lastUp: this.meta(`socket_up:${x.name}`) ? iso(Number(this.meta(`socket_up:${x.name}`))) : null,
+        downSince: this.meta(`socket_down:${x.name}`) ? iso(Number(this.meta(`socket_down:${x.name}`))) : null,
+        lastError: this.meta(`socket_error:${x.name}`) ? JSON.parse(this.meta(`socket_error:${x.name}`)!) as unknown : null,
+      })),
     };
   }
 

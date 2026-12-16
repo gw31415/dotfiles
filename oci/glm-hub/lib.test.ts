@@ -3,23 +3,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { Daemon, limitOf, outside, shellBlock, sign, Store, toTask, verify, type Result, type Task } from "./lib.ts";
+import net from "node:net";
+import { Daemon, limitOf, outside, serveConnection, shellBlock, Store, toTask, type Result, type Task } from "./lib.ts";
 
-const SECRET = "whsec_" + Buffer.alloc(32, 7).toString("base64");
 const NOW = Date.parse("2026-12-16T14:00:00Z");
-
-function signed(secret: string, body: string, ts = String(NOW / 1000)) {
-  return { "webhook-id": "msg_1", "webhook-timestamp": ts, "webhook-signature": `v1,${sign(secret, "msg_1", ts, body)}` };
-}
-
-test("verify accepts only a fresh, correct signature", () => {
-  const body = '{"a":1}';
-  const h = signed(SECRET, body);
-  assert.ok(verify(SECRET, h["webhook-id"], h["webhook-timestamp"], h["webhook-signature"], body, NOW));
-  assert.ok(!verify(SECRET, h["webhook-id"], h["webhook-timestamp"], h["webhook-signature"], '{"a":2}', NOW));
-  assert.ok(!verify(SECRET, h["webhook-id"], h["webhook-timestamp"], h["webhook-signature"], body, NOW + 10 * 60_000));
-  assert.ok(!verify(SECRET, h["webhook-id"], h["webhook-timestamp"], undefined, body, NOW));
-});
 
 test("toTask checks the request", () => {
   const now = new Date(NOW);
@@ -50,31 +37,37 @@ test("the guard stops risky shell commands and writes outside the folder", () =>
   assert.ok(!outside("/w/a", "/w/a/x"));
 });
 
-test("a task is queued once, run once, and never rerun after a crash", async () => {
+const RID = "req_0123456789abcdef01234567";
+const DATA = { requestId: RID, requestedAt: "2026-12-16T13:59:59Z", title: "t", body: "b" };
+
+async function setup() {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "glm-hub-"));
   const store = new Store(dir);
   await store.init();
-  const st = await store.state();
   const ran: string[] = [];
   const sent: Result[] = [];
   const d = new Daemon(store, {
     work: async (t: Task) => { ran.push(t.requestId); return { requestId: t.requestId, result: "done", summary: "ok", commits: 1, finishedAt: "2026-12-16T14:00:05Z" }; },
-    publish: async (r) => { sent.push(r); },
+    deliver: (r) => { sent.push(r); },
     now: () => new Date(NOW),
   });
-  const ch = JSON.stringify({ type: "verification", challenge: "c1" });
-  assert.deepEqual(await d.hook(signed(st.secret, ch), ch), [200, { challenge: "c1" }]);
-  assert.equal((await d.hook(signed(SECRET, ch), ch))[0], 401);
+  return { dir, store, d, ran, sent };
+}
 
-  const ev = JSON.stringify({ eventId: "e1", name: "glm.task.requested", cursor: "5",
-    data: { requestId: "req_0123456789abcdef01234567", requestedAt: "2026-12-16T13:59:59Z", title: "t", body: "b" } });
-  await d.hook(signed(st.secret, ev), ev);
-  await d.hook(signed(st.secret, ev), ev); // 再送
+test("a task is queued once, run once, kept until acked, and never rerun after a crash", async () => {
+  const { dir, store, d, ran, sent } = await setup();
+  assert.deepEqual(await d.take("glm.task.requested", DATA), [{ type: "accepted", requestId: RID }]);
+  assert.deepEqual(await d.take("glm.task.requested", DATA), [{ type: "accepted", requestId: RID }]); // 送り直し
+  assert.deepEqual(await d.take("other", DATA), []);
   await d.pump();
-  assert.deepEqual(ran, ["req_0123456789abcdef01234567"]);
+  assert.deepEqual(ran, [RID]);
   assert.equal(sent.length, 1);
-  assert.equal((await store.state()).cursor, "5");
-  await d.hook(signed(st.secret, ev), ev); // 終わった後の再送
+  assert.equal((await d.unacked()).length, 1); // ack までは送り直す
+  await d.ack(RID);
+  assert.equal((await d.unacked()).length, 0);
+  // ack の後に同じ依頼が来たら、走らせずに返事を返し直す。
+  const again = await d.take("glm.task.requested", DATA);
+  assert.equal(again[1]?.type, "result");
   await d.pump();
   assert.equal(ran.length, 1);
 
@@ -84,6 +77,50 @@ test("a task is queued once, run once, and never rerun after a crash", async () 
   await d.recover();
   await d.pump();
   assert.equal(ran.length, 1);
-  assert.equal(sent.at(-1)?.result, "failed");
+  assert.equal((await d.unacked())[0]?.result, "failed");
+  await fs.rm(dir, { recursive: true, force: true });
+});
+
+test("over TCP: ping on connect, accepted for a task, unacked results resent on reconnect", async () => {
+  const { dir, d } = await setup();
+  const conns = new Set<(m: unknown) => void>();
+  const server = net.createServer((s) => serveConnection(s, d, conns));
+  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+  const port = (server.address() as net.AddressInfo).port;
+  const client = async () => {
+    const s = net.connect(port, "127.0.0.1");
+    let buf = "";
+    const lines: Record<string, unknown>[] = [];
+    const waiters: (() => void)[] = [];
+    s.on("data", (c) => {
+      buf += c.toString();
+      let nl;
+      while ((nl = buf.indexOf("\n")) >= 0) { lines.push(JSON.parse(buf.slice(0, nl))); buf = buf.slice(nl + 1); waiters.splice(0).forEach((w) => w()); }
+    });
+    const next = async (type: string) => {
+      for (;;) {
+        const i = lines.findIndex((l) => l.type === type);
+        if (i >= 0) return lines.splice(i, 1)[0]!;
+        await new Promise<void>((r) => waiters.push(r));
+      }
+    };
+    await new Promise<void>((r) => s.on("connect", () => r()));
+    return { s, next, send: (m: unknown) => s.write(JSON.stringify(m) + "\n") };
+  };
+  const a = await client();
+  assert.equal((await a.next("ping")).type, "ping");
+  a.send({ type: "task", name: "glm.task.requested", data: DATA });
+  assert.deepEqual(await a.next("accepted"), { type: "accepted", requestId: RID });
+  await d.pump();
+  a.s.destroy(); // 返事を受け取る前に切れた
+  await new Promise((r) => setTimeout(r, 50));
+  const b = await client();
+  const res = await b.next("result");
+  assert.equal((res.data as Result).requestId, RID);
+  b.send({ type: "ack", requestId: RID });
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal((await d.unacked()).length, 0);
+  b.s.destroy();
+  server.close();
   await fs.rm(dir, { recursive: true, force: true });
 });

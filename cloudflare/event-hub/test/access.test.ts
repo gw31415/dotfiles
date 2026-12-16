@@ -34,14 +34,3 @@ test("wrong issuer, expiry, email, kid or signature fail", async () => {
   assert.equal(await v(t.slice(0, -4) + "AAAA"), null);
   assert.equal(await v("a.b"), null);
 });
-
-test("a service token passes only where a service token is expected", async () => {
-  const svc = { iss: ISSUER, aud: ["aud1"], common_name: "abc123.access", sub: "", type: "app", exp: now + 60, iat: now };
-  const v = (t: string, who: Parameters<typeof verifyAccessJwt>[2]) => verifyAccessJwt(t, ISSUER, who, { fetcher, nowSec: now });
-  assert.equal((await v(token(svc), { serviceToken: "abc123.access" }))?.serviceToken, "abc123.access");
-  assert.equal(await v(token(svc), { serviceToken: "other.access" }), null);
-  assert.equal(await v(token(svc), "owner@example.com"), null);
-  // 人のトークンはサービストークンの入口を通らない。
-  assert.equal(await v(token({ ...good, common_name: "abc123.access" }), { serviceToken: "abc123.access" }), null);
-  assert.equal(await v(token(good), { serviceToken: "abc123.access" }), null);
-});

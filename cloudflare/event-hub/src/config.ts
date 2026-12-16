@@ -199,17 +199,13 @@ export const config: HubConfig = {
       limits: { burst: 10, refillPerMinute: 1, perDay: 300, alertsPerDay: 50 },
     },
     {
-      // OCI の opencode (GLM) の受け手 (dotops opencode-hub)。人のログインではなく Access のサービストークンで来て、
-      // 依頼を自分の Tunnel のホストで受ける。
+      // OCI の GLM の受け手 (oci/glm-hub、pi を組み込んだ常駐)。入口は持たず、ハブが依頼のあるあいだだけ
+      // Tunnel tailnet-relay を通って 127.0.0.1:8830 に TCP でつなぎ、返事もその接続で受ける (Ama、12/16: 専用の入り口は作らない)。
       name: "glm",
-      path: "/glm/mcp",
-      audienceEnv: "ACCESS_AUD_GLM",
-      serviceTokenEnv: "ACCESS_SERVICE_GLM",
       profile: "spec",
       canRead: ["glm.task.requested"],
       canPublish: [{ name: "glm.task.finished" }],
-      callbackHosts: ["glm-hook.amas.dev"],
-      limits: { burst: 10, refillPerMinute: 1, perDay: 300, alertsPerDay: 50 },
+      socket: { binding: "OCI_TUNNEL", address: "127.0.0.1:8830" },
     },
   ],
 
@@ -228,6 +224,5 @@ export const config: HubConfig = {
   expectedSubscriptions: [
     { principal: "dots", name: "design.instructions.updated" },
     { principal: "dots", name: "dots.task.requested" },
-    { principal: "glm", name: "glm.task.requested" },
   ],
 };

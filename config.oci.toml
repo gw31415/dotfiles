@@ -272,17 +272,17 @@ on_calendar = "*-*-* *:04,19,34,49:00"
 unit = "event-hub-health"
 
 # GLM (Z.AI Coding Plan) にハブ経由で作業を頼む受け手 (oci/glm-hub。中身は lib.ts の先頭)。pi (@earendil-works/pi-coding-agent) を
-# ライブラリとして組み込んだ常駐で、opencode は使わない (2026-12-16 Ama)。ハブ (events.amas.dev/glm/mcp、Access のサービストークン) で
-# glm.task.requested を購読し、webhook を 127.0.0.1:8830 で受ける。入口は https://glm-hook.amas.dev/hook: Tunnel tailnet-relay に
-# 経路を足して流す (Access は通さず、Standard Webhooks の署名で確かめる)。依頼は 1 件ずつ GLM に作業させ、glm.task.finished を返す。
-# Z.AI の上限で止まったら failed (reason limit、resetAt) を返し、やり直さない。依存は run が package-lock.json のとおりに入れる。
-# ★ ~/.config/glm-hub/secrets.json ({"accessClientId","accessClientSecret","zaiApiKey"}。サービストークン event-hub-glm と
-#   Z.AI Coding Plan の API キー) を 0600 で手で置く。状態 (webhook の鍵・カーソル・依頼の控え・pi のセッション) は
+# ライブラリとして組み込んだ常駐で、opencode は使わない (2026-12-16 Ama)。入口は作らず (Ama)、127.0.0.1:8830 で TCP を待つ。
+# ハブ (events.amas.dev) が依頼のあるあいだだけ Tunnel tailnet-relay (Workers VPC) を通ってつなぎ、依頼を流し、返事をその場で受ける。
+# 依頼は 1 件ずつ GLM に作業させる。Z.AI の上限で止まったら failed (reason limit、resetAt) を返し、やり直さない。
+# 依存は run が package-lock.json のとおりに入れる。
+# ★ ~/.config/glm-hub/secrets.json ({"zaiApiKey": "<Z.AI Coding Plan の API キー>"}) を 0600 で手で置く。
+#   鍵を替えたら systemctl --user restart dev.mise.glm-hub。状態 (依頼の控え・pi のセッション) は
 #   ~/.local/state/glm-hub/、作業場所は ~/work/glm-hub/。
 [bootstrap.linux.systemd.units.glm-hub]
 description = "Take GLM tasks from the MCP Events hub"
 exec_start = "{{ env.HOME }}/.config/mise/oci/glm-hub/run"
-environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:{{ env.HOME }}/.local/bin:/usr/local/bin:/usr/bin:/bin", GLM_HUB_URL = "https://events.amas.dev/glm/mcp", GLM_HUB_CALLBACK = "https://glm-hook.amas.dev/hook", GLM_HUB_LISTEN = "127.0.0.1:8830", GLM_HUB_MODEL = "zai/glm-5.4", GLM_HUB_REPOS = "{{ env.HOME }}/ghq/github.com" }
+environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:{{ env.HOME }}/.local/bin:/usr/local/bin:/usr/bin:/bin", GLM_HUB_LISTEN = "127.0.0.1:8830", GLM_HUB_MODEL = "zai/glm-5.4", GLM_HUB_REPOS = "{{ env.HOME }}/ghq/github.com" }
 working_directory = "{{ env.HOME }}"
 restart = "always"
 restart_sec = "10"

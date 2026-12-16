@@ -1,11 +1,11 @@
 // GLM の受け手 (OCI の常駐、config.oci.toml の glm-hub)。
 //
-// MCP Events のハブ (cloudflare/event-hub) で glm.task.requested を購読し、webhook で受ける。届いた依頼は
-// この常駐の中に組み込んだ pi (@earendil-works/pi-coding-agent の SDK) で 1 件ずつ GLM (Z.AI Coding Plan) に
-// 作業させ、終わったら glm.task.finished をハブに出す。
+// MCP Events のハブ (cloudflare/event-hub) から glm.task.requested を受け、この常駐の中に組み込んだ pi
+// (@earendil-works/pi-coding-agent の SDK) で 1 件ずつ GLM (Z.AI Coding Plan) に作業させ、glm.task.finished を返す。
 //
-// - ハブへはサービストークン (Cloudflare Access) で入る。webhook の入口は Tunnel の経路で、Access は通さず
-//   Standard Webhooks の署名で確かめる。
+// - 入口は作らない (Ama、12/16)。127.0.0.1:8830 で TCP を待ち、ハブが依頼のあるあいだだけ Tunnel tailnet-relay
+//   (Workers VPC) を通ってつないでくる。やり取りは 1 行 1 つの JSON (cloudflare/event-hub/hub/socket.ts の先頭)。
+//   返事は終わったその場で同じ接続に流し、ハブの ack が来るまで、つながるたびに送り直す。見回り (ポーリング) はしない。
 // - repo 付きの依頼は <GLM_HUB_REPOS>/<owner>/<name> に新しい枝 glm/<requestId の頭> の worktree を作って作業させる。
 //   結果の commits と diffstat は受け手が git で数える (GLM の「全部直した」はそのまま信じない)。
 // - Z.AI の上限で止まったら failed (reason limit、resetAt) を返し、やり直さない。途中で常駐が止まった依頼も
@@ -13,10 +13,9 @@
 // - pi には権限の仕組みが無いので、組み込みの拡張で危ない shell (強制 push・既定の枝への push・マージ・デプロイ・sudo など)
 //   と作業フォルダの外への書き込みを止める。これは誤りを減らす柵で、境界ではない (同じ OS のユーザーで動く)。
 //
-// 個人の値はコードに持たない。URL などは環境変数 (config.oci.toml の unit)、秘密は ~/.config/glm-hub/secrets.json
-// ({"accessClientId","accessClientSecret","zaiApiKey"}、0600、手で置く)。状態は ~/.local/state/glm-hub/。
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+// 個人の値はコードに持たない。待ち受けなどは環境変数 (config.oci.toml の unit)、Z.AI の鍵は ~/.config/glm-hub/secrets.json
+// ({"zaiApiKey": "…"}、0600、Ama が手で置く)。状態は ~/.local/state/glm-hub/。
+import { createServer, type Socket } from "node:net";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import fs from "node:fs/promises";
@@ -32,15 +31,13 @@ const run = promisify(execFile);
 
 export const EVENT = "glm.task.requested";
 export const RESULT = "glm.task.finished";
-const TOLERANCE_S = 5 * 60;
 const TASK_TIMEOUT_MS = 3 * 3_600_000;
-const RENEW_MS = 6 * 3_600_000;
-const TTL_MS = 24 * 3_600_000;
+/** ハブが切れたと見なさないよう、この間隔で ping を送る (ハブの HEARTBEAT_MS と同じ)。 */
+export const HEARTBEAT_MS = 20_000;
+const MAX_LINE = 256 << 10;
 const KEEP_DONE_MS = 30 * 24 * 3_600_000;
 
 export interface Config {
-  hubUrl: string; // https://…/glm/mcp
-  callback: string; // https://…/hook
   host: string; port: number;
   repos: string; // <根>/<owner>/<name>
   provider: string; model: string; // pi の provider と model (zai / glm-5.4)
@@ -57,7 +54,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const [provider, ...rest] = need("GLM_HUB_MODEL").split("/");
   const home = os.homedir();
   return {
-    hubUrl: need("GLM_HUB_URL"), callback: need("GLM_HUB_CALLBACK"), host: host!, port: Number(port),
+    host: host!, port: Number(port),
     repos: need("GLM_HUB_REPOS"), provider: provider!, model: rest.join("/"),
     stateDir: env.GLM_HUB_STATE ?? path.join(home, ".local/state/glm-hub"),
     workDir: env.GLM_HUB_WORK ?? path.join(home, "work/glm-hub"),
@@ -65,30 +62,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   };
 }
 
-export interface Secrets { accessClientId: string; accessClientSecret: string; zaiApiKey: string }
-
-// ---- 署名 (Standard Webhooks) ----
-
-export function sign(secret: string, id: string, ts: string, body: string): string {
-  const key = Buffer.from(secret.replace(/^whsec_/, ""), "base64");
-  return createHmac("sha256", key).update(`${id}.${ts}.${body}`).digest("base64");
-}
-
-export function verify(secret: string, id: string | undefined, ts: string | undefined, sig: string | undefined, body: string, nowMs: number): boolean {
-  if (!id || !ts || !sig || !/^\d{1,12}$/.test(ts)) return false;
-  if (Math.abs(nowMs / 1000 - Number(ts)) > TOLERANCE_S) return false;
-  const want = Buffer.from(sign(secret, id, ts, body));
-  return sig.split(" ").some((part) => {
-    const [v, s] = part.split(",", 2);
-    if (v !== "v1" || !s) return false;
-    const got = Buffer.from(s);
-    return got.length === want.length && timingSafeEqual(got, want);
-  });
-}
+export interface Secrets { zaiApiKey: string }
 
 // ---- 依頼と結果 ----
 
-export interface Task { requestId: string; title: string; body: string; repo?: string; receivedAt: string; started?: boolean; result?: Result; published?: boolean }
+export interface Task { requestId: string; title: string; body: string; repo?: string; receivedAt: string; started?: boolean; result?: Result }
 export interface Result {
   requestId: string; result: "done" | "failed"; reason?: "limit" | "timeout" | "error"; resetAt?: string;
   summary: string; repo?: string; branch?: string; commits?: number; diffstat?: string; finishedAt: string;
@@ -165,8 +143,6 @@ function guard(dir: string) {
 
 // ---- 状態 ----
 
-interface State { secret: string; cursor?: string }
-
 async function writeJson(file: string, v: unknown) {
   const tmp = `${file}.tmp`;
   await fs.writeFile(tmp, JSON.stringify(v, null, 2) + "\n", { mode: 0o600 });
@@ -184,19 +160,8 @@ export class Store {
   async init() {
     for (const sub of ["queue", "done", "sessions", "pi"]) await fs.mkdir(path.join(this.dir, sub), { recursive: true, mode: 0o700 });
   }
-  async state(): Promise<State> {
-    const file = path.join(this.dir, "state.json");
-    const s = await readJson<State>(file);
-    if (s?.secret) return s;
-    const fresh = { secret: "whsec_" + randomBytes(32).toString("base64") };
-    await writeJson(file, fresh);
-    return fresh;
-  }
-  async setCursor(cursor: string) {
-    const s = await this.state();
-    if (s.cursor && Number(s.cursor) >= Number(cursor)) return;
-    await writeJson(path.join(this.dir, "state.json"), { ...s, cursor });
-  }
+  /** 終えて ack まで済んだ依頼。 */
+  async done(id: string): Promise<Task | null> { return readJson<Task>(this.d(id)); }
   /** 初めての依頼なら置いて true。 */
   async add(t: Task): Promise<boolean> {
     if (existsSync(this.q(t.requestId)) || existsSync(this.d(t.requestId))) return false;
@@ -219,28 +184,6 @@ export class Store {
       if (now - (await fs.stat(f)).mtimeMs > KEEP_DONE_MS) await fs.rm(f, { force: true });
     }
   }
-}
-
-// ---- ハブ ----
-
-export async function rpc(cfg: Config, sec: Secrets, method: string, params: unknown): Promise<Record<string, unknown>> {
-  const res = await fetch(cfg.hubUrl, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json", accept: "application/json, text/event-stream",
-      "cf-access-client-id": sec.accessClientId, "cf-access-client-secret": sec.accessClientSecret,
-    },
-    body: JSON.stringify({ jsonrpc: "2.0", id: Date.now(), method, params }),
-    signal: AbortSignal.timeout(60_000),
-  });
-  const text = await res.text();
-  if (!res.ok) throw new Error(`ハブが ${res.status} を返した: ${text.slice(0, 200)}`);
-  const json = text.trimStart().startsWith("{") ? JSON.parse(text)
-    : JSON.parse(text.split("\n").filter((l) => l.startsWith("data:")).pop()?.slice(5) ?? "{}");
-  if (json.error) throw new Error(`ハブのエラー ${json.error.code}: ${json.error.message}`);
-  const result = json.result as Record<string, unknown>;
-  if (method === "tools/call" && result?.isError) throw new Error(`ハブが断った: ${JSON.stringify(result.content).slice(0, 300)}`);
-  return result;
 }
 
 // ---- 作業 ----
@@ -373,9 +316,12 @@ export async function work(cfg: Config, sec: Secrets, t: Task, now = () => new D
 
 export interface Deps {
   work: (t: Task) => Promise<Result>;
-  publish: (r: Result) => Promise<void>;
+  /** 返事をつながっている接続に流す (ack はハブから別に来る)。 */
+  deliver: (r: Result) => void;
   now: () => Date;
 }
+
+export type Reply = { type: "accepted"; requestId: string } | { type: "result"; name: string; data: Result };
 
 export class Daemon {
   private running: Promise<void> | null = null;
@@ -384,23 +330,30 @@ export class Daemon {
   readonly deps: Deps;
   constructor(store: Store, deps: Deps) { this.store = store; this.deps = deps; }
 
-  /** webhook を 1 件受ける。返すのは HTTP の状態と本文。 */
-  async hook(headers: Record<string, string | undefined>, body: string): Promise<[number, unknown]> {
-    const st = await this.store.state();
-    if (!verify(st.secret, headers["webhook-id"], headers["webhook-timestamp"], headers["webhook-signature"], body, this.deps.now().getTime())) return [401, { error: "bad signature" }];
-    let msg: Record<string, unknown>;
-    try { msg = JSON.parse(body); } catch { return [400, { error: "bad json" }]; }
-    if (msg.type === "verification") return [200, { challenge: msg.challenge }];
-    if (msg.name !== EVENT) return [200, { ignored: true }];
-    const t = toTask(msg.data, this.deps.now());
-    if (!t) return [200, { ignored: "invalid data" }];
-    const fresh = await this.store.add(t);
-    if (typeof msg.cursor === "string" && /^\d+$/.test(msg.cursor)) await this.store.setCursor(msg.cursor);
-    if (fresh) {
+  /** ハブの依頼を 1 件受ける。初めてなら置いて動かす。終えた依頼の送り直しには返事を返し直す。 */
+  async take(name: unknown, data: unknown): Promise<Reply[]> {
+    if (name !== EVENT) return [];
+    const t = toTask(data, this.deps.now());
+    if (!t) return [];
+    const done = await this.store.done(t.requestId);
+    if (done?.result) return [{ type: "accepted", requestId: t.requestId }, { type: "result", name: RESULT, data: done.result }];
+    if (await this.store.add(t)) {
       console.log(`受けた ${t.requestId} (${t.repo ?? "フォルダのみ"})`);
       void this.pump();
     }
-    return [200, { ok: true }];
+    return [{ type: "accepted", requestId: t.requestId }];
+  }
+
+  /** ハブが返事を受け取った。 */
+  async ack(requestId: unknown) {
+    if (typeof requestId !== "string" || !REQ.test(requestId)) return;
+    const t = (await this.store.queued()).find((x) => x.requestId === requestId && x.result);
+    if (t) await this.store.finish(t);
+  }
+
+  /** ハブがまだ受け取っていない返事 (つながるたびに送り直す)。 */
+  async unacked(): Promise<Result[]> {
+    return (await this.store.queued()).filter((t) => t.result).map((t) => t.result!);
   }
 
   /** 走らせ直しはしない: 始めたまま結果の無い依頼は failed にする。 */
@@ -434,86 +387,70 @@ export class Daemon {
   }
 
   private async drain() {
-    {
-      for (;;) {
-        const tasks = await this.store.queued();
-        for (const t of tasks.filter((x) => x.result)) await this.send(t);
-        const next = (await this.store.queued()).find((x) => !x.result);
-        if (!next) break;
-        next.started = true;
-        await this.store.save(next);
-        console.log(`始めた ${next.requestId}`);
-        const started = Date.now();
-        next.result = await this.deps.work(next);
-        console.log(`終えた ${next.requestId} ${next.result.result}${next.result.reason ? `/${next.result.reason}` : ""} ${Math.round((Date.now() - started) / 1000)}s`);
-        await this.store.save(next);
-        await this.send(next);
-      }
-    }
-  }
-
-  private async send(t: Task) {
-    try {
-      await this.deps.publish(t.result!);
-      t.published = true;
-      await this.store.finish(t);
-    } catch (e) {
-      console.error(`返事を出せなかった ${t.requestId}: ${(e as Error).message}`);
+    for (;;) {
+      const next = (await this.store.queued()).find((x) => !x.result);
+      if (!next) break;
+      next.started = true;
+      await this.store.save(next);
+      console.log(`始めた ${next.requestId}`);
+      const started = Date.now();
+      next.result = await this.deps.work(next);
+      console.log(`終えた ${next.requestId} ${next.result.result}${next.result.reason ? `/${next.result.reason}` : ""} ${Math.round((Date.now() - started) / 1000)}s`);
+      await this.store.save(next);
+      this.deps.deliver(next.result);
     }
   }
 }
 
-async function readBody(req: IncomingMessage, limit = 256 << 10): Promise<string> {
-  const chunks: Buffer[] = [];
-  let n = 0;
-  for await (const c of req) {
-    n += (c as Buffer).length;
-    if (n > limit) throw new Error("too large");
-    chunks.push(c as Buffer);
-  }
-  return Buffer.concat(chunks).toString("utf8");
+/** ハブとの 1 本の接続。1 行 1 つの JSON を読み、ping を送り続ける。 */
+export function serveConnection(sock: Socket, daemon: Daemon, conns: Set<(m: unknown) => void>) {
+  const write = (m: unknown) => { if (!sock.destroyed) sock.write(JSON.stringify(m) + "\n"); };
+  conns.add(write);
+  const beat = setInterval(() => write({ type: "ping" }), HEARTBEAT_MS);
+  const end = () => { clearInterval(beat); conns.delete(write); };
+  sock.on("close", end);
+  sock.on("error", (e) => { console.error(`接続のエラー: ${e.message}`); });
+  sock.setNoDelay(true);
+  write({ type: "ping" });
+  void daemon.unacked().then((rs) => { for (const r of rs) write({ type: "result", name: RESULT, data: r }); });
+  let buf = "";
+  let chain = Promise.resolve();
+  sock.on("data", (chunk: Buffer) => {
+    buf += chunk.toString("utf8");
+    if (buf.length > MAX_LINE) { console.error("長すぎる行が来たので切る"); sock.destroy(); return; }
+    let nl: number;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (!line) continue;
+      chain = chain.then(async () => {
+        let msg: { type?: unknown; name?: unknown; data?: unknown; requestId?: unknown };
+        try { msg = JSON.parse(line) as typeof msg; } catch { return; }
+        if (msg.type === "task") for (const r of await daemon.take(msg.name, msg.data)) write(r);
+        else if (msg.type === "ack") await daemon.ack(msg.requestId);
+      }).catch((e) => { console.error(`行を扱えなかった: ${(e as Error).message}`); });
+    }
+  });
 }
 
 export async function start(cfg: Config) {
   const sec = JSON.parse(await fs.readFile(cfg.secretsFile, "utf8")) as Secrets;
-  if (!sec.accessClientId || !sec.accessClientSecret || !sec.zaiApiKey) throw new Error(`${cfg.secretsFile} に accessClientId・accessClientSecret・zaiApiKey が要る`);
+  if (!sec.zaiApiKey) throw new Error(`${cfg.secretsFile} に zaiApiKey が要る`);
   const store = new Store(cfg.stateDir);
   await store.init();
+  const conns = new Set<(m: unknown) => void>();
   const daemon = new Daemon(store, {
     work: (t) => work(cfg, sec, t),
-    publish: async (r) => { await rpc(cfg, sec, "tools/call", { name: "events_publish", arguments: { name: RESULT, data: r } }); },
+    deliver: (r) => {
+      if (!conns.size) console.log(`返事 ${r.requestId} はハブがつないできたら送る`);
+      for (const w of conns) w({ type: "result", name: RESULT, data: r });
+    },
     now: () => new Date(),
   });
   await daemon.recover();
-
-  const server = createServer((req: IncomingMessage, res: ServerResponse) => {
-    const reply = (code: number, v: unknown) => { res.writeHead(code, { "content-type": "application/json" }).end(JSON.stringify(v)); };
-    if (req.method !== "POST" || req.url !== "/hook") return reply(404, { error: "not found" });
-    readBody(req).then((body) => daemon.hook(req.headers as Record<string, string | undefined>, body))
-      .then(([code, v]) => reply(code, v), (e) => reply(400, { error: String((e as Error).message) }));
-  });
+  const server = createServer((sock) => serveConnection(sock, daemon, conns));
   await new Promise<void>((ok) => server.listen(cfg.port, cfg.host, ok));
   console.log(`待ち受け ${cfg.host}:${cfg.port}、モデル ${cfg.provider}/${cfg.model}`);
-
-  // 購読は 24 時間で切れるので 6 時間ごとに延ばす。失敗したら 1 分から 30 分まで間を広げてやり直す。
-  let wait = 60_000;
-  const subscribe = async () => {
-    try {
-      const st = await store.state();
-      const r = await rpc(cfg, sec, "events/subscribe", {
-        name: EVENT, delivery: { mode: "webhook", url: cfg.callback, secret: st.secret }, ttlMs: TTL_MS,
-        ...(st.cursor ? { cursor: st.cursor } : {}),
-      });
-      console.log(`購読した (期限 ${String(r.expiresAt ?? "-")})`);
-      wait = 60_000;
-      setTimeout(subscribe, RENEW_MS);
-    } catch (e) {
-      console.error(`購読できなかった: ${(e as Error).message}`);
-      setTimeout(subscribe, wait);
-      wait = Math.min(wait * 2, 30 * 60_000);
-    }
-  };
-  void subscribe();
-  setInterval(() => { void daemon.pump(); void store.prune(Date.now()); }, 60_000);
+  setInterval(() => { void store.prune(Date.now()); }, 3_600_000);
   void daemon.pump();
 }
