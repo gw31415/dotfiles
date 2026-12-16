@@ -68,7 +68,9 @@ async function callTool(hub: Hub, principal: string, params: Record<string, unkn
 export async function handleMessage(hub: Hub, principal: string, msg: Msg, headers: Headers): Promise<unknown | null> {
   const id = msg.id;
   const isRequest = id !== undefined && id !== null;
-  const reply = (result: unknown) => ({ jsonrpc: "2.0", id, result });
+  // 2026-07-28 からはどの結果にも resultType が要る (無いとポータルの MCP クライアントが結果を捨てる)。
+  // 古い版の受け手には知らない欄が 1 つ増えるだけなので、版によらず付ける。
+  const reply = (result: Record<string, unknown>) => ({ jsonrpc: "2.0", id, result: { resultType: "complete", ...result } });
   try {
     if (msg.jsonrpc !== "2.0" || typeof msg.method !== "string") throw new RpcError(-32600, "invalid request");
     const params = (msg.params ?? {}) as Record<string, unknown>;
