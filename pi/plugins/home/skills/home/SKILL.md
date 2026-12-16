@@ -127,9 +127,11 @@ ssh -F ~/.ssh/config iwd-homectl wake-mac      # 成功すると wake-mac: sent
 
 ### Hue の BLE アドレスが変わる条件と検出
 
+この環境の `lamp` は専用の電球 1 台。所有者の運用知見として、Pi の再構築後はアドレスが変わる前提で、復元した値をそのまま使わず毎回スキャンして照合する。同じ値が出ても再構築前のボンドが有効とは見なさず、`lamp status` が成功するまで確認する。再構築は検査の必須トリガーであり、再構築したときだけアドレスが変わるという意味ではない。
+
 - Bluetooth LE の random static アドレス（random 型で先頭オクテットの上位 2 ビットが `11`）は、電球が通電している間は変わらず、電球を電源再投入したときに機器の実装次第で変わり得る。Pi の再起動や再イメージ化だけで電球側のアドレスが変わるという意味ではない。再構築では古い登録値が復元されたり、Pi 側のボンドが失われたりする。今回の新値は BlueZ が random 型と報告し、上位ビットも random static と一致した。旧値は復元設定の文字列しかなく、上位ビットは一致するがアドレス型は未確認。変更のきっかけや毎回変わるかも未確認。
 - Resolvable Private Address（RPA、同じ上位ビットが `01`）は稼働中にも変わり得る別物。BlueZ ではペアリング後の identity address を参照し、スキャンで見えた一時アドレスの変化を登録値の変更として扱わない。
-- **機械的な候補検出**：復元後の疎通確認、または登録済みアドレスでの「見つからない」時に一度だけ `lamp discover` を実行し、JSON 配列の `address` を大文字に正規化して登録値と比較する。登録値が集合にあれば変更なし、空集合なら未検出、登録値がなく別アドレスが 1 件なら変更候補、複数なら曖昧。コネクタ経由なら終了コードやホスト鍵の付記を JSON 本体と分ける。SSH エラーや不正 JSON は「判定不能」で、空集合にはしない。
+- **機械的な候補検出**：Pi 再構築からの復元直後は必ず、通常運用では登録済みアドレスでの「見つからない」時に、一度だけ `lamp discover` を実行し、JSON 配列の `address` を大文字に正規化して登録値と比較する。登録値が集合にあれば変更なし、空集合なら未検出、登録値がなく別アドレスが 1 件なら変更候補、複数なら曖昧。コネクタ経由なら終了コードやホスト鍵の付記を JSON 本体と分ける。SSH エラーや不正 JSON は「判定不能」で、空集合にはしない。
 - `lamp discover` のアドレスと名称だけでは同じ個体と証明できない。1 件でも自動で書き換えず、既存ボンドで同一 identity を確認できる場合はその identity を使い、それ以外は下の個体確認と再ペアリングを行う。上の比較は診断手順であり、現行のサービスに自動再登録や常駐監視が実装されているわけではない。
 
 参照: [Bluetooth Core Specification: Link Layer / Device Address](https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/Core-62/out/en/low-energy-controller/link-layer-specification.html)、[BlueZ Device API: AddressType](https://github.com/bluez/bluez/blob/master/doc/org.bluez.Device.rst)
