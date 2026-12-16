@@ -43,10 +43,10 @@ test("events/subscribe through JSON-RPC, with Mcp-Name checks", async () => {
   assert.equal(unsub.result.resultType, "complete");
 });
 
-test("tools: publish only where allowed, status for everyone", async () => {
+test("tools: publish only where allowed, recent where readable, status for everyone", async () => {
   const { hub } = makeHub();
   const pubTools = await call(hub, "pub", "tools/list");
-  assert.deepEqual(pubTools.result.tools.map((t: { name: string }) => t.name), ["events_publish", "events_status"]);
+  assert.deepEqual(pubTools.result.tools.map((t: { name: string }) => t.name), ["events_publish", "events_recent", "events_status"]);
   assert.deepEqual(pubTools.result.tools[0].inputSchema.properties.to.enum, ["reader"]);
   const done = await call(hub, "pub", "tools/call", { name: "events_publish", arguments: { name: "doc.updated", data: { doc: "a", rev: 1 } } });
   assert.ok(done.result.structuredContent.eventId);
@@ -58,6 +58,10 @@ test("tools: publish only where allowed, status for everyone", async () => {
   assert.ok(Array.isArray(st.result.structuredContent.subscriptions));
   const unknownTool = await call(hub, "reader", "tools/call", { name: "events_publish", arguments: { name: "run.finished", data: { routine: "x" } } });
   assert.equal(unknownTool.result.isError, true); // reader は doc.updated しか出せない
+  const recent = await call(hub, "reader", "tools/call", { name: "events_recent", arguments: { name: "doc.updated" } });
+  assert.equal(recent.result.structuredContent.events.length, 1);
+  const recentExtra = await call(hub, "reader", "tools/call", { name: "events_recent", arguments: { note: "x" } });
+  assert.equal(recentExtra.result.isError, true);
   const missing = await call(hub, "reader", "nope");
   assert.equal(missing.error.code, -32601);
 });

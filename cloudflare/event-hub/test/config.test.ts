@@ -21,9 +21,26 @@ test("paths, audiences and names are unique; dots can read what portal publishes
     if (r.to && !r.to.includes("dots")) continue;
     assert.ok(dots.canRead.includes(r.name), r.name);
   }
-  // dots への依頼は Ama の承認が要る。
-  assert.equal(config.eventTypes.find((t) => t.name === "dots.task.requested")?.approval, true);
+  // dots への依頼は承認なしで、出せるのは duet の入口だけ。返事は dots だけが出し、duet が読める。
+  const req = config.eventTypes.find((t) => t.name === "dots.task.requested")!;
+  assert.equal(req.request, true);
+  assert.ok(!req.approval);
+  assert.deepEqual(config.principals.filter((p) => p.canPublish.some((r) => r.name === "dots.task.requested")).map((p) => p.name), ["duet"]);
+  assert.deepEqual(config.principals.filter((p) => p.canPublish.some((r) => r.name === "dots.task.finished")).map((p) => p.name), ["dots"]);
+  assert.ok(config.principals.find((p) => p.name === "duet")!.canRead.includes("dots.task.finished"));
   // 12/16 の計測が終わったので、dots は試しの合図を購読できない。
   assert.ok(!dots.canRead.includes("hub.canary"));
   assert.ok(dots.limits);
+});
+
+test("duet sends a task to dots, dots answers, and duet reads the answer", async () => {
+  const r = fakeReceiver();
+  const hub = new Hub(memorySql(), config, { transport: r.transport, now: () => Date.parse("2026-12-16T12:00:00Z") });
+  const sent = hub.publish("duet", "dots.task.requested", { title: "試し", body: "何もしないで返事だけ出す" }, "dots") as { requestId: string };
+  assert.match(sent.requestId, /^req_[a-f0-9]{24}$/);
+  hub.publish("dots", "dots.task.finished", { requestId: sent.requestId, result: "done", summary: "返事だけ出した", finishedAt: "2026-12-16T12:00:05Z" });
+  const got = hub.recent("duet", { name: "dots.task.finished" });
+  assert.equal(got.events.length, 1);
+  assert.equal((got.events[0]!.data as { requestId: string }).requestId, sent.requestId);
+  assert.throws(() => hub.publish("portal", "dots.task.requested", { title: "x", body: "y" }, "dots"));
 });

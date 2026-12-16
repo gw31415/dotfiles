@@ -18,8 +18,13 @@ export interface EventType {
   /** 宛先 (to) の扱い。既定は optional。 */
   to?: "forbidden" | "optional" | "required";
   /**
-   * 持ち主の承認が要る種類。出し手が出しても承認待ちに置き、持ち主が承認のページで承認したときに届ける。
-   * 届ける data にはハブが requestId と requestedAt を足す (payloadSchema に書いておく。出し手は渡さない)。
+   * 依頼の種類。届ける data にハブが requestId と requestedAt を足す (payloadSchema に書いておく。出し手は渡さない)。
+   * 出した結果にも requestId が返るので、出し手は返事 (別の種類) をその id で探せる。
+   */
+  request?: boolean;
+  /**
+   * 持ち主の承認が要る依頼 (request を含む)。出し手が出しても承認待ちに置き、持ち主が承認のページで承認したときに届ける。
+   * 既定は無し。出せる身元を絞るだけで足りるときは使わない。
    */
   approval?: boolean;
 }

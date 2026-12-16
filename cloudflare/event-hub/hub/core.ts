@@ -260,7 +260,10 @@ export class Hub {
   }
 
   // ---- 発行 ----
-  /** 出し手が出す。approval の種類は承認待ちに置き、{ held: true, requestId, approveUrl } を返す。 */
+  /**
+   * 出し手が出す。request の種類はハブが requestId と requestedAt を付けて { requestId, eventId, cursor } を返す。
+   * approval の種類は承認待ちに置き、{ held: true, requestId, approveUrl } を返す。
+   */
   publish(source: string, name: string, data: unknown, to?: string) {
     return this.emit(source, name, data, to, false);
   }
@@ -276,7 +279,13 @@ export class Hub {
     if (to !== undefined && type.to === "forbidden") throw new RpcError(ERR.invalidParams, "this event takes no recipient");
     if (to === undefined && type.to === "required") throw new RpcError(ERR.invalidParams, "this event needs a recipient");
     if (to !== undefined && to !== HUB && !this.principals.has(to)) throw new RpcError(ERR.invalidParams, "unknown recipient");
-    if (type.approval && !approved && source !== HUB) return this.hold(source, type, data, to);
+    if ((type.request || type.approval) && !approved && source !== HUB) {
+      this.checkRequest(type, data);
+      if (type.approval) return this.hold(source, type, data, to);
+      const requestId = `req_${randomHex(12)}`;
+      const res = this.emit(source, name, { ...(data as object), requestId, requestedAt: iso(this.now()) }, to, true) as { eventId: string; cursor: string };
+      return { requestId, ...res };
+    }
     const errors = validate(type.payloadSchema, data);
     if (errors.length) throw new RpcError(ERR.invalidParams, "data does not match the event's payloadSchema", { errors });
 
@@ -299,14 +308,18 @@ export class Hub {
     return { eventId: id, cursor: String(seq) };
   }
 
-  // ---- 承認待ち ----
+  // ---- 依頼と承認待ち ----
+  /** 依頼の data を、ハブが付ける 2 つを仮に足して確かめる。出し手が付けてきたら断る。 */
+  private checkRequest(type: EventType, data: unknown) {
+    if (!data || typeof data !== "object" || Array.isArray(data)) throw new RpcError(ERR.invalidParams, "data must be an object");
+    if ("requestId" in data || "requestedAt" in data) throw new RpcError(ERR.invalidParams, "requestId と requestedAt はハブが付ける");
+    const errors = validate(type.payloadSchema, { ...data, requestId: `req_${"0".repeat(24)}`, requestedAt: iso(this.now()) });
+    if (errors.length) throw new RpcError(ERR.invalidParams, "data does not match the event's payloadSchema", { errors });
+  }
+
   private hold(source: string, type: EventType, data: unknown, to: string | undefined) {
     const a = this.config.approval!;
     const now = this.now();
-    if (!data || typeof data !== "object" || Array.isArray(data)) throw new RpcError(ERR.invalidParams, "data must be an object");
-    if ("requestId" in data || "requestedAt" in data) throw new RpcError(ERR.invalidParams, "requestId と requestedAt はハブが付ける");
-    const errors = validate(type.payloadSchema, { ...data, requestId: `req_${"0".repeat(24)}`, requestedAt: iso(now) });
-    if (errors.length) throw new RpcError(ERR.invalidParams, "data does not match the event's payloadSchema", { errors });
     this.q(`DELETE FROM held WHERE expires < ?`, now);
     const waiting = this.q<{ n: number }>(`SELECT COUNT(*) AS n FROM held WHERE source = ?`, source)[0]!.n;
     if (waiting >= a.maxPending) throw new RpcError(ERR.forbidden, "too many requests are waiting for approval");
@@ -336,6 +349,42 @@ export class Hub {
     const res = this.emit(h.source, h.name, { ...h.data, requestId: id, requestedAt: h.createdAt }, h.to ?? undefined, true) as { eventId: string; cursor: string };
     this.count(h.source, "approved");
     return { approved: true as const, requestId: id, ...res };
+  }
+
+  // ---- events_recent ----
+  /**
+   * 読める種類のイベントを読む (返事の確かめ用)。after (cursor) が無ければ新しい limit 件、あればその後を古い順に。
+   * 管理の入口でなければ、自分宛てか宛先の無いものだけ。
+   */
+  recent(p: string, args: Record<string, unknown>) {
+    const pr = this.principals.get(p);
+    if (!pr) throw new RpcError(ERR.forbidden, "unknown reader");
+    const name = args.name, afterRaw = args.after, limitRaw = args.limit ?? 20;
+    if (name !== undefined && (typeof name !== "string" || !this.readable(p, name))) throw new RpcError(ERR.forbidden, "this reader may not read this event");
+    if (typeof limitRaw !== "number" || !Number.isInteger(limitRaw) || limitRaw < 1 || limitRaw > 100) throw new RpcError(ERR.invalidParams, "limit must be 1-100");
+    let after: number | null = null;
+    if (afterRaw !== undefined) {
+      after = typeof afterRaw === "string" && /^\d{1,15}$/.test(afterRaw) ? Number(afterRaw) : NaN;
+      if (!Number.isInteger(after) || after > this.headSeq()) throw new RpcError(ERR.invalidParams, "invalid cursor");
+    }
+    const names = name !== undefined ? [name] : pr.canRead;
+    if (!names.length) return { events: [], cursor: String(after ?? this.headSeq()), more: false, truncated: false };
+    const where = [`name IN (${names.map(() => "?").join(", ")})`, "superseded = 0"];
+    const binds: unknown[] = [...names];
+    if (!pr.admin) { where.push("(recipient IS NULL OR recipient = ?)"); binds.push(p); }
+    if (after !== null) { where.push("seq > ?"); binds.push(after); }
+    const rows = this.q<EventRow>(`SELECT seq, id, name, ts, data, source, recipient FROM events WHERE ${where.join(" AND ")}
+      ORDER BY seq ${after === null ? "DESC" : "ASC"} LIMIT ?`, ...binds, limitRaw + 1);
+    const more = rows.length > limitRaw;
+    const page = rows.slice(0, limitRaw);
+    if (after === null) page.reverse();
+    const oldest = this.oldestSeq();
+    return {
+      events: page.map((e) => ({ eventId: e.id, name: e.name, timestamp: iso(e.ts), source: e.source, to: e.recipient, data: JSON.parse(e.data), cursor: String(e.seq) })),
+      cursor: String(page.length ? page[page.length - 1]!.seq : (after ?? this.headSeq())),
+      more: after === null ? false : more,
+      truncated: after !== null && oldest !== null && after < oldest - 1,
+    };
   }
 
   private headSeq(): number {

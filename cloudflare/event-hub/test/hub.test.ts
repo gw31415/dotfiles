@@ -378,3 +378,51 @@ test("a hub with approval types needs the approval config", () => {
   delete (cfg as { approval?: unknown }).approval;
   assert.throws(() => new Hub(memorySql(), cfg, { transport: fakeReceiver().transport }));
 });
+
+const requestConfig = () => {
+  const base = testConfig();
+  return testConfig({
+    eventTypes: [...base.eventTypes, {
+      name: "task.requested", description: "t", inputSchema: { type: "object", additionalProperties: false, properties: {} },
+      payloadSchema: { type: "object", additionalProperties: false, required: ["requestId", "requestedAt", "body"], properties: {
+        requestId: { type: "string", pattern: "^req_[a-f0-9]{24}$", maxLength: 28 }, requestedAt: { type: "string", format: "date-time" },
+        body: { type: "string", minLength: 1, maxLength: 100 } } },
+      to: "required", request: true,
+    }],
+    principals: base.principals.map((p) => p.name === "pub" ? { ...p, canPublish: [...p.canPublish, { name: "task.requested", to: ["reader"] }] }
+      : { ...p, canRead: [...p.canRead, "task.requested"] }),
+  });
+};
+
+test("a request event is stamped by the hub and delivered at once", async () => {
+  const c = clock(), r = fakeReceiver();
+  const hub = new Hub(memorySql(), requestConfig(), { transport: r.transport, now: c.now });
+  await hub.subscribe("reader", subParams({ name: "task.requested" }));
+  const code = (f: () => unknown) => { try { f(); } catch (e) { return (e as RpcError).code; } return 0; };
+  assert.equal(code(() => hub.publish("pub", "task.requested", { body: "x", requestedAt: "2026-12-16T00:00:00Z" }, "reader")), ERR.invalidParams);
+  assert.equal(code(() => hub.publish("pub", "task.requested", { body: "" }, "reader")), ERR.invalidParams);
+  const sent = hub.publish("pub", "task.requested", { body: "片付けて" }, "reader") as { requestId: string; eventId: string };
+  assert.match(sent.requestId, /^req_[a-f0-9]{24}$/);
+  assert.ok(sent.eventId);
+  await hub.runDue();
+  const ev = r.events();
+  assert.equal(ev.length, 1);
+  assert.deepEqual(ev[0]!.json.data, { body: "片付けて", requestId: sent.requestId, requestedAt: "2026-12-16T00:00:00.000Z" });
+});
+
+test("events_recent reads only what the reader may see, newest first page or after a cursor", () => {
+  const c = clock();
+  const hub = new Hub(memorySql(), requestConfig(), { transport: fakeReceiver().transport, now: c.now });
+  const sent = hub.publish("pub", "task.requested", { body: "1" }, "reader") as { cursor: string };
+  for (let i = 2; i <= 4; i++) { c.add(1000); hub.publish("pub", "task.requested", { body: String(i) }, "reader"); }
+  const latest = hub.recent("reader", { name: "task.requested", limit: 2 });
+  assert.deepEqual(latest.events.map((e) => (e.data as { body: string }).body), ["3", "4"]);
+  const next = hub.recent("reader", { name: "task.requested", after: sent.cursor, limit: 2 });
+  assert.deepEqual(next.events.map((e) => (e.data as { body: string }).body), ["2", "3"]);
+  assert.equal(next.more, true);
+  assert.equal(hub.recent("reader", { after: next.cursor }).events.length, 1);
+  // 読めない種類・先の cursor・範囲の外の limit は断る。
+  assert.throws(() => hub.recent("reader", { name: "nope" }));
+  assert.throws(() => hub.recent("reader", { after: "999" }));
+  assert.throws(() => hub.recent("reader", { limit: 0 }));
+});
