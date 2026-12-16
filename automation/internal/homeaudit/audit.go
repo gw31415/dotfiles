@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+
+	"github.com/gw31415/dotfiles/automation/internal/paths"
 )
 
 type rule struct {
@@ -186,9 +188,10 @@ func inventory(root *os.Root, rules map[string]rule, mounts, active []string) ([
 func Run(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("home-audit", flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	defaultHome, _ := os.UserHomeDir()
+	defaultHome, _ := paths.Home()
 	home := flags.String("home", defaultHome, "OCI home to inspect")
-	policy := flags.String("policy", filepath.Join(defaultHome, ".config/mise/oci/disk-tidy/home-policy.json"), "trusted dotfiles policy file")
+	defaultPolicy, _ := paths.ConfigDir("mise/oci/disk-tidy/home-policy.json")
+	policy := flags.String("policy", defaultPolicy, "trusted dotfiles policy file")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0

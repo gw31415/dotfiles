@@ -2,6 +2,7 @@
 package rexreap
 
 import (
+	"github.com/gw31415/dotfiles/automation/internal/paths"
 	"github.com/gw31415/dotfiles/automation/internal/rexlabel"
 
 	"context"
@@ -389,7 +390,7 @@ func syncSnapshot(fetch func() *processes) func() *processes {
 
 // Run executes the CLI using Rex and ps from the current machine.
 func Run(args []string, stdout, stderr io.Writer) int {
-	home, err := os.UserHomeDir()
+	home, err := paths.Home()
 	if err != nil {
 		fmt.Fprintf(stderr, "rex-reap: %v\n", err)
 		return 1
@@ -406,6 +407,11 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		}
 		return filepath.Base(resolved)
 	}}
-	r := reaper{path, filepath.Join(home, ".local/state/rex-reap/state.json"), float64(time.Now().UnixNano()) / 1e9, c}
+	statePath, err := paths.StateDir("rex-reap/state.json")
+	if err != nil {
+		fmt.Fprintf(stderr, "rex-reap: %v\n", err)
+		return 1
+	}
+	r := reaper{path, statePath, float64(time.Now().UnixNano()) / 1e9, c}
 	return r.run(slices.Contains(args, "--dry-run"), stdout, stderr)
 }

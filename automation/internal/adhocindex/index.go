@@ -15,6 +15,8 @@ import (
 	"syscall"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/gw31415/dotfiles/automation/internal/paths"
 )
 
 //go:embed header.html
@@ -28,7 +30,7 @@ const index = "index.html"
 func Run(_ []string, _ io.Reader, _, stderr io.Writer) int {
 	dir := os.Getenv("SCORIAN_ADHOC_DIR")
 	if dir == "" {
-		home, err := os.UserHomeDir()
+		home, err := paths.Home()
 		if err != nil {
 			fmt.Fprintln(stderr, "render-index: HOME is not set")
 			return 1

@@ -31,6 +31,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/gw31415/dotfiles/automation/internal/paths"
 )
 
 const (
@@ -305,8 +307,8 @@ func Dispatch(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "usage: dotops job-failure-dispatch")
 		return 2
 	}
-	home, err := os.UserHomeDir()
-	if err != nil || !filepath.IsAbs(home) {
+	home, err := paths.Home()
+	if err != nil {
 		fmt.Fprintln(stderr, "job-failure: home が分からない")
 		return 1
 	}
@@ -316,10 +318,15 @@ func Dispatch(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		return 1
 	}
 	state := os.Getenv("XDG_STATE_HOME")
-	if !filepath.IsAbs(state) {
-		state = filepath.Join(home, ".local", "state")
+	if filepath.IsAbs(state) {
+		state = filepath.Join(state, "job-failure")
+	} else {
+		state, err = paths.StateDir("job-failure")
+		if err != nil {
+			fmt.Fprintln(stderr, "job-failure: home が分からない")
+			return 1
+		}
 	}
-	state = filepath.Join(state, "job-failure")
 	if err := os.MkdirAll(state, 0700); err != nil {
 		fmt.Fprintln(stderr, "job-failure:", err)
 		return 1

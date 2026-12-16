@@ -46,6 +46,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/gw31415/dotfiles/automation/internal/paths"
 	"github.com/gw31415/dotfiles/automation/internal/statefile"
 )
 
@@ -69,7 +70,7 @@ var defaultWatch = []string{"ssh", "-F", "~/.ssh/config", "-o", "ServerAliveInte
 
 func expand(p string) string {
 	if p == "~" || strings.HasPrefix(p, "~/") {
-		h, _ := os.UserHomeDir()
+		h, _ := paths.Home()
 		return filepath.Join(h, p[1:])
 	}
 	return p

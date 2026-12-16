@@ -35,6 +35,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/gw31415/dotfiles/automation/internal/paths"
 	"github.com/gw31415/dotfiles/automation/internal/statefile"
 )
 
@@ -117,7 +118,7 @@ func Run(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	if v, err := strconv.Atoi(os.Getenv("LIMIT")); err == nil && v > 0 {
 		limit = v
 	}
-	home, err := os.UserHomeDir()
+	home, err := paths.Home()
 	if err != nil {
 		fmt.Fprintln(stderr, "disk-tidy:", err)
 		return 1
@@ -145,7 +146,12 @@ func Run(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintf(stdout, "disk-tidy: 使用 %d%% → %d%% (空き %s)\n", before, use, human(avail))
 
-	return notify(filepath.Join(home, ".local", "state", "disk-tidy.json"), use, avail, limit, stdout, stderr)
+	statePath, err := paths.StateDir("disk-tidy.json")
+	if err != nil {
+		fmt.Fprintln(stderr, "disk-tidy:", err)
+		return 1
+	}
+	return notify(statePath, use, avail, limit, stdout, stderr)
 }
 
 func notify(statePath string, use int, avail uint64, limit int, stdout, stderr io.Writer) int {
