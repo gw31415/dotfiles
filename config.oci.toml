@@ -175,6 +175,10 @@ GNCARDS_DATA = "{{ env.HOME }}/.local/share/goodnotes-cards/data"
 "~/.local/bin/xkit" = { source = "files/xkit", mode = "symlink" }
 "~/.local/bin/mac-rex" = { source = "files/mac-rex", mode = "symlink" }
 
+[bootstrap.packages]
+# MusicBrainz の照合・音声タグ編集用。常駐しない。実行例は oci:beets。
+"apt:beets" = "latest"
+
 [tools]
 # ynotes の検索 (手順 13)。trigram の索引で grep を速くする (microsoft/tgrep)。
 "aqua:microsoft/tgrep" = "1.3.0"
