@@ -10,6 +10,8 @@ import (
 	"reflect"
 	"runtime"
 	"strings"
+
+	"github.com/gw31415/dotfiles/automation/internal/paths"
 )
 
 const mekikiRelative = ".local/share/mise/installs/github-sahenjp-mekiki/latest/mekiki"
@@ -115,12 +117,9 @@ func configureSandbox(doc object) (bool, error) {
 }
 
 func installHome() (string, error) {
-	home, err := os.UserHomeDir()
+	home, err := paths.Home()
 	if err != nil {
 		return "", err
-	}
-	if !filepath.IsAbs(home) {
-		return "", errors.New("invalid home directory")
 	}
 	return home, nil
 }

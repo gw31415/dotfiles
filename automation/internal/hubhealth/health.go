@@ -34,6 +34,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gw31415/dotfiles/automation/internal/paths"
 	"github.com/gw31415/dotfiles/automation/internal/statefile"
 )
 
@@ -108,7 +109,7 @@ func Run(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "event-hub-health: EVENT_HUB_KV と CLOUDFLARE_ACCOUNT_ID が要る")
 		return 2
 	}
-	home, err := os.UserHomeDir()
+	home, err := paths.Home()
 	if err != nil {
 		fmt.Fprintln(stderr, "event-hub-health:", err)
 		return 1

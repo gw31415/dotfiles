@@ -16,6 +16,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/gw31415/dotfiles/automation/internal/paths"
 )
 
 const (
@@ -222,7 +224,7 @@ func Hook(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "usage: dotops job-failure-hook")
 		return 2
 	}
-	if home, err := os.UserHomeDir(); err == nil && filepath.IsAbs(home) {
+	if home, err := paths.Home(); err == nil {
 		reportHook(home, stdout)
 	}
 	return 0

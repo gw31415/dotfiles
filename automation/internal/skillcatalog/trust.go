@@ -15,6 +15,8 @@ import (
 	"strings"
 	"syscall"
 	"unicode/utf8"
+
+	"github.com/gw31415/dotfiles/automation/internal/paths"
 )
 
 func (c checkout) git(args ...string) (string, error) {
@@ -191,7 +193,7 @@ func projectionDir(parent *os.Root, name string, create bool) (*os.Root, error) 
 }
 
 func (c checkout) codex(s skill, apply bool, stdout io.Writer) error {
-	home, err := os.UserHomeDir()
+	home, err := paths.Home()
 	if err != nil {
 		return err
 	}

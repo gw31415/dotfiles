@@ -13,6 +13,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/gw31415/dotfiles/automation/internal/paths"
 )
 
 const interval = 100 * time.Millisecond
@@ -34,7 +36,7 @@ func atomic(path string, b []byte) error {
 	return os.Rename(f.Name(), path)
 }
 func homePaths() (string, string, error) {
-	h, e := os.UserHomeDir()
+	h, e := paths.Home()
 	return h, filepath.Join(h, "Library", "Caches", "rex-dopa-monitor"), e
 }
 func markLock(cache string, action func() error) error {
