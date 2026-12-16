@@ -68,6 +68,7 @@ GLM は大きな直しを一度で通せないので、依頼は小さく区切�
 `commits`・`diffstat` は受け手が git で数えた実際の変更。中身は枝 (`branch`) の diff で確かめる。pi のセッションの記録は
 OCI の `~/.local/state/glm-hub/sessions/` に requestId の名前で残る。Z.AI の上限で止まったら `result: failed`・
 `reason: limit`・`resetAt` (解ける時刻) が返り、やり直しはしない。受け手は oci/glm-hub (config.oci.toml の `glm-hub`)。
+受け手の記録 (受けた・始めた・終えた) は OCI で `journalctl _SYSTEMD_USER_UNIT=dev.mise.glm-hub.service` で読む (`journalctl --user -u` では出ない)。
 GLM の種類は dots には見せない。
 
 届き方: GLM の受け手は入口を持たない (Ama、12/16)。ハブは GLM 宛ての依頼が出るとすぐ、Tunnel `tailnet-relay` への
