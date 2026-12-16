@@ -255,6 +255,23 @@ description = "Every hour: tidy the disk"
 on_calendar = "*-*-* *:43:00"
 unit = "disk-tidy"
 
+# MCP サーバーポータル (mcp.amas.dev) の呼び出しログを 1 時間ごとに差分だけ読み、Claude の行を
+# ~/.local/state/mcp-usage/rows.json に溜める (oci/mcp-usage/usage.mjs の先頭)。週 1 回の見張り
+# (claude.ai の定期タスク「MCP の Code Mode の使い分けを確かめる」) が usage.mjs の mark と report で要約を読む。
+# ログの API は日付で絞れず ChatGPT の行が 1 日数千あるので、週 1 回まとめては読み切れない。cf のログインを使う。
+[bootstrap.linux.systemd.units.mcp-usage]
+description = "Collect the MCP portal's call logs"
+exec_start = "{{ env.HOME }}/.local/share/mise/shims/node {{ env.HOME }}/.config/mise/oci/mcp-usage/usage.mjs collect"
+environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
+working_directory = "{{ env.HOME }}"
+start = false
+wanted_by = []
+
+[bootstrap.linux.systemd.units.mcp-usage-timer]
+description = "Every hour: the MCP portal's call logs"
+on_calendar = "*-*-* *:17:00"
+unit = "mcp-usage"
+
 # 定期ジョブの失敗 (各 repo の job-failure イシュー) を 15 分ごとに Codex (gpt-6.3-astra、reasoning effort low) に
 # 調べさせ、結果をイシューにコメントする (dotops job-failure-dispatch。automation/internal/jobfailure/dispatch.go の先頭、
 # dotfiles:job-failures スキル)。OCI の Claude Code は使わない (2026-12-15 Ama)。
@@ -354,6 +371,12 @@ exec mise exec -- node dist/typescript/src/standalone/mcp-hub.js --root "$root" 
 description = "Sync the MCP server portal's upstream servers now and show their state"
 dir = "{{ env.HOME }}/.config/mise"
 run = "sh oci/mcp-portal/sync.sh"
+
+# 溜めた MCP ポータルのログから、直接と Code Mode の使い分けの要約を JSON で出す。`mise run mcp:usage 14` で 14 日分。
+[tasks."mcp:usage"]
+description = "Summarize how Claude used the MCP portal (direct vs Code Mode)"
+dir = "{{ env.HOME }}/.config/mise"
+run = "node oci/mcp-usage/usage.mjs report"
 
 # バイナリは config.toml の tasks."services:build" が作る。AUD は Access アプリ tailnet-relay のもの。
 [bootstrap.linux.systemd.units.tailnet-relay]
