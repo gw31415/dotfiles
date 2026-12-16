@@ -63,7 +63,8 @@ upstream にできるのは、URL で届く MCP サーバーで、OAuth なら�
 
 - 上流の道具を変えたとき (Knowledge Hub などをデプロイしたあと)、ポータルは DCR の上流を約 2 時間ごとに管理者の資格で自分で取り直す。待てないときは `mise run mcp:sync` (全部) か `mise run mcp:sync <id>` で今すぐ取り直す。各サーバーの状態、認証、道具の数を表で出し、ready でないものがあれば exit 1。Ama の操作は要らない。
 - 状態が Sync required などになったら、管理者の承認が切れている。下の 4 の再承認だけが Ama の操作になる。
-- claude.ai 側は、新しい会話なら新しい一覧が見える。Codemode は動いている会話でもその場で引く。
+- on_behalf (利用者ごとの認可) のサーバーは、利用者がオンにしたとき (warmup) の一覧をポータルが利用者ごとに持ち続け、上の取り直しでは変わらない。新しい会話でも Codemode でも古いまま。道具を変えたら取り直しのあと、claude.ai の会話から `portal_toggle_single_server` でそのサーバーを `untoggle` → `toggle` する (OAuth は聞かれない。片方のコネクタで両方に効く)。効いたかは Codemode の `portal_codemode_search` でその場で確かめる。
+- それ以外は、claude.ai 側は新しい会話なら新しい一覧が見える。Codemode は動いている会話でもその場で引く。
 
 ## waiting のまま進まないとき
 
