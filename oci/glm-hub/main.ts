@@ -1,7 +1,13 @@
-// GLM の受け手の入口。中身は lib.ts の先頭。
 import { loadConfig, start } from "./lib.ts";
 
-start(loadConfig()).catch((e) => {
+// GPT は受信処理だけを共有し、GLM の鍵や作業場所は使わない。
+const config = process.env.GPT_HUB === "1" ? {
+  host: "127.0.0.1", port: 8831, provider: "codex", model: "default",
+  stateDir: process.env.HOME + "/.local/state/gpt-hub",
+  repos: "", workDir: "", secretsFile: "",
+} : loadConfig();
+
+start(config).catch((e) => {
   console.error(e instanceof Error ? e.message : e);
   process.exit(1);
 });

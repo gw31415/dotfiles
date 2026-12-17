@@ -290,6 +290,15 @@ working_directory = "{{ env.HOME }}"
 restart = "always"
 restart_sec = "10"
 
+# 既存の Codex ログインで質問に答える。GLM と受信処理を共有。
+[bootstrap.linux.systemd.units.gpt-hub]
+description = "Take GPT questions from the MCP Events hub"
+exec_start = "{{ env.HOME }}/.config/mise/oci/glm-hub/run"
+environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:{{ env.HOME }}/.local/bin:/usr/local/bin:/usr/bin:/bin", GPT_HUB = "1" }
+working_directory = "{{ env.HOME }}"
+restart = "always"
+restart_sec = "10"
+
 # MCP サーバーポータル (mcp.amas.dev) の呼び出しログを 1 時間ごとに差分だけ読み、Claude の行を
 # ~/.local/state/mcp-usage/rows.json に溜める (oci/mcp-usage/usage.mjs の先頭)。週 1 回の見張り
 # (claude.ai の定期タスク「MCP の Code Mode の使い分けを確かめる」) が usage.mjs の mark と report で要約を読む。

@@ -165,3 +165,15 @@ KV の `health` を読む (automation/internal/hubhealth)。2 回続けて読め
   `events_status` で購読・警報・自己点検の時刻を読む。
 - GLM: ハブが OCI の `dev.mise.glm-hub` につないで依頼を渡し、返事を受ける (上の「GLM への依頼」)。
 - ChatGPT から: コネクタに `https://events.amas.dev/chatgpt/mcp` を足すと、dots が種類を選んで購読できる。
+
+## GPT への質問
+
+portal の events_publish に次を渡す。受付番号で requests_status と requests_result を読み、gpt.task.finished の summary を確認する。
+
+```json
+{"name":"gpt.task.requested","to":"gpt","data":{"title":"設計相談","body":"この設計の注意点を三つ挙げてください。"}}
+```
+
+OCI の dev.mise.gpt-hub が Tunnel 経由で 127.0.0.1:8831 で受け取り、既存の ChatGPT ログインで codex exec の既定モデルを使う。
+GLM と同じキュー処理を使い、状態は ~/.local/state/gpt-hub に分ける。完了後の控えは30日間。1件ずつ実行し10分で打ち切る。
+毎回独立。必要な文脈は本文に含める。題80文字、本文と回答は各4000文字まで。シェルを無効にし、repo は受け付けない。

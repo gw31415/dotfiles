@@ -29,8 +29,9 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 const run = promisify(execFile);
 
-export const EVENT = "glm.task.requested";
-export const RESULT = "glm.task.finished";
+const target = process.env.GPT_HUB === "1" ? "gpt" : "glm";
+export const EVENT = target + ".task.requested";
+export const RESULT = target + ".task.finished";
 const TASK_TIMEOUT_MS = 3 * 3_600_000;
 /** ハブが切れたと見なさないよう、この間隔で ping を送る (ハブの HEARTBEAT_MS と同じ)。 */
 export const HEARTBEAT_MS = 20_000;
@@ -415,8 +416,9 @@ export function serveConnection(sock: Socket, daemon: Daemon, conns: Set<(m: unk
   void daemon.unacked().then((rs) => { for (const r of rs) write({ type: "result", name: RESULT, data: r }); });
   let buf = "";
   let chain = Promise.resolve();
-  sock.on("data", (chunk: Buffer) => {
-    buf += chunk.toString("utf8");
+  sock.setEncoding("utf8");
+  sock.on("data", (chunk: string) => {
+    buf += chunk;
     if (buf.length > MAX_LINE) { console.error("長すぎる行が来たので切る"); sock.destroy(); return; }
     let nl: number;
     while ((nl = buf.indexOf("\n")) >= 0) {
@@ -434,13 +436,13 @@ export function serveConnection(sock: Socket, daemon: Daemon, conns: Set<(m: unk
 }
 
 export async function start(cfg: Config) {
-  const sec = JSON.parse(await fs.readFile(cfg.secretsFile, "utf8")) as Secrets;
-  if (!sec.zaiApiKey) throw new Error(`${cfg.secretsFile} に zaiApiKey が要る`);
+  const sec = target === "gpt" ? null : JSON.parse(await fs.readFile(cfg.secretsFile, "utf8")) as Secrets;
+  if (sec && !sec.zaiApiKey) throw new Error(`${cfg.secretsFile} に zaiApiKey が要る`);
   const store = new Store(cfg.stateDir);
   await store.init();
   const conns = new Set<(m: unknown) => void>();
   const daemon = new Daemon(store, {
-    work: (t) => work(cfg, sec, t),
+    work: sec ? (t) => work(cfg, sec, t) : (await import("./gpt.ts")).answer,
     deliver: (r) => {
       if (!conns.size) console.log(`返事 ${r.requestId} はハブがつないできたら送る`);
       for (const w of conns) w({ type: "result", name: RESULT, data: r });

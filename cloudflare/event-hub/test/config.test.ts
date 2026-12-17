@@ -13,7 +13,9 @@ test("the deployed config builds a hub and its self-check passes", async () => {
 });
 
 test("paths, audiences and names are unique; dots can read what portal publishes", () => {
-  const paths = config.principals.map((p) => p.path), auds = config.principals.map((p) => p.audienceEnv);
+  const endpoints = config.principals.filter((p) => !p.socket);
+  const paths = endpoints.map((p) => p.path), auds = endpoints.map((p) => p.audienceEnv);
+  assert.equal(new Set(config.principals.map((p) => p.name)).size, config.principals.length);
   assert.equal(new Set(paths).size, paths.length);
   assert.equal(new Set(auds).size, auds.length);
   const dots = config.principals.find((p) => p.name === "dots")!;
@@ -62,4 +64,20 @@ test("the portal sends a task to GLM over the socket; GLM answers on it", () => 
   assert.equal((got.events[0]!.data as { requestId: string }).requestId, sent.requestId);
   assert.deepEqual(hub.socketWanted(), []);
   assert.throws(() => hub.socketResult("glm", "dots.task.finished", { ...done, requestId: sent.requestId }));
+});
+
+test("GPT questions reach only the dedicated socket and return once", () => {
+  const hub = new Hub(memorySql(), config, { transport: fakeReceiver().transport });
+  const data = { title: "試し", body: "返事だけ" };
+  assert.throws(() => hub.publish("portal", "gpt.task.requested", data, "glm"));
+  assert.throws(() => hub.publish("portal", "gpt.task.requested", { ...data, repo: "a/b" }, "gpt"));
+  assert.ok(!config.principals.find(p => p.name === "dots")!.canRead.some(n => n.startsWith("gpt.")));
+  const { requestId } = hub.publish("portal", "gpt.task.requested", data, "gpt") as { requestId: string };
+  assert.deepEqual(hub.socketWanted(), ["gpt"]);
+  const done = { requestId, result: "done", summary: "回答", finishedAt: new Date().toISOString() };
+  assert.throws(() => hub.socketResult("glm", "gpt.task.finished", done));
+  assert.equal(hub.socketResult("gpt", "gpt.task.finished", done), requestId);
+  hub.socketResult("gpt", "gpt.task.finished", done);
+  assert.equal(hub.recent("portal", { name: "gpt.task.finished" }).events.length, 1);
+  assert.deepEqual(hub.socketWanted(), []);
 });
