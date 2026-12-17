@@ -5,7 +5,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 const dir = homedir() + "/.config/amas-hub";
-const endpoint = "https://mcp.amas.dev";
+const endpoint = "https://mcp.amas.dev/mcp";
 const oauth = "https://gw31415.cloudflareaccess.com/cdn-cgi/access/oauth/";
 const read = async (name: string) => JSON.parse(await readFile(dir + "/" + name + ".json", "utf8"));
 
