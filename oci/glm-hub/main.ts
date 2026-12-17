@@ -4,7 +4,7 @@ import { loadConfig, start } from "./lib.ts";
 const config = process.env.GPT_HUB === "1" ? {
   host: "127.0.0.1", port: 8831, provider: "codex", model: "default",
   stateDir: process.env.HOME + "/.local/state/gpt-hub",
-  repos: "", workDir: "", secretsFile: "",
+  repos: process.env.HOME + "/ghq/github.com", workDir: process.env.HOME + "/work/gpt-hub", secretsFile: "",
 } : loadConfig();
 
 start(config).catch((e) => {

@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import net from "node:net";
-import { Daemon, limitOf, outside, serveConnection, shellBlock, Store, toTask, type Result, type Task } from "./lib.ts";
+import { resolveRepo, Daemon, limitOf, outside, serveConnection, shellBlock, Store, toTask, type Result, type Task } from "./lib.ts";
 
 const NOW = Date.parse("2026-12-16T14:00:00Z");
 
@@ -123,4 +123,13 @@ test("over TCP: ping on connect, accepted for a task, unacked results resent on 
   b.s.destroy();
   server.close();
   await fs.rm(dir, { recursive: true, force: true });
+});
+
+test("resolveRepo handles prose, file paths, repeated references and ambiguity", () => {
+  const repo = (body: string) => resolveRepo({ title: "相談", body, receivedAt: "", requestId: "" }, "/nonexistent");
+  assert.equal(repo("src/main.ts と a/b を比較"), undefined);
+  assert.equal(repo("gw31415/demo の src/main.ts を変更"), "gw31415/demo");
+  assert.equal(repo("https://github.com/other/repo.git を修正"), "other/repo");
+  assert.equal(repo("gw31415/demo と https://github.com/gw31415/demo/issues/1"), "gw31415/demo");
+  assert.throws(() => repo("gw31415/demo と github.com/other/repo"), /複数/);
 });

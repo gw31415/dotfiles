@@ -34,7 +34,7 @@ Workers VPC の TCP でつないで届け、返事も同じ接続で受ける (�
 | `dots.task.requested` | portal (dots 宛て) | dots への作業の依頼 (`title`・`body`・任意の `showInChat`、ハブが `requestId`・`requestedAt` を足す) |
 | `dots.task.finished` | dots | 依頼の返事 (`requestId`・`result` done/failed・`summary`・任意の `repo`・`branch`・`pr`・`commit`・`tests` passed/failed/notRun・`finishedAt`) |
 | `dots.task.cancelled` | ハブ (dots 宛て) | 届いた後の依頼の取り消し (`requestId`・`cancelledAt`)。`requests_cancel` でハブが出す |
-| `glm.task.requested` | portal (glm 宛て) | GLM への作業の依頼 (`title`・`body`・任意の `repo` owner/name、ハブが `requestId`・`requestedAt` を足す) |
+| `glm.task.requested` | portal (glm 宛て) | GLM への作業の依頼 (`title`・`body`、ハブが `requestId`・`requestedAt` を足す) |
 | `glm.task.finished` | glm | 依頼の返事 (`requestId`・`result` done/failed・任意の `reason` limit/timeout/error・`resetAt`・`summary`・`repo`・`branch`・受け手が git で数えた `commits`・`diffstat`・`finishedAt`) |
 | `hub.canary` | ハブ / portal (ハブ宛て) | 試しの合図。遅れを測る。dots は 12/16 の計測の後は購読できない |
 | `hub.alert.opened` / `hub.alert.closed` | ハブ | 自己点検の異常が出た / 直った |
@@ -79,10 +79,10 @@ dots は終わると `dots.task.finished` を同じ `requestId` で出す。
 GLM は大きな直しを一度で通せないので、依頼は小さく区切って出す。
 
 ```json
-{"name": "glm.task.requested", "to": "glm", "data": {"title": "短い題", "body": "依頼の本文", "repo": "gw31415/dotfiles"}}
+{"name": "glm.task.requested", "to": "glm", "data": {"title": "短い題", "body": "gw31415/dotfiles の変更を確認して"}}
 ```
 
-`repo` を付けると、受け手は `~/ghq/github.com/<repo>` に新しい枝 `glm/<requestId の頭>` の worktree を作って
+本文でリポジトリを指定すると、受け手は `~/ghq/github.com/<repo>` に新しい枝 `glm/<requestId の頭>` の worktree を作って
 そこで作業させる (同じ名前の枝への push まで。既定の枝・強制 push・マージはしない)。付けなければ空の作業場所。
 結果は受付番号で `requests_status`・`requests_result` (上の節) で読む。`summary` は GLM の言い分で、
 `commits`・`diffstat` は受け手が git で数えた実際の変更。中身は枝 (`branch`) の diff で確かめる。pi のセッションの記録は
@@ -166,7 +166,7 @@ KV の `health` を読む (automation/internal/hubhealth)。2 回続けて読め
 - GLM: ハブが OCI の `dev.mise.glm-hub` につないで依頼を渡し、返事を受ける (上の「GLM への依頼」)。
 - ChatGPT から: コネクタに `https://events.amas.dev/chatgpt/mcp` を足すと、dots が種類を選んで購読できる。
 
-## GPT への質問
+## GPT への依頼
 
 portal の events_publish に次を渡す。受付番号で requests_status と requests_result を読み、gpt.task.finished の summary を確認する。
 
@@ -175,5 +175,12 @@ portal の events_publish に次を渡す。受付番号で requests_status と 
 ```
 
 OCI の dev.mise.gpt-hub が Tunnel 経由で 127.0.0.1:8831 で受け取り、既存の ChatGPT ログインで codex exec の既定モデルを使う。
-GLM と同じキュー処理を使い、状態は ~/.local/state/gpt-hub に分ける。完了後の控えは30日間。1件ずつ実行し10分で打ち切る。
-毎回独立。必要な文脈は本文に含める。題80文字、本文と回答は各4000文字まで。シェルを無効にし、repo は受け付けない。
+GLM と同じキュー処理を使い、状態は ~/.local/state/gpt-hub に分ける。完了後の控えは30日間。1件ずつ実行し、通常は10分、リポジトリ作業は3時間で打ち切る。
+毎回独立。必要な文脈は本文に含める。題80文字、本文と回答は各4000文字まで。リポジトリ指定がない質問ではシェルを無効にする。
+
+GLM と GPT はどちらも title と body のみ。本文に GitHub URL または OCI の ~/ghq/github.com にある所有者（および gw31415）の owner/name を書く。
+複数のリポジトリを検出した場合は作業を始めずに失敗を返す。GPT は専用 worktree 内で変更とテストを行い、受信側が変更を OCI の gpt/<受付番号の先頭8桁> にコミットする。自動 push はしない。
+
+```json
+{"name":"gpt.task.requested","to":"gpt","data":{"title":"テスト修正","body":"gw31415/dotfiles で失敗するテストを修正し、再実行して。"}}
+```

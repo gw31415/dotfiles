@@ -196,7 +196,25 @@ async function git(cwd: string, ...args: string[]) {
 
 interface Place { dir: string; repoDir?: string; branch?: string }
 
-async function prepare(cfg: Config, t: Task): Promise<Place> {
+// GitHub URL は任意の所有者に対応。短縮形は既知の所有者に限り、src/main.ts 等を誤認しない。
+export function resolveRepo(t: Task, root: string): string | undefined {
+  const found = new Map<string, string>();
+  const add = (repo: string) => {
+    if (!REPO.test(repo) || repo.includes("..") || repo.split("/").some(x => x === "." || x.startsWith("-"))) throw new Error("invalid repo");
+    found.set(repo.toLowerCase(), repo);
+  };
+  if (t.repo) add(t.repo); // 更新前に受け付けた依頼
+  const text = t.title + "\n" + t.body;
+  const rest = text.replace(/(?<![\w./:-])(?:https?:\/\/)?github\.com\/([a-z0-9-]+\/[\w.-]+)(?:[/?#][^\s、。]*)?/gi,
+    (_, repo: string) => { add(repo.replace(/\.$/, "").replace(/\.git$/i, "")); return " "; });
+  for (const m of rest.matchAll(/(?<![\w./:-])([a-z0-9-]+)\/([\w.-]+)(?![\w./-])/gi)) {
+    if (m[1] === "gw31415" || existsSync(path.join(root, m[1]!))) add(m[0].replace(/\.$/, "").replace(/\.git$/i, ""));
+  }
+  if (found.size > 1) throw new Error("複数のリポジトリが指定されています。対象を一つに絞ってください。");
+  return [...found.values()][0];
+}
+
+export async function prepare(cfg: Config, t: Task): Promise<Place> {
   const short = t.requestId.slice(4, 12);
   const dir = path.join(cfg.workDir, short);
   await fs.mkdir(cfg.workDir, { recursive: true });
@@ -204,6 +222,7 @@ async function prepare(cfg: Config, t: Task): Promise<Place> {
     await fs.mkdir(dir, { recursive: true });
     return { dir };
   }
+  if (!REPO.test(t.repo) || t.repo.includes("..") || t.repo.split("/").some(x => x === "." || x.startsWith("-"))) throw new Error("invalid repo");
   const repoDir = path.join(cfg.repos, ...t.repo.split("/"));
   if (!existsSync(repoDir)) {
     await fs.mkdir(path.dirname(repoDir), { recursive: true });
@@ -211,13 +230,13 @@ async function prepare(cfg: Config, t: Task): Promise<Place> {
   }
   await git(repoDir, "fetch", "--quiet", "origin");
   await git(repoDir, "remote", "set-head", "origin", "--auto");
-  const branch = `glm/${short}`;
+  const branch = `${cfg.provider === "codex" ? "gpt" : "glm"}/${short}`;
   await git(repoDir, "worktree", "add", "--quiet", "-b", branch, dir, "origin/HEAD");
   return { dir, repoDir, branch };
 }
 
 /** 実際の変更を数え、作業フォルダを片付ける。 */
-async function measure(p: Place): Promise<{ commits: number; diffstat?: string; note?: string }> {
+export async function measure(p: Place): Promise<{ commits: number; diffstat?: string; note?: string }> {
   if (!p.repoDir || !p.branch) return { commits: 0 };
   const commits = Number(await git(p.repoDir, "rev-list", "--count", `origin/HEAD..${p.branch}`));
   const diffstat = commits ? (await git(p.repoDir, "diff", "--shortstat", `origin/HEAD...${p.branch}`)).slice(0, 200) : "";
@@ -442,7 +461,16 @@ export async function start(cfg: Config) {
   await store.init();
   const conns = new Set<(m: unknown) => void>();
   const daemon = new Daemon(store, {
-    work: sec ? (t) => work(cfg, sec, t) : (await import("./gpt.ts")).answer,
+    work: async (task) => {
+      let repo;
+      try { repo = resolveRepo(task, cfg.repos); }
+      catch (e) {
+        return { requestId: task.requestId, result: "failed", reason: "error",
+          summary: (e as Error).message, finishedAt: new Date().toISOString() };
+      }
+      const t = repo ? { ...task, repo } : task;
+      return sec ? work(cfg, sec, t) : (await import("./gpt.ts")).answer(t, cfg);
+    },
     deliver: (r) => {
       if (!conns.size) console.log(`返事 ${r.requestId} はハブがつないできたら送る`);
       for (const w of conns) w({ type: "result", name: RESULT, data: r });

@@ -52,7 +52,7 @@ test("the portal sends a task to GLM over the socket; GLM answers on it", () => 
   assert.deepEqual(glm.socket, { binding: "OCI_TUNNEL", address: "127.0.0.1:8830" });
   // dots は GLM 宛ての依頼を読めない。
   assert.ok(!config.principals.find((p) => p.name === "dots")!.canRead.some((n) => n.startsWith("glm.")));
-  const sent = hub.publish("portal", "glm.task.requested", { title: "試し", body: "返事だけ", repo: "gw31415/dotfiles" }, "glm") as { requestId: string };
+  const sent = hub.publish("portal", "glm.task.requested", { title: "試し", body: "gw31415/dotfiles について回答" }, "glm") as { requestId: string };
   assert.throws(() => hub.publish("portal", "glm.task.requested", { title: "x", body: "y" })); // to が要る
   assert.deepEqual(hub.socketWanted(), ["glm"]);
   const done = { requestId: sent.requestId, result: "failed", reason: "limit", resetAt: "2026-12-16T19:00:00Z",
@@ -72,9 +72,9 @@ test("GPT questions reach only the dedicated socket and return once", () => {
   assert.throws(() => hub.publish("portal", "gpt.task.requested", data, "glm"));
   assert.throws(() => hub.publish("portal", "gpt.task.requested", { ...data, repo: "a/b" }, "gpt"));
   assert.ok(!config.principals.find(p => p.name === "dots")!.canRead.some(n => n.startsWith("gpt.")));
-  const { requestId } = hub.publish("portal", "gpt.task.requested", data, "gpt") as { requestId: string };
+  const { requestId } = hub.publish("portal", "gpt.task.requested", { ...data, body: "github.com/a/b を修正" }, "gpt") as { requestId: string };
   assert.deepEqual(hub.socketWanted(), ["gpt"]);
-  const done = { requestId, result: "done", summary: "回答", finishedAt: new Date().toISOString() };
+  const done = { requestId, result: "done", summary: "回答", repo: "a/b", branch: "gpt/abcd1234", commits: 1, diffstat: "1 file changed", finishedAt: new Date().toISOString() };
   assert.throws(() => hub.socketResult("glm", "gpt.task.finished", done));
   assert.equal(hub.socketResult("gpt", "gpt.task.finished", done), requestId);
   hub.socketResult("gpt", "gpt.task.finished", done);

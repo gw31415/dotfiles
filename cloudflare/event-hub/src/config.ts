@@ -113,10 +113,7 @@ export const config: HubConfig = {
     },
     {
       name: "glm.task.requested",
-      description: "OCI の GLM (pi を組み込んだ受け手) への作業の依頼。title は短い題、body は依頼の本文。" +
-        "GLM は大きな直しを一度で通せないので、依頼は小さく区切る。" +
-        "repo (owner/name) を付けると、その repo の新しいブランチ glm/<requestId の先頭> の worktree で作業する。無ければ空のフォルダ。" +
-        "requestId と requestedAt はハブが付ける。終わったら glm.task.finished を同じ requestId で出す。",
+      description: "GLM への依頼。title と body を渡す。リポジトリを扱うときは本文に GitHub URL または既知の所有者の owner/name を一つ書く。専用の枝で作業する。",
       inputSchema: { type: "object", additionalProperties: false, properties: {} },
       payloadSchema: {
         type: "object", additionalProperties: false, required: ["requestId", "requestedAt", "title", "body"],
@@ -125,7 +122,6 @@ export const config: HubConfig = {
           requestedAt: dateTime,
           title: { type: "string", minLength: 1, maxLength: 80 },
           body: { type: "string", minLength: 1, maxLength: 4000 },
-          repo: repoName,
         },
       },
       to: "required",
@@ -159,7 +155,7 @@ export const config: HubConfig = {
     },
     {
       name: "gpt.task.requested",
-      description: "GPT への質問・相談。title と body を渡す。毎回独立し、ファイル操作なし。",
+      description: "GPT への依頼。title と body を渡す。リポジトリを扱うときは本文に GitHub URL または既知の所有者の owner/name を一つ書く。専用の枝で作業する。",
       inputSchema: { type: "object", additionalProperties: false, properties: {} },
       payloadSchema: {
         type: "object", additionalProperties: false, required: ["requestId", "requestedAt", "title", "body"],
@@ -185,6 +181,10 @@ export const config: HubConfig = {
           result: { type: "string", enum: ["done", "failed"] },
           reason: { type: "string", enum: ["limit", "timeout", "error"] },
           summary: { type: "string", minLength: 1, maxLength: 4000 },
+          repo: repoName,
+          branch: { type: "string", minLength: 1, maxLength: 200 },
+          commits: { type: "integer", minimum: 0, maximum: 10_000 },
+          diffstat: { type: "string", minLength: 1, maxLength: 200 },
           finishedAt: dateTime,
         },
       },
