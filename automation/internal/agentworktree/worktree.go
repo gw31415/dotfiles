@@ -8,11 +8,12 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"syscall"
+
+	"github.com/gw31415/dotfiles/automation/internal/gitcmd"
 )
 
 var (
@@ -52,14 +53,9 @@ func realPath(path string) (string, error) {
 }
 
 func git(repo string, args ...string) (string, error) {
-	cmd := exec.Command("git", append([]string{"-C", repo}, args...)...)
 	// A caller's Git environment must not redirect the index, HEAD or worktree.
-	cmd.Env = make([]string, 0)
-	for _, env := range os.Environ() {
-		if !strings.HasPrefix(env, "GIT_") {
-			cmd.Env = append(cmd.Env, env)
-		}
-	}
+	env := gitcmd.Environment{DropGit: true}
+	cmd := env.Command(append([]string{"-C", repo}, args...)...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	data, err := cmd.Output()

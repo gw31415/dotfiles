@@ -70,3 +70,25 @@ func TestPinnedClaimReadsPrivateRecordWithoutExecuting(t *testing.T) {
 		t.Fatalf("code=%d stdout=%q stderr=%q", n, &out, &err)
 	}
 }
+
+func TestGitEnvironment(t *testing.T) {
+	bin := t.TempDir()
+	t.Setenv("PATH", bin)
+	for _, key := range []string{"LC_ALL", "GIT_OPTIONAL_LOCKS", "GIT_NO_LAZY_FETCH", "GIT_ALLOW_PROTOCOL", "GIT_EXAMPLE", "OTHER_TEST"} {
+		t.Setenv(key, "inherited")
+	}
+	const probe = `#!/bin/sh
+printf '%s\n' "${LC_ALL-unset}" "${GIT_OPTIONAL_LOCKS-unset}" "${GIT_NO_LAZY_FETCH-unset}" "${GIT_ALLOW_PROTOCOL-unset}" "${GIT_EXAMPLE-unset}" "${OTHER_TEST-unset}" "$@"
+`
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(probe), 0700); err != nil {
+		t.Fatal(err)
+	}
+	got, err := (checkout{dir: "repo dir"}).command("status").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := strings.Join([]string{"C", "0", "1", "", "inherited", "inherited", "--no-pager", "--no-replace-objects", "-c", "core.fsmonitor=false", "-C", "repo dir", "status"}, "\n")
+	if strings.TrimSuffix(string(got), "\n") != want {
+		t.Fatalf("git environment and arguments: %q, want %q", got, want)
+	}
+}

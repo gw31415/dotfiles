@@ -31,6 +31,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/gw31415/dotfiles/automation/internal/gitcmd"
 )
 
 const (
@@ -104,18 +106,30 @@ func tail(data []byte, limit int) []byte {
 
 type runner struct{ gh string }
 
-// output はコマンドを動かし、標準出力を返す。失敗したら標準エラーの末尾を添えたエラーにする。
-func (r runner) output(timeout time.Duration, dir, name string, args ...string) ([]byte, error) {
+var nonInteractive = gitcmd.Environment{Set: []string{"GH_HOST=github.com", "GH_PROMPT_DISABLED=1", "GIT_TERMINAL_PROMPT=0"}}
+
+func (r runner) ghOutput(timeout time.Duration, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.Dir = dir
-	cmd.Env = append(cmd.Environ(), "GH_HOST=github.com", "GH_PROMPT_DISABLED=1", "GIT_TERMINAL_PROMPT=0")
+	cmd := exec.CommandContext(ctx, r.gh, args...)
+	cmd.Env = append(cmd.Environ(), nonInteractive.Set...)
+	return output(cmd)
+}
+
+func gitOutput(timeout time.Duration, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	return output(nonInteractive.CommandContext(ctx, args...))
+}
+
+// output はコマンドを動かし、標準出力を返す。失敗したら標準エラーの末尾を添えたエラーにする。
+func output(cmd *exec.Cmd) ([]byte, error) {
 	cmd.WaitDelay = time.Second
 	var out, errOut bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &errOut
 	if err := cmd.Run(); err != nil {
+		name, args := cmd.Args[0], cmd.Args[1:]
 		return out.Bytes(), fmt.Errorf("%s %s: %w: %s", filepath.Base(name), strings.Join(args[:min(len(args), 2)], " "), err,
 			strings.TrimSpace(string(tail(errOut.Bytes(), 2000))))
 	}
@@ -124,7 +138,7 @@ func (r runner) output(timeout time.Duration, dir, name string, args ...string) 
 
 // git は dotops が用意した repo でだけ使う。hook は動かさない。
 func (r runner) git(dir string, args ...string) ([]byte, error) {
-	return r.output(5*time.Minute, "", "git", append([]string{"-C", dir, "-c", "core.hooksPath=/dev/null"}, args...)...)
+	return gitOutput(5*time.Minute, append([]string{"-C", dir, "-c", "core.hooksPath=/dev/null"}, args...)...)
 }
 
 func dispatchPrompt(repository, parent string, number int64, runs []string) string {
@@ -175,7 +189,7 @@ func (r runner) handle(state string, issue identity, stdout io.Writer) error {
 	branch := "job-failure/" + n
 	fmt.Fprintf(stdout, "job-failure: %s#%s を調べる\n", repository, n)
 
-	body, err := r.output(time.Minute, "", r.gh, "issue", "view", n, "-R", repository, "--json", "title,body",
+	body, err := r.ghOutput(time.Minute, "issue", "view", n, "-R", repository, "--json", "title,body",
 		"--jq", `"# " + .title + "\n\n" + .body`)
 	if err != nil {
 		return err
@@ -196,7 +210,7 @@ func (r runner) handle(state string, issue identity, stdout io.Writer) error {
 		return err
 	}
 	for _, id := range runs {
-		log, err := r.output(5*time.Minute, "", r.gh, "run", "view", id, "-R", repository, "--log-failed")
+		log, err := r.ghOutput(5*time.Minute, "run", "view", id, "-R", repository, "--log-failed")
 		if err != nil {
 			log = append(log, []byte("\n(ログの取得に失敗: "+err.Error()+")\n")...)
 		}
@@ -206,7 +220,7 @@ func (r runner) handle(state string, issue identity, stdout io.Writer) error {
 	}
 
 	clone := filepath.Join(work, "repo")
-	if _, err := r.output(10*time.Minute, "", r.gh, "repo", "clone", repository, clone, "--", "--quiet"); err != nil {
+	if _, err := r.ghOutput(10*time.Minute, "repo", "clone", repository, clone, "--", "--quiet"); err != nil {
 		return err
 	}
 	if _, err := r.git(clone, "config", "user.name", "job-failure agent"); err != nil {
@@ -215,7 +229,7 @@ func (r runner) handle(state string, issue identity, stdout io.Writer) error {
 	if _, err := r.git(clone, "config", "user.email", "job-failure@users.noreply.github.com"); err != nil {
 		return err
 	}
-	parentOut, err := r.output(time.Minute, "", r.gh, "repo", "view", repository, "--json", "parent",
+	parentOut, err := r.ghOutput(time.Minute, "repo", "view", repository, "--json", "parent",
 		"--jq", `.parent | if . then .owner.login + "/" + .name else "" end`)
 	if err != nil {
 		return err
@@ -228,7 +242,7 @@ func (r runner) handle(state string, issue identity, stdout io.Writer) error {
 		if _, err := r.git(clone, "remote", "add", "upstream", "https://github.com/"+parent+".git"); err != nil {
 			return err
 		}
-		if _, err := r.output(10*time.Minute, "", "git", "-C", clone, "-c", "core.hooksPath=/dev/null",
+		if _, err := gitOutput(10*time.Minute, "-C", clone, "-c", "core.hooksPath=/dev/null",
 			"fetch", "--quiet", "--tags", "upstream"); err != nil {
 			fmt.Fprintf(stdout, "job-failure: upstream の取得に失敗: %v\n", err)
 		}
@@ -270,7 +284,7 @@ func (r runner) handle(state string, issue identity, stdout io.Writer) error {
 
 	// Codex の触っていない空の repo にブランチだけ取り込み、そこから push する。
 	push := filepath.Join(work, "push")
-	if _, err := r.output(time.Minute, "", "git", "init", "-q", push); err != nil {
+	if _, err := gitOutput(time.Minute, "init", "-q", push); err != nil {
 		return err
 	}
 	if _, err := r.git(push, "fetch", "--quiet", "--no-tags", "file://"+clone,
@@ -283,7 +297,7 @@ func (r runner) handle(state string, issue identity, stdout io.Writer) error {
 		}
 	}
 
-	_, _ = r.output(time.Minute, "", r.gh, "label", "create", agentLabel, "-R", repository, "--color", "0E8A16",
+	_, _ = r.ghOutput(time.Minute, "label", "create", agentLabel, "-R", repository, "--color", "0E8A16",
 		"--description", "job-failure-dispatch のエージェントが調べた (外すともう一度調べる)")
 	comment := exec.Command(r.gh, "issue", "comment", n, "-R", repository, "--body-file", "-")
 	comment.Env = append(comment.Environ(), "GH_HOST=github.com", "GH_PROMPT_DISABLED=1")
@@ -291,7 +305,7 @@ func (r runner) handle(state string, issue identity, stdout io.Writer) error {
 	if out, err := comment.CombinedOutput(); err != nil {
 		return fmt.Errorf("gh issue comment: %w: %s", err, strings.TrimSpace(string(out)))
 	}
-	if _, err := r.output(time.Minute, "", r.gh, "issue", "edit", n, "-R", repository, "--add-label", agentLabel); err != nil {
+	if _, err := r.ghOutput(time.Minute, "issue", "edit", n, "-R", repository, "--add-label", agentLabel); err != nil {
 		return err
 	}
 	_ = os.RemoveAll(clone)
@@ -325,7 +339,7 @@ func Dispatch(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		return 1
 	}
 	r := runner{gh: gh}
-	data, err := r.output(time.Minute, "", gh, "search", "issues", "--owner", defaultOwner, "--label", "job-failure",
+	data, err := r.ghOutput(time.Minute, "search", "issues", "--owner", defaultOwner, "--label", "job-failure",
 		"--state", "open", "--limit", strconv.Itoa(dispatchLimit), "--json", "number,repository,labels")
 	if err != nil {
 		fmt.Fprintln(stderr, "job-failure:", err)

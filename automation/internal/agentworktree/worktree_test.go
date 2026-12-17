@@ -132,3 +132,25 @@ func TestRefusesDuplicateUnsafeOrForeign(t *testing.T) {
 	f.cli("finish", "job-a", "refs/heads/main", false)
 	f.checkFile(one, "ignored", "preserve")
 }
+
+func TestGitEnvironment(t *testing.T) {
+	bin := t.TempDir()
+	t.Setenv("PATH", bin)
+	for _, key := range []string{"GIT_DIR", "GIT_EXAMPLE", "GH_HOST", "OTHER_TEST"} {
+		t.Setenv(key, "inherited")
+	}
+	const probe = `#!/bin/sh
+printf '%s\n' "${GIT_DIR-unset}" "${GIT_EXAMPLE-unset}" "${GH_HOST-unset}" "${OTHER_TEST-unset}" "$@"
+`
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(probe), 0700); err != nil {
+		t.Fatal(err)
+	}
+	got, err := git("repo dir", "status")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := strings.Join([]string{"unset", "unset", "inherited", "inherited", "-C", "repo dir", "status"}, "\n")
+	if strings.TrimSuffix(string(got), "\n") != want {
+		t.Fatalf("git environment and arguments: %q, want %q", got, want)
+	}
+}
