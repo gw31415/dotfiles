@@ -82,8 +82,8 @@ GLM は大きな直しを一度で通せないので、依頼は小さく区切�
 {"name": "glm.task.requested", "to": "glm", "data": {"title": "短い題", "body": "gw31415/dotfiles の変更を確認して"}}
 ```
 
-本文でリポジトリを指定すると、受け手は `~/ghq/github.com/<repo>` に新しい枝 `glm/<requestId の頭>` の worktree を作って
-そこで作業させる (同じ名前の枝への push まで。既定の枝・強制 push・マージはしない)。付けなければ空の作業場所。
+GLM が open_repository を呼ぶと、受け手は `~/ghq/github.com/<repo>` に新しい枝 `glm/<requestId の頭>` の worktree を作って
+そこで作業させる (自動 push なし)。最初は空の作業場所。
 結果は受付番号で `requests_status`・`requests_result` (上の節) で読む。`summary` は GLM の言い分で、
 `commits`・`diffstat` は受け手が git で数えた実際の変更。中身は枝 (`branch`) の diff で確かめる。pi のセッションの記録は
 OCI の `~/.local/state/glm-hub/sessions/` に requestId の名前で残る。Z.AI の上限で止まったら `result: failed`・
@@ -175,11 +175,13 @@ portal の events_publish に次を渡す。受付番号で requests_status と 
 ```
 
 OCI の dev.mise.gpt-hub が Tunnel 経由で 127.0.0.1:8831 で受け取り、既存の ChatGPT ログインで codex exec の既定モデルを使う。
-GLM と同じキュー処理を使い、状態は ~/.local/state/gpt-hub に分ける。完了後の控えは30日間。1件ずつ実行し、通常は10分、リポジトリ作業は3時間で打ち切る。
-毎回独立。必要な文脈は本文に含める。題80文字、本文と回答は各4000文字まで。リポジトリ指定がない質問ではシェルを無効にする。
+GLM と同じキュー処理を使い、状態は ~/.local/state/gpt-hub に分ける。完了後の控えは30日間。1件ずつ実行し、3時間で打ち切る。
+毎回独立。必要な文脈は本文に含める。題80文字、本文と回答は各4000文字まで。
 
-GLM と GPT はどちらも title と body のみ。本文に GitHub URL または OCI の ~/ghq/github.com にある所有者（および gw31415）の owner/name を書く。
-複数のリポジトリを検出した場合は作業を始めずに失敗を返す。GPT は専用 worktree 内で変更とテストを行い、受信側が変更を OCI の gpt/<受付番号の先頭8桁> にコミットする。自動 push はしない。
+GLM と GPT はどちらも title と body のみ。依頼文から作業先を抽出する処理はない。各モデルが必要に応じて open_repository を呼び、GitHub の作業先を一つ選ぶ。
+amas_search で Amas MCP のツール一覧とスキーマを取得し、amas_read で許可した参照操作を実行する。GLM は pi のカスタムツール、GPT は stdio MCP で同じ処理を使う。
+OAuth の登録・認可情報は OCI の ~/.config/amas-hub/ に所有者専用で保管する。認可後は oci/glm-hub で node portal.ts check により確認できる。
+GPT は専用 worktree 内で変更とテストを行い、受信側が変更を OCI の gpt/<受付番号の先頭8桁> にコミットする。自動 push はしない。
 
 ```json
 {"name":"gpt.task.requested","to":"gpt","data":{"title":"テスト修正","body":"gw31415/dotfiles で失敗するテストを修正し、再実行して。"}}

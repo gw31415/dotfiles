@@ -113,7 +113,7 @@ export const config: HubConfig = {
     },
     {
       name: "glm.task.requested",
-      description: "GLM への依頼。title と body を渡す。リポジトリを扱うときは本文に GitHub URL または既知の所有者の owner/name を一つ書く。専用の枝で作業する。",
+      description: "GLM への依頼。title と body を渡す。Amas MCP の利用やリポジトリ作業の要否はモデルが判断する。",
       inputSchema: { type: "object", additionalProperties: false, properties: {} },
       payloadSchema: {
         type: "object", additionalProperties: false, required: ["requestId", "requestedAt", "title", "body"],
@@ -155,7 +155,7 @@ export const config: HubConfig = {
     },
     {
       name: "gpt.task.requested",
-      description: "GPT への依頼。title と body を渡す。リポジトリを扱うときは本文に GitHub URL または既知の所有者の owner/name を一つ書く。専用の枝で作業する。",
+      description: "GPT への依頼。title と body を渡す。Amas MCP の利用やリポジトリ作業の要否はモデルが判断する。",
       inputSchema: { type: "object", additionalProperties: false, properties: {} },
       payloadSchema: {
         type: "object", additionalProperties: false, required: ["requestId", "requestedAt", "title", "body"],

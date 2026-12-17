@@ -6,7 +6,7 @@
 // - 入口は作らない (Ama、12/16)。127.0.0.1:8830 で TCP を待ち、ハブが依頼のあるあいだだけ Tunnel tailnet-relay
 //   (Workers VPC) を通ってつないでくる。やり取りは 1 行 1 つの JSON (cloudflare/event-hub/hub/socket.ts の先頭)。
 //   返事は終わったその場で同じ接続に流し、ハブの ack が来るまで、つながるたびに送り直す。見回り (ポーリング) はしない。
-// - repo 付きの依頼は <GLM_HUB_REPOS>/<owner>/<name> に新しい枝 glm/<requestId の頭> の worktree を作って作業させる。
+// - モデルが open_repository を呼ぶと <GLM_HUB_REPOS>/<owner>/<name> に新しい枝 glm/<requestId の頭> の worktree を作って作業させる。
 //   結果の commits と diffstat は受け手が git で数える (GLM の「全部直した」はそのまま信じない)。
 // - Z.AI の上限で止まったら failed (reason limit、resetAt) を返し、やり直さない。途中で常駐が止まった依頼も
 //   走らせ直さず failed を返す (同じ作業を 2 回しない)。
@@ -83,8 +83,8 @@ export function toTask(data: unknown, now: Date): Task | null {
   if (typeof d.requestId !== "string" || !REQ.test(d.requestId)) return null;
   if (typeof d.title !== "string" || !d.title || d.title.length > 80) return null;
   if (typeof d.body !== "string" || !d.body || d.body.length > 4000) return null;
-  if (d.repo !== undefined && (typeof d.repo !== "string" || !REPO.test(d.repo) || d.repo.includes(".."))) return null;
-  return { requestId: d.requestId, title: d.title, body: d.body, ...(d.repo ? { repo: d.repo as string } : {}), receivedAt: now.toISOString() };
+  if (d.repo !== undefined) return null;
+  return { requestId: d.requestId, title: d.title, body: d.body, receivedAt: now.toISOString() };
 }
 
 /** Z.AI の上限の文面から戻る時刻を読む。文面の時刻は UTC+8。上限でなければ null、時刻が無ければ { at: undefined }。 */
@@ -107,7 +107,7 @@ const SHELL_DENY: [RegExp, string][] = [
   [/\bgh\s+(pr\s+merge|repo\s+(delete|edit|rename|archive)|release|secret|auth|api)\b/, "マージ・repo の設定・リリース・秘密・gh api"],
   [/(^|[;&|(`]|\$\()\s*(sudo|su|systemctl|loginctl|crontab|rex|claude|opencode|codex|ssh|scp|wrangler|cf|cloudflared|tailscale)(\s|$)/, "マシンや外のサービスを動かすコマンド"],
   [/\bnpx\s+(cf|wrangler)\b|\bnpm\s+(run\s+deploy|publish)\b|\bmise\s+run\b|\bgit\s+config\s+--global\b/, "デプロイ・公開・全体の設定"],
-  [/\.config\/glm-hub|\.local\/state\/glm-hub|\.ssh\/|\.config\/gh\/|auth\.json|service\.json|\.env\b/, "秘密の置き場所"],
+  [/\.config\/amas-hub|\.config\/glm-hub|\.local\/state\/glm-hub|\.ssh\/|\.config\/gh\/|auth\.json|service\.json|\.env\b/, "秘密の置き場所"],
 ];
 
 /** shell のコマンドを止めるなら理由を返す。 */
@@ -196,33 +196,16 @@ async function git(cwd: string, ...args: string[]) {
 
 interface Place { dir: string; repoDir?: string; branch?: string }
 
-// GitHub URL は任意の所有者に対応。短縮形は既知の所有者に限り、src/main.ts 等を誤認しない。
-export function resolveRepo(t: Task, root: string): string | undefined {
-  const found = new Map<string, string>();
-  const add = (repo: string) => {
-    if (!REPO.test(repo) || repo.includes("..") || repo.split("/").some(x => x === "." || x.startsWith("-"))) throw new Error("invalid repo");
-    found.set(repo.toLowerCase(), repo);
-  };
-  if (t.repo) add(t.repo); // 更新前に受け付けた依頼
-  const text = t.title + "\n" + t.body;
-  const rest = text.replace(/(?<![\w./:-])(?:https?:\/\/)?github\.com\/([a-z0-9-]+\/[\w.-]+)(?:[/?#][^\s、。]*)?/gi,
-    (_, repo: string) => { add(repo.replace(/\.$/, "").replace(/\.git$/i, "")); return " "; });
-  for (const m of rest.matchAll(/(?<![\w./:-])([a-z0-9-]+)\/([\w.-]+)(?![\w./-])/gi)) {
-    if (m[1] === "gw31415" || existsSync(path.join(root, m[1]!))) add(m[0].replace(/\.$/, "").replace(/\.git$/i, ""));
-  }
-  if (found.size > 1) throw new Error("複数のリポジトリが指定されています。対象を一つに絞ってください。");
-  return [...found.values()][0];
-}
-
 export async function prepare(cfg: Config, t: Task): Promise<Place> {
   const short = t.requestId.slice(4, 12);
-  const dir = path.join(cfg.workDir, short);
+  const dir = path.join(cfg.workDir, t.requestId, ...(t.repo ? ["repo"] : []));
   await fs.mkdir(cfg.workDir, { recursive: true });
   if (!t.repo) {
     await fs.mkdir(dir, { recursive: true });
     return { dir };
   }
-  if (!REPO.test(t.repo) || t.repo.includes("..") || t.repo.split("/").some(x => x === "." || x.startsWith("-"))) throw new Error("invalid repo");
+  if (typeof t.repo !== "string" || !REPO.test(t.repo) || t.repo.includes("..") || t.repo.split("/").some(x => x === "." || x.startsWith("-"))) throw new Error("invalid repo");
+  await fs.mkdir(path.dirname(dir), { recursive: true });
   const repoDir = path.join(cfg.repos, ...t.repo.split("/"));
   if (!existsSync(repoDir)) {
     await fs.mkdir(path.dirname(repoDir), { recursive: true });
@@ -283,12 +266,20 @@ async function runPi(cfg: Config, sec: Secrets, t: Task, p: Place): Promise<{ te
   });
   await resourceLoader.reload();
   const sessionManager = SessionManager.create(p.dir, path.join(cfg.stateDir, "sessions"), { id: t.requestId });
-  const { session } = await createAgentSession({ cwd: p.dir, agentDir: piDir, modelRuntime: runtime, model, resourceLoader, sessionManager, settingsManager });
+  const { toolsFor, guidance } = await import("./tools.ts");
+  const customTools = toolsFor(async repo => {
+    if (p.branch) throw new Error("already opened");
+    const place = await prepare(cfg, { ...t, repo });
+    t.repo = repo;
+    Object.assign(p, place);
+    return place.dir;
+  });
+  const { session } = await createAgentSession({ customTools, cwd: p.dir, agentDir: piDir, modelRuntime: runtime, model, resourceLoader, sessionManager, settingsManager });
   let timedOut = false;
   const timer = setTimeout(() => { timedOut = true; void session.abort(); }, TASK_TIMEOUT_MS);
   let thrown: string | undefined;
   try {
-    await session.prompt(prompt(t, p));
+    await session.prompt(guidance + " 専用の枝で変更したらコミットする。push・デプロイはしない。\n" + prompt(t, p));
   } catch (e) {
     thrown = e instanceof Error ? e.message : String(e);
   } finally {
@@ -320,7 +311,7 @@ export async function work(cfg: Config, sec: Secrets, t: Task, now = () => new D
   }
   let m: Awaited<ReturnType<typeof measure>> = { commits: 0 };
   try { m = await measure(p); } catch (e) { m = { commits: 0, note: `変更を数えられなかった: ${(e as Error).message}` }; }
-  const where = { ...base, ...(p.branch ? { branch: p.branch } : {}), commits: m.commits, ...(m.diffstat ? { diffstat: m.diffstat } : {}) };
+  const where = { ...base, ...(t.repo ? {repo: t.repo} : {}), ...(p.branch ? { branch: p.branch } : {}), commits: m.commits, ...(m.diffstat ? { diffstat: m.diffstat } : {}) };
   const tail = [m.note].filter(Boolean).join(" ");
   const limit = limitOf(out.error);
   if (limit) {
@@ -461,16 +452,7 @@ export async function start(cfg: Config) {
   await store.init();
   const conns = new Set<(m: unknown) => void>();
   const daemon = new Daemon(store, {
-    work: async (task) => {
-      let repo;
-      try { repo = resolveRepo(task, cfg.repos); }
-      catch (e) {
-        return { requestId: task.requestId, result: "failed", reason: "error",
-          summary: (e as Error).message, finishedAt: new Date().toISOString() };
-      }
-      const t = repo ? { ...task, repo } : task;
-      return sec ? work(cfg, sec, t) : (await import("./gpt.ts")).answer(t, cfg);
-    },
+    work: async t => sec ? work(cfg, sec, t) : (await import("./gpt.ts")).answer(t, cfg),
     deliver: (r) => {
       if (!conns.size) console.log(`返事 ${r.requestId} はハブがつないできたら送る`);
       for (const w of conns) w({ type: "result", name: RESULT, data: r });

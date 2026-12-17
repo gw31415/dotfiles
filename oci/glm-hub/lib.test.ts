@@ -4,13 +4,13 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import net from "node:net";
-import { resolveRepo, Daemon, limitOf, outside, serveConnection, shellBlock, Store, toTask, type Result, type Task } from "./lib.ts";
+import { Daemon, limitOf, outside, serveConnection, shellBlock, Store, toTask, type Result, type Task } from "./lib.ts";
 
 const NOW = Date.parse("2026-12-16T14:00:00Z");
 
 test("toTask checks the request", () => {
   const now = new Date(NOW);
-  assert.ok(toTask({ requestId: "req_0123456789abcdef01234567", title: "t", body: "b", repo: "gw31415/dotfiles" }, now));
+  assert.ok(toTask({ requestId: "req_0123456789abcdef01234567", title: "t", body: "b" }, now));
   assert.equal(toTask({ requestId: "../x", title: "t", body: "b" }, now), null);
   assert.equal(toTask({ requestId: "req_0123456789abcdef", title: "t", body: "b", repo: "a/.." }, now), null);
   assert.equal(toTask({ requestId: "req_0123456789abcdef", title: "", body: "b" }, now), null);
@@ -125,11 +125,45 @@ test("over TCP: ping on connect, accepted for a task, unacked results resent on 
   await fs.rm(dir, { recursive: true, force: true });
 });
 
-test("resolveRepo handles prose, file paths, repeated references and ambiguity", () => {
-  const repo = (body: string) => resolveRepo({ title: "相談", body, receivedAt: "", requestId: "" }, "/nonexistent");
-  assert.equal(repo("src/main.ts と a/b を比較"), undefined);
-  assert.equal(repo("gw31415/demo の src/main.ts を変更"), "gw31415/demo");
-  assert.equal(repo("https://github.com/other/repo.git を修正"), "other/repo");
-  assert.equal(repo("gw31415/demo と https://github.com/gw31415/demo/issues/1"), "gw31415/demo");
-  assert.throws(() => repo("gw31415/demo と github.com/other/repo"), /複数/);
+test("a repository mention does not start a checkout", async () => {
+  const { toolsFor } = await import("./tools.ts");
+  const task = toTask({ requestId: "req_0123456789abcdef01234567", title: "質問", body: "gw31415/demo と https://github.com/example/demo" }, new Date());
+  assert.equal(task?.repo, undefined);
+  const calls: string[] = [];
+  const tools = toolsFor(async repo => { calls.push(repo); return "repo"; });
+  assert.deepEqual(calls, []);
+  await tools.find(t => t.name === "open_repository")!.execute("1", { repo: "example/demo" });
+  assert.deepEqual(calls, ["example/demo"]);
+});
+
+test("unattended portal calls reject writes before contacting the portal", async () => {
+  const { toolsFor } = await import("./tools.ts");
+  const read = toolsFor(async () => "").find(t => t.name === "amas_read")!;
+  await assert.rejects(read.execute("1", { name: "archive_trash", args: "{}" }), /無人実行/);
+});
+
+test("MCP initializes and forwards read calls without exposing credentials to tools", async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), "portal-test-"));
+  const previous = process.env.HOME, realFetch = globalThis.fetch;
+  try {
+    process.env.HOME = home;
+    await fs.mkdir(path.join(home, ".config/amas-hub"), { recursive: true });
+    await fs.writeFile(path.join(home, ".config/amas-hub/token.json"), JSON.stringify({ access_token: "fixture", expires: Date.now() + 600000 }));
+    const calls: string[] = [];
+    globalThis.fetch = async (_, options) => {
+      const msg = JSON.parse(String(options?.body));
+      calls.push(msg.method);
+      assert.equal(new Headers(options?.headers).get("authorization"), "Bearer fixture");
+      assert.ok(!String(options?.body).includes("fixture"));
+      if (!msg.id) return new Response(null, { status: 202 });
+      return Response.json({ jsonrpc: "2.0", id: msg.id, result: { ok: true } });
+    };
+    const { portal } = await import("./portal.ts?test");
+    assert.deepEqual(await portal("tools/call", { name: "portal_list_servers", arguments: {} }), { ok: true });
+    assert.deepEqual(calls, ["initialize", "notifications/initialized", "tools/call"]);
+  } finally {
+    globalThis.fetch = realFetch;
+    process.env.HOME = previous;
+    await fs.rm(home, { recursive: true, force: true });
+  }
 });
