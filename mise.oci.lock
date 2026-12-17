@@ -34,3 +34,19 @@ checksum = "sha256:5cd7fc4752b7f9043fcbbf006ebe3bc733c7171ee5cdbf116fd43df1949b9
 checksum_source = "mise-versions"
 url = "https://github.com/openai/codex/releases/download/rust-v0.177.3/codex-package-aarch64-apple-darwin.tar.gz"
 url_api = "https://api.github.com/repos/openai/codex/releases/assets/867707702"
+
+[[tools.flyctl]]
+version = "0.5.35"
+backend = "aqua:superfly/flyctl"
+specifiers = ["latest"]
+
+[tools.flyctl."platforms.linux-arm64"]
+checksum = "sha256:ea930b9ea2e1162c2b246dc3e9c4815c59daadc6e43fe2647391a5457965a81a"
+url = "https://github.com/superfly/flyctl/releases/download/v0.5.35/flyctl_0.5.35_Linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/superfly/flyctl/releases/assets/886722958"
+
+[tools.flyctl."platforms.macos-arm64"]
+checksum = "sha256:38eff604de9b75cd5020b8d33d650ba4773c772af704f10c18a0388ae311728b"
+checksum_source = "mise-versions"
+url = "https://github.com/superfly/flyctl/releases/download/v0.5.35/flyctl_0.5.35_macOS_arm64.tar.gz"
+url_api = "https://api.github.com/repos/superfly/flyctl/releases/assets/886722971"

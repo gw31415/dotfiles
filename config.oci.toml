@@ -185,6 +185,9 @@ GNCARDS_DATA = "{{ env.HOME }}/.local/share/goodnotes-cards/data"
 # OpenAI の Codex CLI (レジストリの codex = aqua:openai/codex)。コーダーの比較用。
 # ログインは手で (★ 認証のやり直し、手順 7)。
 codex = "latest"
+# Fly.io の CLI (レジストリの flyctl = aqua:superfly/flyctl)。メール基盤の試作のデプロイ用。
+# ログインは手で (★ fly auth login)。将来は GitHub Actions からのデプロイに移す。
+flyctl = "latest"
 
 # ログインシェル。fish は mise (aqua) 管理のため、版に依存しない latest の symlink を指す。
 # mise は path の存在を確かめずに chsh するので、先に `mise bootstrap tools` を済ませ、
