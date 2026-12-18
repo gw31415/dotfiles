@@ -4,7 +4,7 @@ import {mkdtempSync,writeFileSync,rmSync} from 'node:fs'
 import {execFileSync} from 'node:child_process'
 import {tmpdir} from 'node:os'
 import {step} from './queue.mjs'
-import {inspect,flows,pack,pathsFor} from './fork.mjs'
+import {proposalRef,inspect,flows,pack,pathsFor} from './fork.mjs'
 function temp(t) {
  const d=mkdtempSync(tmpdir()+'/tasks-')
  t.after(()=>rmSync(d,{recursive:true,force:true}))
@@ -70,4 +70,15 @@ test('説明が付いても対象が一意の判定だけを採用',()=>{
  assert(approved('調査済み\n'+line+'\n検証内容',sha))
  for(const bad of ['APPROVE',line+'0',line+'\nVERDICT REJECT',line+'\n'+line,'引用 '+line]) assert(!approved(bad,sha))
  assert(!approved(line,'2'.repeat(40)))
+})
+
+test('作業ブランチなしで依頼ごとの解決案を参照し、別依頼の枝を拒否する',()=>{
+ const requestId='req_'+'a'.repeat(48)
+ const task={agent:'worker',requestId,data:{}}
+ assert.equal(proposalRef(task),'refs/event-tasks/proposals/'+requestId)
+ assert.equal(proposalRef({...task,requestId:'../main'}),null)
+ task.data.branch='worker/aaaaaaaa'
+ assert.equal(proposalRef(task),'refs/heads/worker/aaaaaaaa')
+ task.data.branch='worker/bbbbbbbb'
+ assert.equal(proposalRef(task),null)
 })
