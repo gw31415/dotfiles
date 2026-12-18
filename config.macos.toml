@@ -455,6 +455,14 @@ stdout_path = "~/Library/Logs/wakepi-screenlock.log"
 stderr_path = "~/Library/Logs/wakepi-screenlock.log"
 
 # 作業が走っている間だけ dopa で Mac のスリープを止める (dotops awake-monitor)。
+# ローカルの Rex Server だけでは Tailnet の待受が始まらない。
+# ログイン時にアプリを一度だけ開き、手動で終了したときは再起動しない。
+[bootstrap.macos.launchd.agents.rex-login]
+program = "/usr/bin/open"
+args = ["-g", "-j", "{{ env.HOME }}/Applications/Rex.app"]
+run_at_load = true
+keep_alive = false
+
 # gw31415/herdr-dopa-monitor の Rex 版。Rex にはプラグインの仕組みが無いので常駐にする。作業中とみなすのは
 # - 端末のエージェントが OSC 7501 で working を報告している間
 # - rex_exec が Rex で作業している間 (管理対象か mcp- のラベル) と、その後 5 分
