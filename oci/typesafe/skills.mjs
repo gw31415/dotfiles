@@ -131,8 +131,8 @@ export async function resolve({state,required=[],allowTypeSafe=false},c=catalog(
  }
  for(const n of required)add(n,'required')
  // Local literal triggers keep new procedures usable without sharing descriptions.
- for(const {frontmatter:f} of c.skills){
-  const terms=f.metadata?.['mcp-triggers']
+ for(const {frontmatter:f,uri} of c.skills){
+  const terms=c.files.get(uri)?.match(/^<!-- mcp-triggers: (.+) -->$/m)?.[1]
   if(typeof terms==='string' && terms.split('|').slice(0,8).some(t=>t.trim().length>=4 && state.toLowerCase().includes(t.trim().toLowerCase())))add(f.name,'rule')
  }
  for(const [re,names] of rules)if(re.test(state))for(const n of names.split(' '))add(n,'rule')
