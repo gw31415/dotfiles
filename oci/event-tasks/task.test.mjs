@@ -62,3 +62,12 @@ for(const [i,path] of ['internal/gui/gui.go','macSKK/State.swift'].entries())tes
  assert.throws(()=>inspect(flows[i],cwd,proposed,base))
  assert.throws(()=>pathsFor(flows[i],['100644 '+old+' 1\t.github/workflows/release.yml']))
 })
+
+import {approved} from './queue.mjs'
+test('説明が付いても対象が一意の判定だけを採用',()=>{
+ const sha='1'.repeat(40)
+ const line='VERDICT APPROVE '+sha
+ assert(approved('調査済み\n'+line+'\n検証内容',sha))
+ for(const bad of ['APPROVE',line+'0',line+'\nVERDICT REJECT',line+'\n'+line,'引用 '+line]) assert(!approved(bad,sha))
+ assert(!approved(line,'2'.repeat(40)))
+})

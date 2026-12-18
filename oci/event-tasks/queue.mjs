@@ -67,3 +67,10 @@ export async function step(key,{title,body,agents=pool},call=hub,root=dir) {
   save(file,s)
   return s.final??null
 }
+
+// 判定対象は変更不能な成果物の識別子。説明中に現れる承認語だけでは通さない。
+export function approved(summary,revision) {
+  if(typeof summary!=='string' || !/^[0-9a-f]{40}$/.test(revision)) return false
+  const lines=summary.split(/\r?\n/).map(s=>s.trim()).filter(s=>/^VERDICT\b/i.test(s))
+  return lines.length===1 && lines[0]==='VERDICT APPROVE '+revision
+}

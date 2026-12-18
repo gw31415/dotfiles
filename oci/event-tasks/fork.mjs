@@ -4,7 +4,7 @@ import {gzipSync} from 'node:zlib'
 import {existsSync,mkdirSync} from 'node:fs'
 import {homedir} from 'node:os'
 import assert from 'node:assert/strict'
-import {step,others,read,dir,hash,save} from './queue.mjs'
+import {step,approved,others,read,dir,hash,save} from './queue.mjs'
 export const flows=read(new URL('forks.json',import.meta.url))
 const exec=(cmd,args,opts={})=>execFileSync(cmd,args,{encoding:'utf8',timeout:90000,maxBuffer:8<<20,...opts}).trim()
 const gh=(...args)=>exec('gh',args)
@@ -94,9 +94,9 @@ export async function handle(flow,number) {
   if(git('merge-base',old,proposal)!==old) return false
   let blobs
   try {blobs=pack(git,old,base,proposal,paths)} catch(e){if(e.code==='ERR_ASSERTION') return false;throw e}
-  const review=await step(key+proposal,{title:title+'の確認',agents:others(a),body:context+' 読取専用。git show '+proposal+':パス と旧main・上流・共通祖先のファイルを比較し、独自機能の消失、上流の逆戻り、不審なコードを検査。全件安全なら回答は APPROVE の一語だけ。懸念や未確認なら理由を返す。'})
+  const review=await step(key+proposal,{title:title+'の確認',agents:others(a),body:context+' 読取専用。git show '+proposal+':パス と旧main・上流・共通祖先のファイルを比較し、独自機能の消失、上流の逆戻り、不審なコードを検査。全件安全なら承認。判定は必ず独立した1行に VERDICT APPROVE '+proposal+' と書く。問題や未確認点がある場合は代わりに VERDICT REJECT と書く。判定行は1つだけ。説明は別の行に書いてよい。'})
   if(!review) return true
-  if(review.state!=='done'||review.data?.repo!==repo||review.data.commits!==0||review.data.summary?.trim()!=='APPROVE') return false
+  if(review.state!=='done'||review.data?.repo!==repo||review.data.commits!==0||!approved(review.data.summary,proposal)) return false
   const files={}
   for(const [p,blob] of Object.entries(blobs)) {
     files[p]=execFileSync('git',['cat-file','blob',blob],{cwd}).toString('base64')
