@@ -16,7 +16,7 @@ test('障害でも必須手順と候補を返し未承認では外部送信し�
  const r=await resolve({state:'実装して',allowTypeSafe,required:['adversarial-review']},c,()=>{calls++;throw Error()})
  assert.deepEqual(r.matches.map(m=>m.name).sort(),[
   'adversarial-review','deliver-repo-work-reliably','git-workflow-by-stage',
-  'no-backup-under-git','research-before-implementation','write-code-with-intent'
+  'no-backup-under-git','report-progress-honestly','research-before-implementation','write-code-with-intent'
  ])
  assert.equal(r.candidates.length,c.skills.length-r.matches.length)
  assert.equal(r.mode,allowTypeSafe?'fallback':'local')
@@ -48,7 +48,7 @@ test('共有手順を必須指定なしで取得できる',async()=>{
   ['医学教材から短答の復習カードを作る','create-medical-recall-cards'],
   ['コードの実装とテスト、mainへpush','write-code-with-intent deliver-repo-work-reliably'],
   ['iOSアプリのUI改善と敵対的レビュー、GitHub mainへの反映の計画のみ',
-   'apple-design-review adversarial-review decision-summary git-workflow-by-stage research-before-implementation no-backup-under-git']
+   'apple-design-review adversarial-review decision-summary git-workflow-by-stage report-progress-honestly']
  ]){
   const {matches}=await resolve({state},c)
   for(const name of want.split(' '))assert(matches.some(m=>m.name===name),name)
@@ -72,7 +72,7 @@ test('一覧・本文・付属資料の版と内容を照合できる',async()=>
  for(const uri of ['skill://write-code-with-intent/SKILL.md','skill://write-code-with-intent/references/sources.md']){
   const r=await run(uri.endsWith('SKILL.md')?'skills_read':'skills_read_resource',{uri})
   assert.equal(r.revision,list.revision)
-  assert.equal(r.contents[0].text,c.files.get(uri))
+  assert.deepEqual(r.contents,[{uri,text:c.files.get(uri)}])
  }
 })
 test('一時的な過負荷のみ上限付きで再試行する',async()=>{
@@ -136,6 +136,8 @@ test('部分制限で依頼全体を落とさず、明示の取り消しを優�
  for(const [state,want] of [
   ['就寝中は作業を続けて。公開作業は禁止',true],
   ['就寝中の自律進行をお願い',true],
+  ['就寝中は作業を続けてはいけない',false],
+  ['就寝中に作業してはいけない',false],
   ['就寝中は作業を続けて。やっぱり中止',false]
  ])assert.equal((await resolve({state},c)).matches.some(m=>m.name==='advance-while-asleep'),want,state)
 })

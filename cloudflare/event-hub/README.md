@@ -215,3 +215,11 @@ capability と role（work / review）ごとに終了時点で直近7日 last7d 
 省略時は reviewOf、次に題名の語句で分類する。分類できない場合と既存の記録は other。
 実行時間は meanDoneSeconds から確認できる。少数の合格例だけで適性を決めない。
 候補の絞り込み、通知、取得順には category も OpenUsage の残量も使わない。
+
+### 取得の追跡
+events_status の taskDeliveries と taskTrace は同じ主体の直近各40件。時刻は Unix ms。14日で削除する。
+通知本文、タスクの内容、回答、秘密は記録に含めない。taskCursor は取得した仕事の通知、triggerCursor は呼び出し元が申告した起動通知で別物。
+triggerDelivered はその主体への配信成功記録が取得時点で存在したかだけを示す。因果関係や実行IDの真正性は保証しない。
+runId は呼び出し元の UUID で、ホストの実行履歴と照合する。未提供は null。時刻だけで断定しない。
+claimId で empty と claimed を区別し、後者は requestId で finish の done、failed、rejected を追う。
+completed や最新の通知から取得成功を推定しない。旧実行の追跡情報は遡って作らない。

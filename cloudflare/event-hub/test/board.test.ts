@@ -105,3 +105,35 @@ test("種類は評価にだけ使い、同じ能力の取得順や再送を変�
  }
  assert.deepEqual(b.evaluation.report(c.now(),null).rows.map(x=>x.category),["debugging","research"])
 })
+test("claim/finish trace never infers a trigger from the task notice",()=>{
+ const c=clock(),sql=memorySql(),b=new Board(sql,c.now,()=>"123")
+ const run="12345678-1234-1234-1234-123456789abc"
+ b.submit("u",input)
+ const empty=b.claimWithTrace("dots",["other"],undefined,"121",run)
+ assert.equal(empty.task,null)
+ const a=b.claimWithTrace("dots",["general"],undefined,undefined,undefined)
+ const finish={requestId:a.task!.requestId,result:"done",summary:"not logged"}
+ assert(!b.finish("other",finish).accepted)
+ assert.deepEqual(b.trace("other"),[])
+ assert(b.finish("dots",finish).accepted)
+ assert(!b.finish("dots",finish).accepted)
+ const rows=new Board(sql,c.now).trace("dots")
+ assert.deepEqual(rows.map(r=>r.outcome),["rejected","done","claimed","empty"])
+ assert.equal(rows[0]!.claimId,a.claimId)
+ assert.equal(rows[1]!.requestId,finish.requestId)
+ assert.equal(rows[1]!.taskCursor,"123")
+ assert.equal(rows[1]!.triggerCursor,null)
+ assert.equal(rows[1]!.runId,null)
+ assert.equal(rows[3]!.runId,run)
+ assert.equal(rows[3]!.triggerCursor,"121")
+ assert(!JSON.stringify(rows).includes("not logged"))
+ b.prune(c.now()+1)
+ assert.deepEqual(b.trace("dots"),[])
+})
+test("socket claim and MCP finish share a trace; no invented run id",()=>{
+ const b=new Board(memorySql(),clock().now)
+ b.submit("u",input)
+ const task=b.claim("reader",["general"])!
+ assert(b.finish("reader",{requestId:task.requestId,summary:"ok",result:"done"}).accepted)
+ assert.deepEqual(b.trace("reader").map(x=>[x.outcome,x.requestId,x.runId]),[["done",task.requestId,null],["claimed",task.requestId,null]])
+})

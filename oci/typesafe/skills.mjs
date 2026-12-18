@@ -47,7 +47,7 @@ function requestsUnattended(summary){
  return clauses.some(unattendedClause)
 }
 function unattendedClause(state){
- if(passive.test(state)||stop.test(state)||!sleepRequest.test(state))return false
+ if(/てはいけない|てはならない|しちゃだめ|しちゃダメ|するな|しないこと/.test(state)||passive.test(state)||stop.test(state)||!sleepRequest.test(state))return false
  return /進め(?:て|る)|続け(?:て|る)|続行(?:して|する|を依頼|を?お願い)|自律進行(?:して|を依頼|する|を?お願い)|任せ(?:る|たい)|(?:実行|完了|実施|作業|対応|修正|実装|検証|テスト|処理|開発|調査)(?:を)?(?:して|する|お願い)|やって|終わらせて|keep working|continue/i.test(state)
 }
 const rules=[
@@ -75,38 +75,101 @@ const rules=[
  [/デプロイ|OCI|Raspberry|Macに/i,'reach machine-config'],
  [/カード作成|暗記カード|医学カード|(?:病気|医学|医師国|国試|疾患|医療|臨床|治療|薬理|解剖|QB).*(?:カード|短答|一問一答)/i,'create-medical-recall-cards']
 ]
+// Each label is evaluated independently of required names and local rules.
+// Public, generic descriptions only. Never forward catalog frontmatter.
+const criteria={
+ 'vim-plugin-design':'Vimプラグインの設計または改修',
+ 'job-failures':'定期ジョブの実行失敗を調査・記録する',
+ 'machine-config':'マシンの永続的な設定や常駐サービスを変更する',
+ 'publish-skill':'共有手順を作成・更新・公開または移行する',
+ 'reach':'サーバー接続',
+ 'rex-cleanup':'作業用のリモートセッションを終了し片付ける',
+ 'self-improve':'指摘された誤りの再発防止を共有手順に反映する',
+ 'skill-review':'スキルの使用状況、重複や適用漏れを監査する',
+ 'create-medical-recall-cards':'医学教材から短答の復習問題を作成・点検する',
+ 'one-tap-links':'ユーザーに外部ページでの操作を頼むための直リンクを用意する',
+ 'motionscript':'プログラムで動画やアニメーションを制作する',
+ 'agent-harness':'複数担当の調整',
+ 'beets':'音声ファイルのタグ',
+ 'cloudflare-cf':'クラウドのエッジサービスを専用CLIで操作する',
+ 'host-cli-first-run':'リモート環境で初めてコマンドを実行する',
+ 'mcp-portal':'MCPのポータルや上流サーバーの接続設定、認証状態を管理する',
+ 'mekiki-gate':'パッケージ導入・依存追加前に実在と安全性を点検する',
+ 'rex':'リモート端末セッションのタブ・入出力を管理する',
+ 'home':'室内の照明や家電の状態を確認または操作する',
+ 'beets':'処理対象が音楽ファイルの曲名・アルバム情報・タグや音楽メタデータの照合や編集。',
+ 'reach':'サーバーや端末への接続方法、実行場所、到達不能の調査。一般的な開発は偽。',
+ 'agent-harness':'複数エージェントでの協調・並行作業やセッションの管理を明示。単独の自律進行は偽。',
+ 'apple-design-review':'Apple系のUIや画面改善を計画、設計、評価する場合。計画も対象。',
+ 'adversarial-review':'敵対的レビュー・独立した粗探しを行う、またはレビュー手順を計画する。',
+ 'git-workflow-by-stage':'Git操作、mainへの反映方法やブランチ運用を計画・実行する。',
+ 'decision-summary':'方針・選択肢を比較する相談や計画の整理。単純な作業とレビューのみは除く。',
+ 'report-progress-honestly':'進捗を報告するか、調査・計画・開発・操作・作成など実作業を完了報告する。挨拶や短い創作は除く。',
+ 'follow-through-on-intent':'継続、引継ぎ、就寝中の続行、未達の目的の追跡が明示された作業。',
+ 'verify-before-explaining':'状況や原因の調査、監査、観測した事実の説明。単なる計画や実装のみは除く。',
+ 'advance-while-asleep':'就寝中・不在中に続行してという明示的依頼だけ。通常作業は偽。',
+ 'write-code-with-intent':'今コードやテストの作成・修正・レビューをする。将来の実装計画だけなら偽。',
+ 'deliver-repo-work-reliably':'今回リポジトリで実装、保存、push、引き継ぎをする。計画だけなら偽。',
+ 'no-backup-under-git':'今Git管理ファイルを変更または削除する。計画やpushだけなら偽。',
+ 'research-before-implementation':'これから実装修正に着手する。計画の作成だけなら偽。'
+}
+const later=new Set(['research-before-implementation','no-backup-under-git','write-code-with-intent','deliver-repo-work-reliably'])
+export function phaseFor(state){
+ if(/(?:だけでなく|に限らず).{0,24}実装(?:も|まで|して|する)(?!はいけない|はならない)/.test(state))return 'current'
+ if(/計画のみ|計画だけ|調査と計画|plan(?:ning)? only/i.test(state) && /将来|後日|次回|検討|禁止|してはいけない|しないで|実装しない|do not/i.test(state))return 'plan'
+ if(/だけでなく|に限らず|実装(?:まで|も|して)|変更して|実行して|then implement/i.test(state))return 'current'
+ return /計画のみ|計画だけ|計画に限定|調査と計画|plan(?:ning)? only/i.test(state)?'plan':'current'
+}
 export async function resolve({state,required=[],allowTypeSafe=false},c=catalog(),judge=decide){
  assert(typeof state==='string'&&state.trim()&&Array.isArray(required))
  const ids=c.skills.map(x=>x.frontmatter.name)
- const picked=new Set(required)
- for(const [re,names] of rules)if(re.test(state))for(const n of names.split(' '))picked.add(n)
- // A generic judgment must not activate unattended work.
- if(requestsUnattended(state)){
-  picked.add('advance-while-asleep')
-  picked.add('report-progress-honestly')
+ const phase=phaseFor(state), sources=new Map(),deferred=[]
+ function add(name,source){
+  assert(ids.includes(name))
+  if(!sources.has(name))sources.set(name,new Set())
+  sources.get(name).add(source)
  }
- const questions=Object.fromEntries(c.skills.map(({frontmatter:f},i)=>['s'+i,{type:'noul',instructions:'依頼が次の対象作業を具体的に含む。単なる挨拶・無関係・言及のみ・明示的に否定された場合は偽。'+f.description}]))
+ for(const n of required)add(n,'required')
+ for(const [re,names] of rules)if(re.test(state))for(const n of names.split(' '))add(n,'rule')
+ if(requestsUnattended(state)){
+  for(const n of ['advance-while-asleep','report-progress-honestly','follow-through-on-intent'])add(n,'rule')
+ }
+ if(/停滞|原因調査|監査|状態を報告/.test(state))add('verify-before-explaining','rule')
+ if(/コードレビュー/.test(state))add('write-code-with-intent','rule')
+ if(/方針相談|計画のみ|計画だけ|比較.*判断/.test(state))add('decision-summary','rule')
+ if([...sources.keys()].some(n=>n!=='advance-while-asleep'))add('report-progress-honestly','rule')
+ const questions=Object.fromEntries(c.skills.map(({frontmatter:f},i)=>['s'+i,{type:'noul',instructions:'現在の依頼にこの手順が必要なら真。無関係、否定、言及のみは偽。'+(criteria[f.name]??'未分類。偽として手元で確認する。')}]))
  let mode='local',retryAfterMs
+ const inferred=[]
  if(allowTypeSafe===true){
   try{
    const a=await judge({state,questions})
-   const inferred=[]
-   for(const [i,n] of ids.entries()){
-    const p=a['s'+i]?.noul
-    assert(Number.isFinite(p)&&p>=0&&p<=1)
-    if(p>=0.65 && n!=='advance-while-asleep')inferred.push(n)
+   const values=ids.map((_,i)=>a['s'+i]?.noul)
+   assert(values.every(p=>Number.isFinite(p)&&p>=0&&p<=1))
+   for(const [i,n] of ids.entries())if(values[i]>=0.65){
+    inferred.push(n)
+    if(n!=='advance-while-asleep'||requestsUnattended(state))add(n,'jev')
    }
-   for(const name of inferred)picked.add(name)
    mode='jev'
   }catch(error){
    mode='fallback'
    if(Number.isSafeInteger(error?.retryAfterMs)&&error.retryAfterMs>0)retryAfterMs=error.retryAfterMs
   }
  }
- const matches=[...picked].map(name=>{
+ if(mode==='jev'&&sources.size&&!sources.has('report-progress-honestly')&&
+    [...sources.keys()].some(n=>n!=='advance-while-asleep'))add('report-progress-honestly','dependency')
+ // Git-managed edits need the same delivery checks even when inferred semantically.
+ if(sources.has('no-backup-under-git')&&sources.has('write-code-with-intent')&&phase!=='plan'){
+  for(const n of ['git-workflow-by-stage','deliver-repo-work-reliably'])if(!sources.has(n))add(n,'dependency')
+ }
+ const matches=[]
+ for(const [name,why] of sources){
   const uri='skill://'+name+'/SKILL.md'
-  assert(ids.includes(name)&&c.files.has(uri))
-  return {name,uri,text:c.files.get(uri)}
- })
- return {revision:c.revision,mode,retryAfterMs,matches,candidates:c.skills.filter(x=>!picked.has(x.frontmatter.name)).map(x=>x.frontmatter)}
+  assert(c.files.has(uri))
+  const meta={name,uri,sources:[...why]}
+  if(name==='advance-while-asleep'&&!requestsUnattended(state))deferred.push({...meta,reason:'requires explicit continuation'})
+  else if(phase==='plan'&&later.has(name))deferred.push({...meta,reason:'implementation'})
+  else matches.push({...meta,text:c.files.get(uri)})
+ }
+ return {revision:c.revision,mode,phase,retryAfterMs,inferred,deferred,matches,candidates:c.skills.filter(x=>!sources.has(x.frontmatter.name)).map(x=>x.frontmatter)}
 }

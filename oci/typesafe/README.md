@@ -15,3 +15,15 @@ skills_list、skills_resolve、skills_read、skills_read_resource の revision �
 mode が jev の時だけ判定成功。local (外部判定なし) と fallback (判定失敗) では必須項目と一覧から補う。
 候補や一致は実行の許可ではない。無人進行は依頼本文の明示と現在の権限を確認する。
 過負荷で対話の期限内に再試行できない場合は retryAfterMs を返す。実 API 評価はこの待ち時間を尊重する。
+
+## 選択精度と取得の監査
+
+node --test *.test.mjs は外部通信を行わない。audit-cases.json は匿名の合成例で、各行は入力、期待集合、最小の必須名、従来の必須名。採点前に固定する。
+外部判定を許可した評価のみ node audit-collect.mjs > /tmp/scores.jsonl を使い、同じ版で node audit-score.mjs /tmp/scores.jsonl を実行する。作業ツリーは clean で実行する。
+HOLDOUT=1 は追加10例、HOLDOUT=2 は語句一致に頼りにくい8例。収集・採点に同じ値を指定する。追加セットに必須指定はない。
+各例で外部判定を1回取得し、同じスコアを再生して必須名だけを変える。raw は Jev の閾値以上、none/min/current はローカル規則との和に段階制約を適用。local は外部判定なし。
+recall/precision はラベルのマイクロ平均、over は余計な選択が一つ以上ある例の割合。negativeHit は期待集合が空の例での誤選択数。
+失敗は外部判定の成功に含めない。DETAIL=1 で過不足を列挙。個別のモデル判断は変動する。期待集合には作業方針上の判断を含む。
+
+audit.mjs の verifySkill は一覧と全応答の同一性、連続バイト範囲、合計サイズと SHA-256 を検査する。inventory の初期値は未読・未適用。
+取得の成功で適用を代用しない。段階ごとに根拠と資料要否を記録し、計画後にスキルを再選定する。

@@ -166,3 +166,40 @@ test("MCP の受け手が名前指定なしの案件を取得し、別の受け�
  assert.ok((await tool("reader","finish",{requestId:task.requestId,result:"done",summary:"ok"})).accepted)
  assert.equal((await tool("pub","status",{taskId:t.taskId})).data.summary,"ok")
 })
+test("delivery and empty or accepted claims have separate cursors and private traces",async()=>{
+ const cfg=config()
+ cfg.eventTypes.push({name:"tasks.available",description:"fixture",inputSchema:obj({}),payloadSchema:obj({capability:{type:"string",maxLength:80}})})
+ cfg.principals.find(x=>x.name==="reader")!.canRead.push("tasks.available")
+ const c=clock(), hub=new Hub(memorySql(),cfg,{transport:fakeReceiver().transport,now:c.now})
+ await hub.subscribe("reader",subParams({name:"tasks.available"}))
+ const tool=async(n,a)=>(await call(hub,"reader","tasks_"+n,a)).result.structuredContent
+ hub.board.submit("pub",{key:"a",title:"private",body:"private"})
+ await drain(hub,c)
+ const cursor=hub.status("reader",false).taskDeliveries[0]!.cursor
+ const runId="12345678-1234-1234-1234-123456789abc"
+ const {task,claimId}=await tool("claim",{triggerCursor:cursor,runId})
+ assert(task.requestId)
+ assert((await tool("finish",{requestId:task.requestId,result:"done",summary:"secret"})).accepted)
+ const trace=hub.status("reader",false).taskTrace
+ assert.equal(trace.length,2)
+ for(const row of trace){
+  assert.equal(row.claimId,claimId)
+  assert.equal(row.triggerDelivered,true)
+  assert.equal(row.taskCursor,cursor)
+  assert.equal(row.runId,runId)
+ }
+ assert(!JSON.stringify(trace).includes("secret"))
+ await tool("claim",{triggerCursor:"99999999"})
+ assert.equal(hub.status("reader",false).taskTrace[0]!.triggerDelivered,false)
+ assert.deepEqual(hub.status("pub",false).taskTrace,[])
+})
+test("a later delivery cannot confirm an earlier claim",()=>{
+ const sql=memorySql(),c=clock(),h=new Hub(sql,config(),{transport:fakeReceiver().transport,now:c.now})
+ h.board.submit("pub",{key:"test",title:"title",body:"body"})
+ const {task}=h.board.claimWithTrace("reader",["general"],undefined,"1",undefined)
+ c.add(1)
+ sql.exec("INSERT INTO task_delivery VALUES(?,?,?)","reader",1,c.now())
+ c.add(1)
+ h.board.finish("reader",{requestId:task!.requestId,result:"done",summary:"ok"})
+ assert.deepEqual(h.status("reader",false).taskTrace.map(r=>r.triggerDelivered),[false,false])
+})

@@ -81,8 +81,9 @@ export class Hub {
     this.principals = new Map(config.principals.map((p) => [p.name, p]));
     for (const t of config.eventTypes) { assertSchema(t.inputSchema, `${t.name}.input`); assertSchema(t.payloadSchema, `${t.name}.payload`); }
     this.init();
+
     this.board=new Board(sql,this.now,capability=>{
-      if(this.types.has("tasks.available")) this.publish(HUB,"tasks.available",{capability})
+      if(this.types.has("tasks.available")) return this.publish(HUB,"tasks.available",{capability}).cursor
     });
   }
 
@@ -640,6 +641,9 @@ export class Hub {
         this.q(`UPDATE subs SET last_seq = ?, attempt = 0, msg_id = NULL, msg_seq = NULL, failed_since = NULL,
           last_error = ?, last_delivery = CASE WHEN ? THEN ? ELSE last_delivery END WHERE id = ?`,
           e.seq, r === "skip" ? "http_413" : null, r === "ok" ? 1 : 0, t, sub.id);
+        if (r === "ok" && e.name === "tasks.available") {
+          this.sql.exec("INSERT OR IGNORE INTO task_delivery VALUES(?,?,?)",sub.principal,e.seq,t)
+        }
         if (r === "ok") { sent++; if (this.types.get(e.name)?.request) this.markRequest(JSON.parse(e.data) as Record<string, unknown>, "delivered", t); }
         continue;
       }
@@ -738,6 +742,7 @@ export class Hub {
     await this.ensureCanary();
     this.prune();
     // 古いイベントを消す (連番が戻らないよう、最後の 1 件は残す)。
+    this.sql.exec("DELETE FROM task_delivery WHERE ts<?",now-this.config.retentionDays*24*60*MIN)
     this.board.prune(now-this.config.retentionDays*24*60*MIN)
     this.q(`DELETE FROM events WHERE ts < ? AND seq < (SELECT MAX(seq) FROM events)`, now - this.config.retentionDays * 24 * 60 * MIN);
     this.q(`DELETE FROM verified WHERE at < ?`, now - this.config.verificationTtlMs);
@@ -829,9 +834,11 @@ export class Hub {
 
   /** 購読と警報の一覧 (events_status ツール)。秘密と url の道は返さない。 */
   status(p: string, all: boolean) {
-    this.board.expire()
+    // 監査で再配信を起動しない。期限処理は定期処理と作業取得時に行う。
     const subs = this.q<Sub>(`SELECT * FROM subs WHERE internal = 0 ${all ? "" : "AND principal = ?"}`, ...(all ? [] : [p]));
     return {
+      taskDeliveries:this.q("SELECT CAST(seq AS TEXT) AS cursor,ts FROM task_delivery WHERE agent=? ORDER BY ts DESC,seq DESC LIMIT 40",p),
+      taskTrace:this.board.trace(p),
       harnessEvaluation:this.board.evaluation.report(this.now(),all?null:p),
       subscriptions: subs.map((s) => ({
         principal: s.principal, name: s.name, arguments: JSON.parse(s.args), host: safeHost(s.url),

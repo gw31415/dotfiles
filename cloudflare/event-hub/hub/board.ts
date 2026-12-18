@@ -18,9 +18,9 @@ export class Board {
   readonly evaluation:Evaluation
   private sql:SqlLike;
   private now:()=>number;
-  private notice:(capability:string)=>void
-  constructor(sql:SqlLike,now:()=>number,notice:(capability:string)=>void=()=>{}) {
-    this.notice=notice
+  private sendNotice:(capability:string)=>unknown
+  constructor(sql:SqlLike,now:()=>number,notice:(capability:string)=>unknown=()=>{}) {
+    this.sendNotice=notice
     this.evaluation=new Evaluation(sql)
     this.sql=sql; this.now=now;
     this.q(`CREATE TABLE IF NOT EXISTS task_board (
@@ -28,7 +28,46 @@ export class Board {
       state TEXT DEFAULT 'waiting', owner TEXT, rid TEXT, until_ms INTEGER DEFAULT 0,
       attempts INTEGER DEFAULT 0, tried TEXT DEFAULT '[]', result TEXT, created INTEGER,
       UNIQUE(source,idem))`);
+    this.sql.exec("CREATE TABLE IF NOT EXISTS task_delivery(agent TEXT, seq INTEGER, ts INTEGER, PRIMARY KEY(agent,seq))")
+    this.sql.exec("CREATE TABLE IF NOT EXISTS task_notice(task TEXT PRIMARY KEY, cursor TEXT NOT NULL)")
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS task_trace(
+      agent TEXT NOT NULL, ts INTEGER NOT NULL, operation TEXT NOT NULL,
+      claimId TEXT, requestId TEXT, taskCursor TEXT, triggerCursor TEXT, runId TEXT, delivered INTEGER, outcome TEXT NOT NULL)`)
+    this.sql.exec("CREATE INDEX IF NOT EXISTS trace_claim ON task_trace(agent,claimId,operation)")
+    this.sql.exec("CREATE INDEX IF NOT EXISTS trace_rid ON task_trace(agent,requestId,operation)")
+    this.sql.exec("CREATE INDEX IF NOT EXISTS trace_owner ON task_trace(agent,ts)")
     this.q("CREATE INDEX IF NOT EXISTS board_state ON task_board(state,until_ms)");
+  }
+  private notice(id:string,capability:string) {
+    const cursor=this.sendNotice(capability)
+    if(typeof cursor==="string")this.sql.exec("INSERT OR REPLACE INTO task_notice VALUES(?,?)",id,cursor)
+  }
+  trace(p:string) {
+    return this.sql.exec(`SELECT ts,operation,claimId,requestId,taskCursor,triggerCursor,runId,delivered,outcome,
+      CASE WHEN runId IS NULL THEN NULL ELSE 'caller-reported' END AS runSource
+      FROM task_trace WHERE agent=? ORDER BY ts DESC,rowid DESC LIMIT 40`,p).toArray().map(({delivered,...row})=>({...row,triggerDelivered:delivered===null?null:delivered===1}))
+  }
+  // The submitted task notice is not necessarily the wake-up event. Keep them separate.
+  claimWithTrace(p:string,caps:string[],model:unknown,cursor:unknown,run:unknown) {
+    const trigger=typeof cursor==="string"&&/^[1-9][0-9]{0,18}$/.test(cursor)?cursor:null
+    const runId=typeof run==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(run)?run:null
+    const claimId="claim_"+randomHex(24)
+    const task=this.take(p,caps,model)
+    this.sql.exec(`INSERT INTO task_trace VALUES(?,?,'claim',?,?,
+      (SELECT cursor FROM task_notice WHERE task=?),?,?,?,?)`,p,this.now(),claimId,
+      task?.requestId??null,task?.taskId??null,trigger,runId,
+      trigger===null?null:Number(this.sql.exec("SELECT 1 FROM task_delivery WHERE agent=? AND seq=?",p,trigger).toArray().length>0),
+      task?"claimed":"empty")
+    return {task,claimId}
+  }
+  finish(p:string,a:Args) {
+    const result=this.complete(p,a)
+    // Resolve IDs from this principal's own trace only. A rejected request may be foreign.
+    this.sql.exec(`INSERT INTO task_trace SELECT agent,?,'finish',claimId,requestId,
+      taskCursor,triggerCursor,runId,delivered,? FROM task_trace
+      WHERE agent=? AND operation='claim' AND requestId=? ORDER BY rowid DESC LIMIT 1`,
+      this.now(),result.accepted?a.result:"rejected",p,a.requestId)
+    return result
   }
   private q(s:string,...args:unknown[]) {return this.sql.exec(s,...args).toArray() as unknown as Row[]}
   due() {
@@ -42,9 +81,14 @@ export class Board {
       (SELECT rid FROM task_board WHERE state='working' AND until_ms<=?)`,now)
     const expired=this.q(`UPDATE task_board SET state=CASE WHEN attempts>=3 THEN 'failed' ELSE 'waiting' END,
       owner=NULL,rid=NULL,until_ms=0 WHERE state='working' AND until_ms<=? RETURNING *`,now)
-    for(const r of expired) if(r.state==='waiting') this.notice(JSON.parse(r.spec).capability)
+    for(const r of expired) if(r.state==='waiting') this.notice(r.id,JSON.parse(r.spec).capability)
   }
-  prune(before:number) {this.evaluation.prune(this.now());this.q("DELETE FROM task_board WHERE created<? AND state!='working'",before)}
+  prune(before:number) {
+    this.evaluation.prune(this.now())
+    this.q("DELETE FROM task_board WHERE created<? AND state!='working'",before)
+    this.sql.exec("DELETE FROM task_trace WHERE ts<?",before)
+    this.sql.exec("DELETE FROM task_notice WHERE task NOT IN (SELECT id FROM task_board)")
+  }
   private view(row:Row) {
     return {taskId:row.id,state:row.state,agent:row.owner,attempts:row.attempts,
       requestId:row.state==="done"||row.state==="failed"?row.rid:null,
@@ -70,7 +114,7 @@ export class Board {
     const id="task_"+randomHex(16)
     const task=this.view(this.q("INSERT INTO task_board(id,source,idem,spec,capability,avoid,created) VALUES (?,?,?,?,?,?,?) RETURNING *",id,p,key,spec,capability,avoid,this.now())[0])
     this.evaluation.classify(id,kind)
-    this.notice(capability)
+    this.notice(id,capability)
     return task
   }
   status(p:string,id:unknown,cancel=false) {
@@ -91,6 +135,9 @@ export class Board {
   }
   available(p:string,caps:string[]|null) {return !!this.next(p,caps)}
   claim(p:string,caps:string[],model?:unknown) {
+    return this.claimWithTrace(p,caps,model,undefined,undefined).task
+  }
+  private take(p:string,caps:string[],model?:unknown) {
     if(!Array.isArray(caps)||caps.length>32||caps.some(c=>typeof c!=="string"||c.length>80)) throw Error("invalid capabilities")
     const row=this.next(p,caps)
     if(!row) return null
@@ -112,7 +159,7 @@ export class Board {
     const row=this.q("UPDATE task_board SET until_ms=? WHERE owner=? AND rid=? AND state='working' AND until_ms>? RETURNING *",this.now()+TTL,p,str(rid,80),this.now())[0]
     return {renewed:!!row,leaseUntil:row?.until_ms}
   }
-  finish(p:string,a:Args) {
+  private complete(p:string,a:Args) {
     const rid=str(a.requestId,80)
     const row=this.q("SELECT * FROM task_board WHERE owner=? AND rid=? AND state='working' AND until_ms>?",p,rid,this.now())[0]
     if(!row) return {accepted:false}
@@ -123,7 +170,7 @@ export class Board {
     this.evaluation.end(rid,a.result,this.now())
     if(a.result==="failed" && row.attempts<3) {
       this.q("UPDATE task_board SET state='waiting',result=?,owner=NULL,rid=NULL,tried=json_insert(tried,'$[#]',?),until_ms=? WHERE id=?",result,p,this.now()+30*60_000,row.id)
-      this.notice(JSON.parse(row.spec).capability)
+      this.notice(row.id,JSON.parse(row.spec).capability)
     } else this.q("UPDATE task_board SET state=?,result=? WHERE id=?",a.result,result,row.id)
     return {accepted:true}
   }

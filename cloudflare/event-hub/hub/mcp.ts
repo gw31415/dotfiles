@@ -23,7 +23,7 @@ const defs:Record<string,[string,Record<string,unknown>,string[]]>={
   tasks_submit:["担当を指定せず作業を登録。同じ key と内容は同じ受付を返す。reviewOf は先行作業者を除外。",{key:{type:"string"},title:{type:"string",maxLength:80},body:{type:"string",maxLength:4000},capability:{type:"string"},category:{type:"string",enum:categories,description:"評価用の作業種別。担当選択には使わない"},reviewOf:id},["key","title","body"]],
   tasks_status:["自分が登録したタスクの状態と結果を見る。",{taskId:id},["taskId"]],
   tasks_cancel:["未完了タスクの受付と結果反映を停止。実行中の処理自体は停止できない。",{taskId:id},["taskId"]],
-  tasks_claim:["空きがある場合だけ、対応できる作業を1件取得。既定 general。作業中は5分以内に更新し、最後に tasks_finish。",{model:{type:"string",maxLength:100},capabilities:{type:"array",items:{type:"string"}}},[]],
+  tasks_claim:["空きがある場合だけ、対応できる作業を1件取得。既定 general。作業中は5分以内に更新し、最後に tasks_finish。通知cursor・自動化実行UUIDが明示されている場合のみ添える。",{triggerCursor:{type:"string",pattern:"^[1-9][0-9]{0,18}$"},runId:{type:"string",maxLength:36},model:{type:"string",maxLength:100},capabilities:{type:"array",items:{type:"string"}}},[]],
   tasks_renew:["取得した作業の期限を5分延長。失効した場合は作業を止める。",{requestId:rid},["requestId"]],
   tasks_finish:["自分が取得した作業の結果を返す。",{requestId:rid,result:{type:"string",enum:["done","failed"]},summary:{type:"string",maxLength:4000},repo:{type:"string"},branch:{type:"string"},commits:{type:"integer"}},["requestId","result","summary"]]
 }
@@ -41,7 +41,7 @@ function boardCall(hub:Hub,p:string,name:string,args:Record<string,unknown>) {
       case "tasks_submit":return toolResult(b.submit(p,args))
       case "tasks_status":return toolResult(b.status(p,args.taskId))
       case "tasks_cancel":return toolResult(b.status(p,args.taskId,true))
-      case "tasks_claim":return toolResult({task:b.claim(p,(args.capabilities??["general"]) as string[],args.model)})
+      case "tasks_claim":return toolResult(b.claimWithTrace(p,(args.capabilities??["general"]) as string[],args.model,args.triggerCursor,args.runId))
       case "tasks_renew":return toolResult(b.renew(p,args.requestId))
       case "tasks_finish":return toolResult(b.finish(p,args))
       default:return toolResult({error:"unknown task operation"},true)
