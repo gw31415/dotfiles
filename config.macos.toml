@@ -455,11 +455,15 @@ stdout_path = "~/Library/Logs/wakepi-screenlock.log"
 stderr_path = "~/Library/Logs/wakepi-screenlock.log"
 
 # 作業が走っている間だけ dopa で Mac のスリープを止める (dotops awake-monitor)。
-# ローカルの Rex Server だけでは Tailnet の待受が始まらない。
-# ログイン時にアプリを一度だけ開き、手動で終了したときは再起動しない。
+# 監視側が先にローカルサーバーを起動すると start のオプションは効かない。
+# その場合も同じノードで待ち受ける。GUI は起動しない。
 [bootstrap.macos.launchd.agents.rex-login]
-program = "/usr/bin/open"
-args = ["-g", "-j", "{{ env.HOME }}/Applications/Rex.app"]
+program = "/bin/sh"
+args = [
+  "-c",
+  '"$0" server start --tailscale --tailscale-hostname amacbook-rex && exec "$0" server tailscale on --hostname amacbook-rex',
+  "{{ env.HOME }}/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex",
+]
 run_at_load = true
 keep_alive = false
 
