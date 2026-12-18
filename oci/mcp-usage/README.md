@@ -21,3 +21,11 @@ dotfiles で python3 oci/mcp-usage/manage.py list を実行すると、基準コ
 自動変更は apply BASE create|update|retire NAME を使う。BASE は list の40桁の base。新規と変更は標準入力に SKILL.md 全文を渡す。先頭は ---、name、description の順。本文に独立した行で <!-- mcp-triggers: 語句1|語句2 --> の形で縦棒区切りで具体的な語句を指定できる（各4文字以上、先頭8個、正規表現不可）。既存への変更は必ず親コミットの区分で判定する。保護対象の提案はチャットで差分を示し、承認後に通常の手動コミットで反映する。付属資料や他の手順から参照がある廃止は個別審査に回す。復旧には該当コミットの git revert を使う。
 
 テストは oci/mcp-usage で python3 -B -m unittest test_manage を実行する。ローカルの一時 origin だけに push する。
+
+## 外部由来と検索
+
+upstream は dotfiles の自動編集から除外する。OCI の Rex は一時ディレクトリを HOME と CLAUDE_CONFIG_DIR の親にし、rex skill setup --agent claude で得た .claude/skills/rex/SKILL.md を使う。Mac の MotionScript は mos skill の標準出力を使う。差分と新規権限を点検してから正本のバイト列をそのまま通常のコミットで同期する。CLI 本体の更新は別作業。
+
+Mac の ~/.claude/skills は xcrun agent skills export --output-dir 一時ディレクトリ と照合し、既存の Apple 配布分のみ対象にする。ヘッダーのキー順の違いは無視。Claude のインストール済み公式プラグインは同じ配布元・スコープで更新する。dotfiles 目録で source がオブジェクトの項目は参照で、未導入なら勝手に導入しない。
+
+python3 oci/mcp-usage/market.py mcp で公式カタログを版固定して照合。検索語はローカルのみ。marketplace-advisor の手順で本文を審査し、提案とインストールを分離する。

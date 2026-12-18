@@ -8,6 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 MARK = ".auto-managed"
+UPSTREAM = {"rex": "rex skill setup --agent claude", "motionscript": "mos skill (Mac)"}
 
 
 def check(ok, message):
@@ -33,11 +34,14 @@ def inventory(base):
         marker = path + "/" + MARK
         auto = marker in files and git("show", base + ":" + marker) == "auto-v1"
         result[name] = dict(path=path, group="auto" if auto else "protected")
+        if name in UPSTREAM:
+            result[name].update(group="upstream", source=UPSTREAM[name])
     return result
 
 
 def plan(op, name, skills, body=None, move=False):
     check(re.fullmatch("[a-z0-9][a-z0-9-]{0,79}", name), "invalid name")
+    check(name not in UPSTREAM, "upstream only")
     skill = skills.get(name)
     if move:
         check(skill and op in ("auto", "protected") and skill["group"] != op, "invalid transfer")
