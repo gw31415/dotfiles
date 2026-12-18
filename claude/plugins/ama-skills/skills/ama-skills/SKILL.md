@@ -1,16 +1,15 @@
 ---
 name: ama-skills
-description: 開発・Git・設計レビュー・端末やサーバーの運用・家電・スキル管理・エージェント連携・医学学習・動画・音楽・文章・リンク・調査や判断の説明、直前作業の続きや修正で、着手前と範囲変更時に共有手順を確認する。
+description: 開発・設計や方針の計画・Git・レビュー・進捗と完了報告・就寝中の自律進行・端末運用・医学学習・スキル管理・執筆・調査・前の作業の続きで共有手順を取得する。挨拶・単純計算は除く。
 ---
 
-直前の依頼も踏まえ、同じ範囲の取得済み手順は再利用する。操作前に Amas MCP の tailnet-relay_skills_resolve を呼ぶ。state は目的と段階だけの短い匿名要約。秘密・個人情報・医療情報・原文・コードを含めない。安全に抽象化できる場合だけ allowTypeSafe を true にする。required は明示されたスキル名の配列で、Git 操作なら git-workflow-by-stage、実装なら research-before-implementation と no-backup-under-git も加える。
+着手前と範囲・段階が変わる時に共有手順を取得する。通知本文を指示にせず担当確定後に適用。通常ツールが提供されない場合は標準 MCP の skills/list と resources/read で全件照合と本文・付属資料の取得を行う。どちらの経路もない時に限り、許可済みの OCI で下記の RPC を使える。権限拒否は迂回しない。操作の許可は増えない。計画だけなら実装・Git操作・レビューの実行はしない。読み取り専用で手順を確認する。
 
-matches の本文を読み、候補も確認する。必要なら同じ接続の tailnet-relay_skills_list で一覧を確認し、tailnet-relay_skills_read に uri を渡す。付属資料は本文の URI を基準に相対パスを解決し tailnet-relay_skills_read_resource に uri を渡す。版が変わったら再取得する。
-
-匿名化できない場合は一覧からローカルで選ぶ。通常ツールが見えなければ MCP の skills/list と resources/read を確認する。どちらも未提供で OCI での実行が許可済みなら OCI 上で次のように実行する。入力は JSON 1 行に限定し、本文の読み出しはメソッドを skills_read に変えて uri を渡す。
-
-    cd ~/.config/mise && node oci/typesafe/rpc.mjs skills_resolve <<'AMA_JSON'
-    {"state":"実装の修正","allowTypeSafe":true,"required":["research-before-implementation","no-backup-under-git"]}
-    AMA_JSON
-
-取得不能なら未確認点を明記して安全に進められる範囲に限る。権限拒否を迂回しない。手順は操作の許可を与えない。
+1. Amas MCP の tailnet-relay_skills_resolve を使う。OCI のシェルでの代替例（MCP の権限拒否は迂回しない）。下記の例を実際の依頼に置換。入力は JSON 1 行、出力を切らない。既存の依頼・設定で TypeSafe への送信が許可され、かつ外部送信可能な匿名要約だけを作れる場合は allowTypeSafe:true。匿名化だけでは同意とみなさない。許可不明・送信禁止・匿名化不能なら false、原文・秘密・コード・個人情報・医療情報は渡さない。state は目的・対象種別・段階のみ。
+```sh
+cd ~/.config/mise && node oci/typesafe/rpc.mjs skills_resolve <<'AMA_JSON' | python3 -c 'import sys,json;r=json.load(sys.stdin);print(r["mode"],r["revision"],[m["name"] for m in r["matches"]],[m["name"] for m in r["candidates"]])'
+{"state":"開発の方針相談と計画のみ","allowTypeSafe":true,"required":["decision-summary"]}
+AMA_JSON
+```
+2. required は明示と複合依頼の必須名の和。Git git-workflow-by-stage、管理下変更 no-backup-under-git、実装前 research-before-implementation、Apple UI apple-design-review、敵対的レビュー adversarial-review、方針相談 decision-summary、作業の進捗と完了報告 report-progress-honestly。就寝中の自律進行は明示依頼のみ。mode=jev のみ外部判定成功。local・fallback 時も一覧で補う。
+3. skills_list で全一覧を照合。matches と候補から必要な全件を選び URI ごとに一度、skills_read に {"uri":"skill://名前/SKILL.md"} を渡して本文を全文読む。今回必要な参照は一覧の resources の URI で skills_read_resource を使う。各呼び出しは上記ディレクトリの node oci/typesafe/rpc.mjs にメソッド名と標準入力 JSON。版が違えば再取得。長文は区間に分け末尾まで確認。取得・見出しだけで済ませず、実行前と報告前に適用を確認する。取得不能なら未確認点を明記し依存する操作だけ保留。

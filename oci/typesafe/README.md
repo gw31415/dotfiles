@@ -10,3 +10,8 @@ Event Hub の capability は typed-decision。body は次の形式の JSON 文�
 
 skills_resolve には state と任意の required（スキル名配列）、allowTypeSafe を渡す。機密情報を含む場合は外部送信を無効にする。候補と適用本文を確認し、足りない場合は skills_list と skills_read で補う。本文は dotfiles の HEAD のみを使う。外部リポジトリは対象外。未対応の拡張子は配信しない。
 node --test decision.test.mjs はオフライン、node eval.mjs は合成データで実 API を呼ぶ。
+
+skills_list、skills_resolve、skills_read、skills_read_resource の revision が異なる場合は一覧から取り直す。
+mode が jev の時だけ判定成功。local (外部判定なし) と fallback (判定失敗) では必須項目と一覧から補う。
+候補や一致は実行の許可ではない。無人進行は依頼本文の明示と現在の権限を確認する。
+過負荷で対話の期限内に再試行できない場合は retryAfterMs を返す。実 API 評価はこの待ち時間を尊重する。

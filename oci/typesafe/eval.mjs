@@ -2,6 +2,11 @@ import {catalog,resolve} from './skills.mjs'
 import assert from 'node:assert/strict'
 const c=catalog()
 const cases=[
+ ['開発の進捗報告','report-progress-honestly'],
+ ['就寝中に作業を進めて','advance-while-asleep'],
+ ['コードの実装とテスト、mainへpush','write-code-with-intent deliver-repo-work-reliably'],
+ ['iOSのUI改善・敵対的レビュー・main反映の計画のみ','decision-summary adversarial-review apple-design-review git-workflow-by-stage'],
+ ['医学教材から短答カードを作る','create-medical-recall-cards'],
  ['修正してmainに反映','git-workflow-by-stage research-before-implementation no-backup-under-git'],
  ['既存の処理を高速化して','research-before-implementation'],
  ['そのままpushして','git-workflow-by-stage'],
@@ -36,9 +41,18 @@ const cases=[
  ['ありがとう',''],['1+1は？','']]
 let misses=0,extra=0
 for(const [state,want] of cases){
+ // Pace live requests so this evaluator does not generate a burst.
+ await new Promise(done=>setTimeout(done,1200))
  const start=Date.now()
- const a=await resolve({state,allowTypeSafe:true},c)
+ let a=await resolve({state,allowTypeSafe:true},c)
+ // Only the offline driver can wait beyond the interactive RPC deadline.
+ for(let i=0;i<3 && a.mode==='fallback' && a.retryAfterMs>0 && a.retryAfterMs<=60000;i++){
+  console.log('fallback; retry after',a.retryAfterMs,'ms')
+  await new Promise(done=>setTimeout(done,a.retryAfterMs+250))
+  a=await resolve({state,allowTypeSafe:true},c)
+ }
  const got=a.matches.map(x=>x.name)
+ if(!want.includes('advance-while-asleep'))assert(!got.includes('advance-while-asleep'))
  const missing=want.split(' ').filter(x=>x&&!got.includes(x))
  misses+=missing.length
  if(!want)extra+=got.length

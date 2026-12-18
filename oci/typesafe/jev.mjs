@@ -8,6 +8,21 @@ export async function ready(){
  const s=await stat(keyFile).catch(()=>null)
  return !!s && s.isFile() && s.size>1 && !(s.mode&0o077) && s.uid===process.getuid()
 }
+// Retry only explicit transient server rejections. Never replay an ambiguous timeout.
+export async function requestDecision(send,wait=ms=>new Promise(done=>setTimeout(done,ms)),remaining=()=>8000){
+ for(let attempt=0;;attempt++){
+  const response=await send()
+  if(response.ok)return response
+  const status=response.status
+  await response.body?.cancel()
+  if(![502,503,529].includes(status))throw Error('Jev HTTP '+status)
+  const retry=response.headers?.get('retry-after')
+  const delay=!retry?0:/^\d+$/.test(retry)?Number(retry)*1000:Math.max(0,Date.parse(retry)-Date.now())
+  const pause=Math.max(delay,500*2**attempt)
+  if(attempt>=2||!Number.isFinite(delay)||delay>2000||pause>=remaining())throw Object.assign(Error('Jev HTTP '+status),{retryAfterMs:pause})
+  await wait(pause)
+ }
+}
 export async function decide({state,questions}){
  assert(await ready(),'missing or insecure TypeSafe key file')
  const key=(await readFile(keyFile,'utf8')).trim()
@@ -21,10 +36,11 @@ export async function decide({state,questions}){
   if(q.type==='noul')assert(q.criteria===undefined)
   else assert(typeof q.criteria==='object'&&Array.isArray(q.criteria)===(q.type==='score')&&Object.values(q.criteria).every(v=>typeof v==='string'))
  }
- const response=await fetch('https://api.typesafe.ai/v1/systemone',{method:'POST',redirect:'error',
+ const deadline=performance.now()+8000
+ const signal=AbortSignal.timeout(8000)
+ const response=await requestDecision(()=>fetch('https://api.typesafe.ai/v1/systemone',{method:'POST',redirect:'error',
   headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
-  body:JSON.stringify({model,state,questions}),signal:AbortSignal.timeout(8000)})
- if(!response.ok)throw Error('Jev HTTP '+response.status)
+  body:JSON.stringify({model,state,questions}),signal}),undefined,()=>deadline-performance.now())
  const {answers,usage}=await response.json()
  const tokens=usage?.input_tokens
  assert(Number.isSafeInteger(tokens)&&tokens>=0)
