@@ -343,7 +343,7 @@ export class Daemon {
 
   /** ハブの依頼を 1 件受ける。初めてなら置いて動かす。終えた依頼の送り直しには返事を返し直す。 */
   async take(name: unknown, data: unknown): Promise<Reply[]> {
-    if (name !== EVENT) return [];
+    if (name !== EVENT && name !== "tasks.claimed") return [];
     const t = toTask(data, this.deps.now());
     if (!t) return [];
     const done = await this.store.done(t.requestId);
@@ -417,7 +417,9 @@ export class Daemon {
 export function serveConnection(sock: Socket, daemon: Daemon, conns: Set<(m: unknown) => void>) {
   const write = (m: unknown) => { if (!sock.destroyed) sock.write(JSON.stringify(m) + "\n"); };
   conns.add(write);
-  const beat = setInterval(() => write({ type: "ping" }), HEARTBEAT_MS);
+  const beat = setInterval(() => {
+    void daemon.store.queued().then(q=>write({type:"ping",active:q.filter(t=>!t.result).map(t=>t.requestId)})).catch(()=>sock.destroy())
+  }, HEARTBEAT_MS);
   const end = () => { clearInterval(beat); conns.delete(write); };
   sock.on("close", end);
   sock.on("error", (e) => { console.error(`接続のエラー: ${e.message}`); });
@@ -438,7 +440,11 @@ export function serveConnection(sock: Socket, daemon: Daemon, conns: Set<(m: unk
       chain = chain.then(async () => {
         let msg: { type?: unknown; name?: unknown; data?: unknown; requestId?: unknown };
         try { msg = JSON.parse(line) as typeof msg; } catch { return; }
-        if (msg.type === "task") for (const r of await daemon.take(msg.name, msg.data)) write(r);
+        if(msg.type==="offer"){
+          const busy=(await daemon.store.queued()).some(t=>!t.result)
+          write({type:"pull",capabilities:busy?[]:["general","oci-git"]})
+        }
+        else if (msg.type === "task") for (const r of await daemon.take(msg.name, msg.data)) write(r);
         else if (msg.type === "ack") await daemon.ack(msg.requestId);
       }).catch((e) => { console.error(`行を扱えなかった: ${(e as Error).message}`); });
     }

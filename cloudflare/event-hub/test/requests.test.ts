@@ -126,7 +126,7 @@ test("tools: requests_* only where requests can be sent; waitSeconds returns as 
   const { hub } = setup();
   const list = await handleMessage(hub, "pub", { jsonrpc: "2.0", id: 1, method: "tools/list" }, new Headers()) as Record<string, any>;
   assert.deepEqual(list.result.tools.map((t: { name: string }) => t.name),
-    ["events_publish", "events_recent", "requests_status", "requests_result", "requests_cancel", "events_status"]);
+    ["events_publish", "events_recent", "requests_status", "requests_result", "requests_cancel", "events_status","tasks_submit","tasks_status","tasks_cancel","tasks_claim","tasks_renew","tasks_finish"]);
   const rl = await handleMessage(hub, "reader", { jsonrpc: "2.0", id: 1, method: "tools/list" }, new Headers()) as Record<string, any>;
   assert.ok(!rl.result.tools.some((t: { name: string }) => t.name.startsWith("requests_")));
 
@@ -154,3 +154,15 @@ test("tools: requests_* only where requests can be sent; waitSeconds returns as 
   assert.equal(timed.result.structuredContent.state, "waiting");
   assert.ok(Date.now() - t0 >= 900);
 });
+
+test("MCP の受け手が名前指定なしの案件を取得し、別の受け手に引き継ぐ",async()=>{
+ const {hub}=setup()
+ const tool=async(p,n,a)=>(await call(hub,p,"tasks_"+n,a)).result.structuredContent
+ const t=await tool("pub","submit",{key:"fixture",title:"fixture",body:"body"})
+ const {task}=await tool("reader","claim",{})
+ assert.equal(task.taskId,t.taskId)
+ assert.equal((await tool("pub","claim",{})).task,null)
+ assert.ok((await tool("reader","renew",{requestId:task.requestId})).renewed)
+ assert.ok((await tool("reader","finish",{requestId:task.requestId,result:"done",summary:"ok"})).accepted)
+ assert.equal((await tool("pub","status",{taskId:t.taskId})).data.summary,"ok")
+})

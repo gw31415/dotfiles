@@ -25,6 +25,7 @@ export class SocketLink {
   private principal: string;
   private open: OpenSocket;
   private writer: WritableStreamDefaultWriter<Uint8Array> | null = null;
+  private offered=false;
   private sent = new Set<string>();
   private running: Promise<boolean> | null = null;
   private stop: (() => void) | null = null;
@@ -43,8 +44,8 @@ export class SocketLink {
    */
   kick(): Promise<boolean> | null {
     if (this.running) { void this.sendJobs(); return this.running; }
-    if (this.hub.openJobs(this.principal).length === 0) return null;
-    this.running = this.run().finally(() => { this.running = null; this.writer = null; this.sent.clear(); this.stop = null; });
+    if (!this.hub.openJobs(this.principal).length && !this.hub.offer(this.principal)) return null;
+    this.running = this.run().finally(() => { this.running = null; this.writer = null; this.offered=false; this.sent.clear(); this.stop = null; });
     return this.running;
   }
 
@@ -85,7 +86,7 @@ export class SocketLink {
           if (line) await this.handle(line);
         }
         // 返事をすべて受け取り終えたら閉じる。次の依頼が来たらまたつなぐ。
-        if (this.hub.openJobs(this.principal).length === 0) { done = true; break; }
+        if (!this.hub.openJobs(this.principal).length && !this.offered) { done = true; break; }
       }
       return done || stopped;
     } catch (err) {
@@ -100,9 +101,18 @@ export class SocketLink {
 
   private async handle(line: string) {
     if (line.length > MAX_LINE) throw new Error("line too long");
-    let msg: { type?: unknown; requestId?: unknown; name?: unknown; data?: unknown };
+    let msg: { capabilities?:string[]; active?:string[]; type?: unknown; requestId?: unknown; name?: unknown; data?: unknown };
     try { msg = JSON.parse(line) as typeof msg; } catch { throw new Error("bad json from receiver"); }
-    if (msg.type === "ping") return;
+    if (msg.type === "ping") {
+      if(Array.isArray(msg.active)) for(const id of msg.active.slice(0,8)) this.hub.board.renew(this.principal,id)
+      return
+    }
+    if(msg.type==="pull" && this.offered){
+      this.offered=false
+      if(!this.hub.openJobs(this.principal).length && msg.capabilities?.length && this.hub.board.claim(this.principal,msg.capabilities)) await this.sendJobs()
+      else this.hub.decline(this.principal)
+      return
+    }
     if (msg.type === "accepted" && typeof msg.requestId === "string") { this.hub.jobAccepted(this.principal, msg.requestId); return; }
     if (msg.type === "result" && typeof msg.name === "string") {
       let rid: string;
@@ -123,7 +133,12 @@ export class SocketLink {
 
   private async sendJobs() {
     if (!this.writer) return;
-    for (const j of this.hub.openJobs(this.principal)) {
+    const jobs=this.hub.openJobs(this.principal)
+    if(!jobs.length && !this.offered && this.hub.offer(this.principal)){
+      this.offered=true
+      await this.write({type:"offer"})
+    }
+    for (const j of jobs) {
       if (this.sent.has(j.eventId)) continue;
       this.sent.add(j.eventId);
       await this.write({ type: "task", name: j.name, data: j.data });

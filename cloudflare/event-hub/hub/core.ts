@@ -54,7 +54,15 @@ export interface Health {
 const iso = (ms: number) => new Date(ms).toISOString();
 const MIN = 60_000;
 
+import {Board} from "./board.ts";
 export class Hub {
+  readonly board:Board;
+  private declined=new Map<string,number>();
+  offer(p:string) {
+    return (this.declined.get(p)??0)<=this.now() && this.board.available(p,null)
+  }
+  decline(p:string){this.declined.set(p,this.now()+60_000)}
+
   readonly config: HubConfig;
   private sql: SqlLike;
   private now: () => number;
@@ -73,6 +81,7 @@ export class Hub {
     this.principals = new Map(config.principals.map((p) => [p.name, p]));
     for (const t of config.eventTypes) { assertSchema(t.inputSchema, `${t.name}.input`); assertSchema(t.payloadSchema, `${t.name}.payload`); }
     this.init();
+    this.board=new Board(sql,this.now);
   }
 
   private q<T = Record<string, unknown>>(query: string, ...b: unknown[]): T[] {
@@ -318,7 +327,9 @@ export class Hub {
   // ---- socket の受け手 (Principal.socket) ----
   /** 終わっていない依頼を持つ socket の受け手。 */
   socketWanted(): string[] {
-    return this.q<{ principal: string }>(`SELECT DISTINCT principal FROM jobs WHERE state != 'finished'`).map((r) => r.principal);
+    const wanted=new Set(this.q<{ principal: string }>(`SELECT DISTINCT principal FROM jobs WHERE state != 'finished'`).map(r=>r.principal))
+    for(const p of this.principals.values()) if(p.socket && (this.board.active(p.name).length || this.offer(p.name))) wanted.add(p.name)
+    return [...wanted]
   }
   /** 受け手にまだ渡し終えていない依頼 (古い順)。消えたイベントの依頼は捨てる。 */
   openJobs(p: string): { eventId: string; name: string; data: unknown; state: string }[] {
@@ -330,6 +341,7 @@ export class Hub {
       if (r.name === null || r.data === null) { this.q(`DELETE FROM jobs WHERE principal = ? AND event_id = ?`, p, r.event_id); continue; }
       out.push({ eventId: r.event_id, name: r.name, data: JSON.parse(r.data) as unknown, state: r.state });
     }
+    for(const data of this.board.active(p)) out.push({eventId:data.requestId,name:"tasks.claimed",data,state:"pending"})
     return out;
   }
   /** 受け手が依頼を預かった。 */
@@ -344,6 +356,10 @@ export class Hub {
   socketResult(p: string, name: string, data: unknown): string {
     const rid = (data as Record<string, unknown> | null)?.requestId;
     if (typeof rid !== "string") throw new RpcError(ERR.invalidParams, "result needs a requestId");
+    if(/^req_[a-f0-9]{48}$/.test(rid)) {
+      this.board.finish(p,data as Record<string,unknown>)
+      return rid
+    }
     const dup = this.q(`SELECT 1 FROM events WHERE name = ? AND source = ? AND json_extract(data, '$.requestId') = ?`, name, p, rid).length;
     if (!dup) this.publish(p, name, data);
     this.q(`UPDATE jobs SET state = 'finished', updated = ? WHERE principal = ? AND request_id = ?`, this.now(), p, rid);
@@ -572,12 +588,15 @@ export class Hub {
 
   /** 次に alarm を張る時刻 (無ければ null)。 */
   nextDue(): number | null {
-    return this.q<{ t: number | null }>(`SELECT MIN(next_at) AS t FROM subs WHERE next_at IS NOT NULL`)[0]?.t ?? null;
+    const normal=this.q<{ t: number | null }>(`SELECT MIN(next_at) AS t FROM subs WHERE next_at IS NOT NULL`)[0]?.t ?? null;
+    const due=this.board.due()
+    return due===null?normal:normal===null?due:Math.min(normal,due)
   }
 
   // ---- 配信 ----
   async runDue(): Promise<number | null> {
     const now = this.now();
+    this.board.expire()
     this.setMeta("last_alarm", String(now));
     this.q(`DELETE FROM subs WHERE expires IS NOT NULL AND expires < ?`, now);
     this.prune();
@@ -717,6 +736,7 @@ export class Hub {
     await this.ensureCanary();
     this.prune();
     // 古いイベントを消す (連番が戻らないよう、最後の 1 件は残す)。
+    this.board.prune(now-this.config.retentionDays*24*60*MIN)
     this.q(`DELETE FROM events WHERE ts < ? AND seq < (SELECT MAX(seq) FROM events)`, now - this.config.retentionDays * 24 * 60 * MIN);
     this.q(`DELETE FROM verified WHERE at < ?`, now - this.config.verificationTtlMs);
     this.q(`DELETE FROM request_marks WHERE COALESCE(cancelled, delivered, 0) < ?`, now - this.config.retentionDays * 24 * 60 * MIN);
@@ -820,7 +840,7 @@ export class Hub {
       calls: this.callStats(p, all),
       sockets: this.config.principals.filter((x) => x.socket && (all || x.name === p)).map((x) => ({
         principal: x.name,
-        openJobs: this.q<{ n: number }>(`SELECT COUNT(*) AS n FROM jobs WHERE principal = ? AND state != 'finished'`, x.name)[0]!.n,
+        openJobs: this.board.active(x.name).length + this.q<{ n: number }>(`SELECT COUNT(*) AS n FROM jobs WHERE principal = ? AND state != 'finished'`, x.name)[0]!.n,
         lastUp: this.meta(`socket_up:${x.name}`) ? iso(Number(this.meta(`socket_up:${x.name}`))) : null,
         downSince: this.meta(`socket_down:${x.name}`) ? iso(Number(this.meta(`socket_down:${x.name}`))) : null,
         lastError: this.meta(`socket_error:${x.name}`) ? JSON.parse(this.meta(`socket_error:${x.name}`)!) as unknown : null,

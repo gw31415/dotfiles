@@ -186,3 +186,11 @@ GPT は専用 worktree 内で変更とテストを行い、受信側が変更を
 ```json
 {"name":"gpt.task.requested","to":"gpt","data":{"title":"テスト修正","body":"gw31415/dotfiles で失敗するテストを修正し、再実行して。"}}
 ```
+
+## 担当を指定しない依頼
+
+発行できる入口から tasks_submit に key・title・body を渡す。同じ出し手・同じ key・同じ内容なら同じ taskId が返る。capability は既定 general。reviewOf に完了した taskId を渡すと、その担当は取得できない。出し手は tasks_status と tasks_cancel で追跡・受付停止できる。取消しは開始済みの外部操作を巻き戻さない。
+
+空いた MCP クライアントは tasks_claim に capabilities（文字列の配列）を渡す。task が null なら該当なし。task.requestId を保持し、実行中は5分以内ごとに tasks_renew、最後に tasks_finish で requestId・result（done/failed）・summary を渡す。担当の身元は認証された入口単位。同じ入口を共有する複数クライアントはレビュー時に同一担当として扱う。能力の申告は権限の付与には使わない。
+
+常駐の受け手には未取得の仕事があるときだけ offer を送る。本文を含まない。受け手は空きと能力に応じて pull を返し、取得成功時だけ tasks.claimed の本文を受け取る。ping の active に実行中の受付番号を載せて更新する。失効後の結果は採用しない。失敗した担当は30分間その案件の再取得を控え、最大3試行で終了する。処理自体は再実行され得るため、公開などの副作用は出し手が結果を検証して行う。従来の宛先付き依頼は独立して利用できる。

@@ -120,3 +120,20 @@ test("self-check raises socket.down after 10 minutes without a link while a task
   const h = await hub.selfCheck();
   assert.ok(h.problems.some((p) => p.key === "socket.down:worker"));
 });
+
+test("指名なしでは本文を渡す前に受け手の取得を待つ",async()=>{
+ const {hub}=socketHub()
+ const {taskId}=hub.board.submit(admin(),{key:"one",title:"title",body:"body"})
+ assert.deepEqual(hub.socketWanted(),["worker"])
+ const {sock,peer}=pipe()
+ const run=new SocketLink(hub,"worker",()=>sock).kick()
+ assert.deepEqual(await peer.line(),{type:"offer"})
+ assert.equal(hub.board.status(admin(),taskId).state,"waiting")
+ await peer.send({type:"pull",capabilities:["general"]})
+ const requestId=(await peer.line()).data.requestId
+ await peer.send({type:"result",name:"job.finished",data:{requestId,result:"done",summary:"ok"}})
+ assert.deepEqual(await peer.line(),{type:"ack",requestId})
+ assert.equal(await run,true)
+ assert.equal(hub.board.status(admin(),taskId).data.summary,"ok")
+ assert.deepEqual(hub.socketWanted(),[])
+})
