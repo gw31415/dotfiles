@@ -97,6 +97,7 @@ type tool struct {
 }
 
 type server struct {
+	skills bool
 	name  string
 	lc    *local.Client
 	cap   tailcfg.PeerCapability // required of callers; empty: the policy's reachability alone
@@ -144,7 +145,17 @@ func (s *server) handle(ctx context.Context, req request) map[string]any {
 		return map[string]any{"jsonrpc": "2.0", "id": req.ID, "error": map[string]any{"code": code, "message": msg}}
 	}
 	switch req.Method {
-	case "initialize":
+	case "skills/list", "skills/get", "resources/list", "resources/read":
+        if !s.skills { return fail(-32601,"Method not found") }
+        out,err:=skillRPC(ctx,req.Method,req.Params)
+        if err!=nil {return fail(-32602,"Unavailable skill resource")}
+        return ok(out)
+    case "initialize":
+        caps:=map[string]any{"tools":map[string]any{}}
+        if s.skills {
+            caps["extensions"]=map[string]any{"io.modelcontextprotocol/skills":map[string]any{}}
+            caps["resources"]=map[string]any{}
+        }
 		var p struct {
 			ProtocolVersion string `json:"protocolVersion"`
 		}
@@ -157,7 +168,7 @@ func (s *server) handle(ctx context.Context, req request) map[string]any {
 		}
 		return ok(map[string]any{
 			"protocolVersion": v,
-			"capabilities":    map[string]any{"tools": map[string]any{}},
+			"capabilities":    caps,
 			"serverInfo":      map[string]any{"name": s.name, "version": version},
 			"instructions":    instructions,
 		})
@@ -379,6 +390,8 @@ func main() {
 		case *accessTeam != "" && *accessAud != "":
 			ls.authorize = newAccessVerifier(*accessTeam, *accessAud).authorize
                     ls.tools = append(ls.tools, openUsageTool())
+			ls.skills = true
+			ls.tools = append(ls.tools, skillTools()...)
 		case *accessTeam == "" && *accessAud == "":
 			ls.authorize = func(r *http.Request) (string, bool) { return "local " + r.RemoteAddr, true }
 		default:

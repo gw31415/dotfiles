@@ -1,3 +1,4 @@
+import {usage as jevUsage} from "../typesafe/jev.mjs"
 // OpenUsage ecfa390 の ZAIUsageMapper / ZAIResetsMapper を Linux に移植。
 // MIT, Copyright (c) 2026 Robin Ebers, LICENSE.OpenUsage
 import {execFile} from 'node:child_process'
@@ -70,11 +71,11 @@ export async function collect(){
   contracts:subs?.map?.(x=>({cycle:label(x.billingCycle),payment:label(x.paymentType),amount:num(x.actualPrice),
    renewalAmount:num(x.renewPrice),currency:label(x.currency),renewalDate:/^\d{4}-\d\d-\d\d$/.test(x.nextRenewTime)?x.nextRenewTime:null,
    inCurrentPeriod:x.inCurrentPeriod===true,autoRenew:x.autoRenew===1?true:x.autoRenew===0?false:null}))??null}
- const report={asOf:iso(now),plans:[openai,z]}
+ const report={asOf:iso(now),plans:[openai,z,await jevUsage(now)]}
  const dir=home+'/.local/state/openusage',tmp=dir+'/snapshot.'+process.pid
  await mkdir(dir,{recursive:true,mode:0o700})
  await writeFile(tmp,JSON.stringify(report),{mode:0o600,flag:'wx'})
  await rename(tmp,dir+'/snapshot.json')
- if(report.plans.some(x=>!x.windows?.length||!x.resets||x.cost.tokens===null))throw Error('incomplete usage snapshot')
+ if([openai,z].some(x=>!x.windows?.length||!x.resets||x.cost.tokens===null))throw Error('incomplete usage snapshot')
 }
 if(import.meta.main)await collect()

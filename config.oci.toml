@@ -472,3 +472,11 @@ run = "test -d node_modules || npm ci --no-audit --no-fund --loglevel=error; nod
 description = "Restore this server's secrets from the Cloudflare Secrets Store"
 dir = "{{ env.HOME }}/.config/mise/cloudflare/machine-secrets"
 run = "test -d node_modules || npm ci --no-audit --no-fund --loglevel=error; node secrets.mjs restore-host oci"
+
+[bootstrap.linux.systemd.units.typesafe-hub]
+description = "TypeSafe Jev typed decisions for Event Hub"
+exec_start = "{{ env.HOME }}/.local/share/mise/shims/node {{ env.HOME }}/.config/mise/oci/typesafe/worker.mjs"
+working_directory = "{{ env.HOME }}/.config/mise"
+environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:{{ env.HOME }}/.local/bin:/usr/local/bin:/usr/bin:/bin" }
+restart = "always"
+restart_sec = "15"
