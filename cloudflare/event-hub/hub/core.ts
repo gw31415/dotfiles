@@ -829,8 +829,10 @@ export class Hub {
 
   /** 購読と警報の一覧 (events_status ツール)。秘密と url の道は返さない。 */
   status(p: string, all: boolean) {
+    this.board.expire()
     const subs = this.q<Sub>(`SELECT * FROM subs WHERE internal = 0 ${all ? "" : "AND principal = ?"}`, ...(all ? [] : [p]));
     return {
+      harnessEvaluation:this.board.evaluation.report(this.now(),all?null:p),
       subscriptions: subs.map((s) => ({
         principal: s.principal, name: s.name, arguments: JSON.parse(s.args), host: safeHost(s.url),
         refreshBefore: s.expires === null ? null : iso(s.expires), cursor: String(s.last_seq), ...this.deliveryStatus(s),

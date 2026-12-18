@@ -41,3 +41,52 @@ test("失敗を別の担当が取得し上限で終了",()=>{
  }
  assert.equal(b.status("user",t.taskId).state,"failed")
 })
+
+test("評価は失敗と再試行を分離し、権限・再送・前週・保管期限を守る",()=>{
+ const c=clock(),sql=memorySql(),b=new Board(sql,c.now)
+ const {taskId}=b.submit("caller",input)
+ const first=b.claim("one",["general"],"v1")!
+ b.finish("one",{requestId:first.requestId,result:"failed",summary:"error"})
+ const next=b.claim("two",["general"],"v2")!
+ c.add(3500)
+ const result={requestId:next.requestId,result:"done",summary:"ok"}
+ assert(b.finish("two",result).accepted)
+ assert(!b.finish("two",result).accepted)
+ const e=new Board(sql,c.now).evaluation
+ assert(!e.grade("two",taskId,true).accepted)
+ assert(!e.grade("other",taskId,true).accepted)
+ assert(e.grade("caller",taskId,false).accepted)
+ assert(e.grade("caller",taskId,false).accepted)
+ assert(!e.grade("caller",taskId,true).accepted)
+ const rows=e.report(c.now(),null).rows
+ assert.equal(rows.length,2)
+ assert.equal(rows[0]!.failed,1)
+ assert.equal(rows[0]!.passPct,null)
+ assert.equal(rows[1]!.passPct,0)
+ assert.equal(rows[1]!.meanDoneSeconds,3.5)
+ assert.equal(rows[1]!.graded,1)
+ assert.equal(rows[1]!.model,"v2")
+ assert.equal(e.report(c.now(),"one").rows.length,1)
+ c.add(7*86400000)
+ assert.equal(e.report(c.now(),"two").rows[0]!.period,"prior7d")
+ c.add(7*86400000)
+ e.prune(c.now())
+ assert.equal(e.report(c.now(),null).rows.length,0)
+})
+
+test("失効は1回だけ、取消と実行中は集計対象外、自己採点不可",()=>{
+ const c=clock(),b=new Board(memorySql(),c.now)
+ const {taskId}=b.submit("caller",input)
+ b.claim("one",["general"])
+ c.add(300001)
+ b.expire(); b.expire()
+ const a=b.claim("caller",["general"])!
+ b.finish("caller",{requestId:a.requestId,result:"done",summary:"ok"})
+ assert(!b.evaluation.grade("caller",taskId,true).accepted)
+ const r=b.submit("caller",{...input,key:"review",reviewOf:taskId})
+ b.claim("reviewer",["general"])
+ assert.equal(b.evaluation.report(c.now(),"reviewer").rows.length,0)
+ b.status("caller",r.taskId,true)
+ assert.equal(b.evaluation.report(c.now(),"reviewer").rows.length,0)
+ assert.equal(b.evaluation.report(c.now(),"one").rows[0]!.expired,1)
+})

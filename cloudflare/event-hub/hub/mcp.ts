@@ -18,10 +18,11 @@ function capabilities() {
 const id={type:"string",description:"tasks_submit の taskId"}
 const rid={type:"string",description:"取得時の requestId。この試行だけに有効"}
 const defs:Record<string,[string,Record<string,unknown>,string[]]>={
+  tasks_grade:["依頼元が検証した成果の合否を1回記録。自己採点不可。",{taskId:id,passed:{type:"boolean"}},["taskId","passed"]],
   tasks_submit:["担当を指定せず作業を登録。同じ key と内容は同じ受付を返す。reviewOf は先行作業者を除外。",{key:{type:"string"},title:{type:"string",maxLength:80},body:{type:"string",maxLength:4000},capability:{type:"string"},reviewOf:id},["key","title","body"]],
   tasks_status:["自分が登録したタスクの状態と結果を見る。",{taskId:id},["taskId"]],
   tasks_cancel:["未完了タスクの受付と結果反映を停止。実行中の処理自体は停止できない。",{taskId:id},["taskId"]],
-  tasks_claim:["空きがある場合だけ、対応できる作業を1件取得。既定 general。作業中は5分以内に更新し、最後に tasks_finish。",{capabilities:{type:"array",items:{type:"string"}}},[]],
+  tasks_claim:["空きがある場合だけ、対応できる作業を1件取得。既定 general。作業中は5分以内に更新し、最後に tasks_finish。",{model:{type:"string",maxLength:100},capabilities:{type:"array",items:{type:"string"}}},[]],
   tasks_renew:["取得した作業の期限を5分延長。失効した場合は作業を止める。",{requestId:rid},["requestId"]],
   tasks_finish:["自分が取得した作業の結果を返す。",{requestId:rid,result:{type:"string",enum:["done","failed"]},summary:{type:"string",maxLength:4000},repo:{type:"string"},branch:{type:"string"},commits:{type:"integer"}},["requestId","result","summary"]]
 }
@@ -35,10 +36,11 @@ function boardCall(hub:Hub,p:string,name:string,args:Record<string,unknown>) {
   const b=hub.board
   try{
     switch(name) {
+      case "tasks_grade":return toolResult(b.evaluation.grade(p,args.taskId,args.passed))
       case "tasks_submit":return toolResult(b.submit(p,args))
       case "tasks_status":return toolResult(b.status(p,args.taskId))
       case "tasks_cancel":return toolResult(b.status(p,args.taskId,true))
-      case "tasks_claim":return toolResult({task:b.claim(p,(args.capabilities??["general"]) as string[])})
+      case "tasks_claim":return toolResult({task:b.claim(p,(args.capabilities??["general"]) as string[],args.model)})
       case "tasks_renew":return toolResult(b.renew(p,args.requestId))
       case "tasks_finish":return toolResult(b.finish(p,args))
       default:return toolResult({error:"unknown task operation"},true)
@@ -116,7 +118,7 @@ function tools(hub: Hub, principal: string) {
   }
   list.push({
     name: "events_status",
-    description: "ハブの状態を読む: この入口の受け手の購読 (届いた時刻・失敗)、開いている警報、自己点検の時刻。秘密や受け口の URL は返さない。",
+    description: "ハブの状態を読む: この入口の受け手の購読 (届いた時刻・失敗)、開いている警報、自己点検の時刻、ハーネス別の実績と検証合格率。秘密や受け口の URL は返さない。",
     inputSchema: { type: "object", additionalProperties: false, properties: {} },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   });

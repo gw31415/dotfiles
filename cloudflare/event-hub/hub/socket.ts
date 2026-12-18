@@ -101,7 +101,7 @@ export class SocketLink {
 
   private async handle(line: string) {
     if (line.length > MAX_LINE) throw new Error("line too long");
-    let msg: { capabilities?:string[]; active?:string[]; type?: unknown; requestId?: unknown; name?: unknown; data?: unknown };
+    let msg: { model?:unknown; capabilities?:string[]; active?:string[]; type?: unknown; requestId?: unknown; name?: unknown; data?: unknown };
     try { msg = JSON.parse(line) as typeof msg; } catch { throw new Error("bad json from receiver"); }
     if (msg.type === "ping") {
       if(Array.isArray(msg.active)) for(const id of msg.active.slice(0,8)) this.hub.board.renew(this.principal,id)
@@ -109,7 +109,7 @@ export class SocketLink {
     }
     if(msg.type==="pull" && this.offered){
       this.offered=false
-      if(!this.hub.openJobs(this.principal).length && msg.capabilities?.length && this.hub.board.claim(this.principal,msg.capabilities)) await this.sendJobs()
+      if(!this.hub.openJobs(this.principal).length && msg.capabilities?.length && this.hub.board.claim(this.principal,msg.capabilities,msg.model)) await this.sendJobs()
       else this.hub.decline(this.principal)
       return
     }

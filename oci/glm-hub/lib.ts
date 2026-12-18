@@ -414,7 +414,7 @@ export class Daemon {
 }
 
 /** ハブとの 1 本の接続。1 行 1 つの JSON を読み、ping を送り続ける。 */
-export function serveConnection(sock: Socket, daemon: Daemon, conns: Set<(m: unknown) => void>) {
+export function serveConnection(sock: Socket, daemon: Daemon, conns: Set<(m: unknown) => void>, model?:string) {
   const write = (m: unknown) => { if (!sock.destroyed) sock.write(JSON.stringify(m) + "\n"); };
   conns.add(write);
   const beat = setInterval(() => {
@@ -442,7 +442,7 @@ export function serveConnection(sock: Socket, daemon: Daemon, conns: Set<(m: unk
         try { msg = JSON.parse(line) as typeof msg; } catch { return; }
         if(msg.type==="offer"){
           const busy=(await daemon.store.queued()).some(t=>!t.result)
-          write({type:"pull",capabilities:busy?[]:["general","oci-git"]})
+          write({type:"pull",model,capabilities:busy?[]:["general","oci-git"]})
         }
         else if (msg.type === "task") for (const r of await daemon.take(msg.name, msg.data)) write(r);
         else if (msg.type === "ack") await daemon.ack(msg.requestId);
@@ -466,7 +466,7 @@ export async function start(cfg: Config) {
     now: () => new Date(),
   });
   await daemon.recover();
-  const server = createServer((sock) => serveConnection(sock, daemon, conns));
+  const server = createServer((sock) => serveConnection(sock, daemon, conns, cfg.provider+"/"+cfg.model));
   await new Promise<void>((ok) => server.listen(cfg.port, cfg.host, ok));
   console.log(`待ち受け ${cfg.host}:${cfg.port}、モデル ${cfg.provider}/${cfg.model}`);
   setInterval(() => { void store.prune(Date.now()); }, 3_600_000);

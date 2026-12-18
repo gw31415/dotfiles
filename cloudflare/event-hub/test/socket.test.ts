@@ -129,11 +129,12 @@ test("指名なしでは本文を渡す前に受け手の取得を待つ",async(
  const run=new SocketLink(hub,"worker",()=>sock).kick()
  assert.deepEqual(await peer.line(),{type:"offer"})
  assert.equal(hub.board.status(admin(),taskId).state,"waiting")
- await peer.send({type:"pull",capabilities:["general"]})
+ await peer.send({type:"pull",model:"test/v1",capabilities:["general"]})
  const requestId=(await peer.line()).data.requestId
  await peer.send({type:"result",name:"job.finished",data:{requestId,result:"done",summary:"ok"}})
  assert.deepEqual(await peer.line(),{type:"ack",requestId})
  assert.equal(await run,true)
  assert.equal(hub.board.status(admin(),taskId).data.summary,"ok")
+ assert.equal(hub.status("worker",false).harnessEvaluation.rows[0]!.model,"test/v1")
  assert.deepEqual(hub.socketWanted(),[])
 })

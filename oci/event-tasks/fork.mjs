@@ -4,7 +4,7 @@ import {gzipSync} from 'node:zlib'
 import {existsSync,mkdirSync} from 'node:fs'
 import {homedir} from 'node:os'
 import assert from 'node:assert/strict'
-import {step,approved,read,dir,hash,save} from './queue.mjs'
+import {hub,step,approved,read,dir,hash,save} from './queue.mjs'
 export const flows=read(new URL('forks.json',import.meta.url))
 const exec=(cmd,args,opts={})=>execFileSync(cmd,args,{encoding:'utf8',timeout:90000,maxBuffer:8<<20,...opts}).trim()
 const gh=(...args)=>exec('gh',args)
@@ -107,7 +107,16 @@ export async function handle(flow,number) {
   try {blobs=pack(git,old,base,proposal,paths)} catch(e){if(e.code==='ERR_ASSERTION') return false;throw e}
   const review=await step(key+proposal,{title:title+'の確認',capability:'oci-git',reviewOf:a.taskId,body:context+' 読取専用。git show '+proposal+':パス と旧main・上流・共通祖先のファイルを比較し、独自機能の消失、上流の逆戻り、不審なコードを検査。全件安全なら承認。判定は必ず独立した1行に VERDICT APPROVE '+proposal+' と書く。問題や未確認点がある場合は代わりに VERDICT REJECT と書く。判定行は1つだけ。説明は別の行に書いてよい。'})
   if(!review) return true
-  if(review.state!=='done'||review.agent===a.agent||review.data?.repo!==repo||review.data.commits!==0||!approved(review.data.summary,proposal)) return false
+  if(review.state!=='done'||review.agent===a.agent||review.data?.repo!==repo||review.data.commits!==0) return false
+  const passed=approved(review.data.summary,proposal)
+  // 判定不能は不合格に数えない。採点の障害でリリースを止めない。
+  if(passed || /^VERDICT REJECT$/m.test(review.data.summary) && review.data.summary.match(/^VERDICT\b/gmi)?.length===1) {
+    try {
+      const grade=await hub('tasks_grade',{taskId:a.taskId,passed})
+      if(!grade.accepted) console.warn('評価を記録できませんでした',a.taskId)
+    } catch {console.warn('評価の送信失敗',a.taskId)}
+  }
+  if(!passed) return false
   const files={}
   for(const [p,blob] of Object.entries(blobs)) {
     files[p]=execFileSync('git',['cat-file','blob',blob],{cwd}).toString('base64')

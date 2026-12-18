@@ -1,3 +1,4 @@
+import {Evaluation} from "./evaluation.ts"
 import { randomHex } from "./webhook.ts";
 import type { SqlLike } from "./core.ts";
 
@@ -13,11 +14,13 @@ function str(x:unknown,n:number) {
   return x;
 }
 export class Board {
+  readonly evaluation:Evaluation
   private sql:SqlLike;
   private now:()=>number;
   private notice:(capability:string)=>void
   constructor(sql:SqlLike,now:()=>number,notice:(capability:string)=>void=()=>{}) {
     this.notice=notice
+    this.evaluation=new Evaluation(sql)
     this.sql=sql; this.now=now;
     this.q(`CREATE TABLE IF NOT EXISTS task_board (
       id TEXT PRIMARY KEY, source TEXT, idem TEXT, spec TEXT, capability TEXT, avoid TEXT,
@@ -31,12 +34,16 @@ export class Board {
     return (this.sql.exec("SELECT MIN(until_ms) AS due FROM task_board WHERE state IN ('working','waiting') AND until_ms>0").toArray()[0]?.due as number|null)??null
   }
   expire() {
-    this.q("UPDATE task_board SET tried='[]',until_ms=0 WHERE state='waiting' AND tried!='[]' AND until_ms<=?",this.now())
+    const now=this.now()
+    this.q("UPDATE task_board SET tried='[]',until_ms=0 WHERE state='waiting' AND tried!='[]' AND until_ms<=?",now)
+    this.sql.exec(`UPDATE harness_runs SET ended=(SELECT until_ms FROM task_board WHERE id=harness_runs.task),
+      outcome='expired' WHERE ended IS NULL AND rid IN
+      (SELECT rid FROM task_board WHERE state='working' AND until_ms<=?)`,now)
     const expired=this.q(`UPDATE task_board SET state=CASE WHEN attempts>=3 THEN 'failed' ELSE 'waiting' END,
-      owner=NULL,rid=NULL,until_ms=0 WHERE state='working' AND until_ms<=? RETURNING *`,this.now())
+      owner=NULL,rid=NULL,until_ms=0 WHERE state='working' AND until_ms<=? RETURNING *`,now)
     for(const r of expired) if(r.state==='waiting') this.notice(JSON.parse(r.spec).capability)
   }
-  prune(before:number) {this.q("DELETE FROM task_board WHERE created<? AND state!='working'",before)}
+  prune(before:number) {this.evaluation.prune(this.now());this.q("DELETE FROM task_board WHERE created<? AND state!='working'",before)}
   private view(row:Row) {
     return {taskId:row.id,state:row.state,agent:row.owner,attempts:row.attempts,
       requestId:row.state==="done"||row.state==="failed"?row.rid:null,
@@ -66,6 +73,8 @@ export class Board {
   status(p:string,id:unknown,cancel=false) {
     this.expire()
     const key=str(id,80)
+    if(cancel) this.sql.exec(`DELETE FROM harness_runs WHERE ended IS NULL AND rid IN
+      (SELECT rid FROM task_board WHERE source=? AND id=? AND state='working')`,p,key)
     if(cancel) this.q("UPDATE task_board SET state='cancelled',rid=NULL WHERE source=? AND id=? AND state IN ('waiting','working')",p,key)
     const row=this.q("SELECT * FROM task_board WHERE source=? AND id=?",p,key)[0]
     if(!row) throw Error("unknown task")
@@ -78,13 +87,14 @@ export class Board {
       AND ? NOT IN (SELECT value FROM json_each(tried)) ORDER BY rowid LIMIT 1`,p,caps?1:null,JSON.stringify(caps),p)[0]
   }
   available(p:string,caps:string[]|null) {return !!this.next(p,caps)}
-  claim(p:string,caps:string[]) {
+  claim(p:string,caps:string[],model?:unknown) {
     if(!Array.isArray(caps)||caps.length>32||caps.some(c=>typeof c!=="string"||c.length>80)) throw Error("invalid capabilities")
     const row=this.next(p,caps)
     if(!row) return null
     const rid="req_"+randomHex(24)
     const picked=this.q(`UPDATE task_board SET state='working',result=NULL,owner=?,rid=?,until_ms=?,attempts=attempts+1
       WHERE id=? AND state='waiting' RETURNING *`,p,rid,this.now()+TTL,row.id)[0]
+    if(picked) this.evaluation.start(rid,row.id,p,model,JSON.parse(row.spec).capability,!!row.avoid,this.now())
     return picked?this.grant(picked):null
   }
   private grant(row:Row) {
@@ -107,6 +117,7 @@ export class Board {
     str(a.summary,4000)
     const result=JSON.stringify(a)
     if(result.length>12000) throw Error("result too large")
+    this.evaluation.end(rid,a.result,this.now())
     if(a.result==="failed" && row.attempts<3) {
       this.q("UPDATE task_board SET state='waiting',result=?,owner=NULL,rid=NULL,tried=json_insert(tried,'$[#]',?),until_ms=? WHERE id=?",result,p,this.now()+30*60_000,row.id)
       this.notice(JSON.parse(row.spec).capability)

@@ -126,7 +126,7 @@ test("tools: requests_* only where requests can be sent; waitSeconds returns as 
   const { hub } = setup();
   const list = await handleMessage(hub, "pub", { jsonrpc: "2.0", id: 1, method: "tools/list" }, new Headers()) as Record<string, any>;
   assert.deepEqual(list.result.tools.map((t: { name: string }) => t.name),
-    ["events_publish", "events_recent", "requests_status", "requests_result", "requests_cancel", "events_status","tasks_submit","tasks_status","tasks_cancel","tasks_claim","tasks_renew","tasks_finish"]);
+    ["events_publish", "events_recent", "requests_status", "requests_result", "requests_cancel", "events_status","tasks_grade","tasks_submit","tasks_status","tasks_cancel","tasks_claim","tasks_renew","tasks_finish"]);
   const rl = await handleMessage(hub, "reader", { jsonrpc: "2.0", id: 1, method: "tools/list" }, new Headers()) as Record<string, any>;
   assert.ok(!rl.result.tools.some((t: { name: string }) => t.name.startsWith("requests_")));
 
