@@ -151,6 +151,9 @@ export class Board {
     const {title,body}=JSON.parse(row.spec)
     return {taskId:row.id,requestId:row.rid!,title,body,leaseUntil:row.until_ms}
   }
+  activeCount(p:string) {
+    return this.q("SELECT owner FROM task_board WHERE state='working' AND owner=? AND until_ms>?",p,this.now()).length
+  }
   active(p:string) {
     this.expire()
     return this.q("SELECT * FROM task_board WHERE state='working' AND owner=?",p).map(row=>this.grant(row))

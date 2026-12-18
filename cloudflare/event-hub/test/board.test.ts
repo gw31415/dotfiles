@@ -75,10 +75,13 @@ test("評価は失敗と再試行を分離し、権限・再送・前週・保�
 })
 
 test("失効は1回だけ、取消と実行中は集計対象外、自己採点不可",()=>{
- const c=clock(),b=new Board(memorySql(),c.now)
+ const c=clock(),sql=memorySql(),b=new Board(sql,c.now)
  const {taskId}=b.submit("caller",input)
  b.claim("one",["general"])
+ assert.equal(b.activeCount("one"),1)
  c.add(300001)
+ assert.equal(b.activeCount("one"),0)
+ assert.equal(sql.exec("SELECT state FROM task_board").toArray()[0]!.state,"working")
  b.expire(); b.expire()
  const a=b.claim("caller",["general"])!
  b.finish("caller",{requestId:a.requestId,result:"done",summary:"ok"})

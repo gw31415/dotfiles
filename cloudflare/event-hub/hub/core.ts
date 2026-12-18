@@ -851,7 +851,7 @@ export class Hub {
       calls: this.callStats(p, all),
       sockets: this.config.principals.filter((x) => x.socket && (all || x.name === p)).map((x) => ({
         principal: x.name,
-        openJobs: this.board.active(x.name).length + this.q<{ n: number }>(`SELECT COUNT(*) AS n FROM jobs WHERE principal = ? AND state != 'finished'`, x.name)[0]!.n,
+        openJobs: this.board.activeCount(x.name) + this.q<{ n: number }>(`SELECT COUNT(*) AS n FROM jobs WHERE principal = ? AND state != 'finished'`, x.name)[0]!.n,
         lastUp: this.meta(`socket_up:${x.name}`) ? iso(Number(this.meta(`socket_up:${x.name}`))) : null,
         downSince: this.meta(`socket_down:${x.name}`) ? iso(Number(this.meta(`socket_down:${x.name}`))) : null,
         lastError: this.meta(`socket_error:${x.name}`) ? JSON.parse(this.meta(`socket_error:${x.name}`)!) as unknown : null,
