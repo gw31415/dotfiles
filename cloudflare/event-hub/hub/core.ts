@@ -81,7 +81,9 @@ export class Hub {
     this.principals = new Map(config.principals.map((p) => [p.name, p]));
     for (const t of config.eventTypes) { assertSchema(t.inputSchema, `${t.name}.input`); assertSchema(t.payloadSchema, `${t.name}.payload`); }
     this.init();
-    this.board=new Board(sql,this.now);
+    this.board=new Board(sql,this.now,capability=>{
+      if(this.types.has("tasks.available")) this.publish(HUB,"tasks.available",{capability})
+    });
   }
 
   private q<T = Record<string, unknown>>(query: string, ...b: unknown[]): T[] {

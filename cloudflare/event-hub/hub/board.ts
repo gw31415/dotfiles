@@ -15,7 +15,9 @@ function str(x:unknown,n:number) {
 export class Board {
   private sql:SqlLike;
   private now:()=>number;
-  constructor(sql:SqlLike,now:()=>number) {
+  private notice:(capability:string)=>void
+  constructor(sql:SqlLike,now:()=>number,notice:(capability:string)=>void=()=>{}) {
+    this.notice=notice
     this.sql=sql; this.now=now;
     this.q(`CREATE TABLE IF NOT EXISTS task_board (
       id TEXT PRIMARY KEY, source TEXT, idem TEXT, spec TEXT, capability TEXT, avoid TEXT,
@@ -30,8 +32,9 @@ export class Board {
   }
   expire() {
     this.q("UPDATE task_board SET tried='[]',until_ms=0 WHERE state='waiting' AND tried!='[]' AND until_ms<=?",this.now())
-    this.q(`UPDATE task_board SET state=CASE WHEN attempts>=3 THEN 'failed' ELSE 'waiting' END,
-      owner=NULL,rid=NULL,until_ms=0 WHERE state='working' AND until_ms<=?`,this.now())
+    const expired=this.q(`UPDATE task_board SET state=CASE WHEN attempts>=3 THEN 'failed' ELSE 'waiting' END,
+      owner=NULL,rid=NULL,until_ms=0 WHERE state='working' AND until_ms<=? RETURNING *`,this.now())
+    for(const r of expired) if(r.state==='waiting') this.notice(JSON.parse(r.spec).capability)
   }
   prune(before:number) {this.q("DELETE FROM task_board WHERE created<? AND state!='working'",before)}
   private view(row:Row) {
@@ -56,7 +59,9 @@ export class Board {
       avoid=prev.owner
     }
     const id="task_"+randomHex(16)
-    return this.view(this.q("INSERT INTO task_board(id,source,idem,spec,capability,avoid,created) VALUES (?,?,?,?,?,?,?) RETURNING *",id,p,key,spec,capability,avoid,this.now())[0])
+    const task=this.view(this.q("INSERT INTO task_board(id,source,idem,spec,capability,avoid,created) VALUES (?,?,?,?,?,?,?) RETURNING *",id,p,key,spec,capability,avoid,this.now())[0])
+    this.notice(capability)
+    return task
   }
   status(p:string,id:unknown,cancel=false) {
     this.expire()
@@ -104,6 +109,7 @@ export class Board {
     if(result.length>12000) throw Error("result too large")
     if(a.result==="failed" && row.attempts<3) {
       this.q("UPDATE task_board SET state='waiting',result=?,owner=NULL,rid=NULL,tried=json_insert(tried,'$[#]',?),until_ms=? WHERE id=?",result,p,this.now()+30*60_000,row.id)
+      this.notice(JSON.parse(row.spec).capability)
     } else this.q("UPDATE task_board SET state=?,result=? WHERE id=?",a.result,result,row.id)
     return {accepted:true}
   }

@@ -81,3 +81,17 @@ test("GPT questions reach only the dedicated socket and return once", () => {
   assert.equal(hub.recent("portal", { name: "gpt.task.finished" }).events.length, 1);
   assert.deepEqual(hub.socketWanted(), []);
 });
+
+test("未担当の合図に作業内容を含めず、同じキーの再送では起こさない",()=>{
+ let now=Date.now()
+ const hub=new Hub(memorySql(),config,{transport:fakeReceiver().transport,now:()=>now})
+ const task={title:"private",body:"private",key:"sample"}
+ hub.board.submit("portal",task)
+ hub.board.submit("portal",task)
+ const notices=()=>hub.recent("dots",{name:"tasks.available"}).events.map(e=>e.data)
+ assert.deepEqual(notices(),[{capability:"general"}])
+ hub.board.claim("a",["general"])
+ now+=301000
+ hub.board.expire()
+ assert.equal(notices().length,2)
+})
