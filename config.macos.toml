@@ -79,9 +79,6 @@ MOS_NO_UPDATE_CHECK = "1"
 # Chrome の External Extensions。ファイル名の拡張機能をウェブストアから入れる (Mac では初回だけ Chrome が有効にするかを聞く)。
 # ファイルを消すと外れる。いまは Playwright Extension (下の tasks.chrome-mcp が使う) だけ。
 "~/Library/Application Support/Google/Chrome/External Extensions" = { source = "config/chrome-external-extensions", mode = "symlink" }
-# Claude 以外のエージェント (Codex など) が ~/.agents/skills から読む MotionScript の CLI 用スキル。
-# Claude には目録 (.claude-plugin/marketplace.json) の macos プラグインとして届くので ~/.claude/skills には置かない。
-"~/.agents/skills/motionscript" = { source = "macos/plugins/macos/skills/motionscript", mode = "symlink" }
 
 # Brewfile 相当。Homebrew 本体を shell task から呼び出さず、
 # mise が宣言状態を検査して必要な package だけを導入する。

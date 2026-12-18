@@ -204,9 +204,6 @@ ssh = "tssh"
 # その他 CLI
 "~/.config/fd/ignore" = { source = "config/fd/ignore", mode = "symlink" }
 "~/.config/freeze" = { source = "config/freeze", mode = "symlink" }
-# Claude 以外のエージェント (Codex など) が ~/.agents/skills から読む Rex の CLI 用スキル。
-# Claude には目録 (.claude-plugin/marketplace.json) の oci プラグインとして届くので ~/.claude/skills には置かない。
-"~/.agents/skills/rex" = { source = "oci/plugins/oci/skills/rex", mode = "symlink" }
 
 # launchd / systemd の監視を開始する前にも、一度だけ手動で生成できる。
 [tasks."rsplug:generate"]

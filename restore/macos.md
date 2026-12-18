@@ -148,12 +148,11 @@ mise which fd
 mise run automation:install
 sh claude/skills-check.sh
 sh claude/skills-check.sh claude dev
-sh claude/skills-check.sh codex rex
 ```
 
-インストール済みの Go バイナリを使う。引数なしは作業ツリーの静的検査。明示的に個人リンクを作る場合だけ計画コマンドに `--apply` を足す。常設 checkout の `mise run skills:check` は mise 自体の動作を伴うので読み取り専用検査には使わない。作業用 worktree では必ず上の sh を使う。アダプターは目録と共有先の HEAD との差や未管理ファイルがあれば停止。正本は目録の各ローカルプラグインの skills/名前/SKILL.md とその隣の参照資料。GitHub の外部プラグインは目録に残し取得しない。既存環境の mise 宣言による rex と motionscript のリンクも同じ参照先ならそのまま使える。
+インストール済みの Go バイナリを使う。引数なしは作業ツリーの静的検査。常設 checkout の `mise run skills:check` は mise 自体の動作を伴うので読み取り専用検査には使わない。作業用 worktree では必ず上の sh を使う。アダプターは目録と共有先の HEAD との差や未管理ファイルがあれば停止。正本は目録の各ローカルプラグインの skills/名前/SKILL.md とその隣の参照資料。GitHub の外部プラグインは目録に残し取得しない。
 
-[Codex](https://developers.openai.com/codex/skills/) の個人用 ~/.agents/skills に常設 checkout から選択したディレクトリだけをリンクする。既存の別リンクや実体は変更しない。[Claude Code](https://code.claude.com/docs/en/plugins) は表示された `--plugin-dir` でレビュー済みのプラグインをセッションに読み込む。導入済みの同名プラグインとの重複を先に確認。個人用 ~/.claude/skills には書かない。
+Mac の Codex には dotfiles マーケットプレイスや個人リンクを追加しない。ChatGPT の Ama Dev から mcp.amas.dev 経由で OCI の手順を読む。[Claude Code](https://code.claude.com/docs/en/plugins) は表示された `--plugin-dir` でレビュー済みのプラグインをセッションに読み込む。導入済みの同名プラグインとの重複を先に確認。個人用 ~/.claude/skills には書かない。
 
 更新時は `git rev-parse HEAD` と差分、上の検査、クライアント再起動後の名前と変更内容を照合する。オフライン検査では外部版、クライアントのキャッシュ、Web への配布は未確認。公開・更新・アカウント操作は別途判断する。
 
