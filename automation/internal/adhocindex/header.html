@@ -4,14 +4,30 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Ad Hoc インストール</title>
+<title>公開用 Ad Hoc</title>
 <style>
-  body { font-family: -apple-system, system-ui, sans-serif; margin: 0; padding: 48px 24px; text-align: center; background: #f2f2f7; color: #111; }
-  @media (prefers-color-scheme: dark) { body { background: #000; color: #eee; } }
-  section { margin: 0 auto 48px; max-width: 480px; }
-  h2 { font-size: 28px; margin: 0; }
-  a.button { display: inline-block; margin-top: 16px; padding: 14px 28px; border-radius: 999px; background: #007aff; color: #fff; font-size: 17px; font-weight: 600; text-decoration: none; }
-  p { color: #8e8e93; font-size: 14px; }
+  :root { color-scheme: light dark; --accent: #105ac5; --muted: #60646f; }
+  .private { --accent: #00746d; }
+  @media (prefers-color-scheme: dark) {
+    :root { --accent: #85baff; --muted: #afb4be; }
+    .private { --accent: #64dcd0; }
+  }
+  body { font: 17px/1.5 -apple-system, system-ui, sans-serif; max-width: 560px; margin: auto; padding: clamp(32px, 8vh, 80px) 22px; }
+  header { display: flex; align-items: center; gap: 9px; color: var(--accent); font-size: 13px; font-weight: 700; letter-spacing: .1em; }
+  h1 { font-size: 2em; margin: 10px 0 24px; }
+  section { padding: 22px 0; border-top: 1px solid #8885; }
+  h2 { margin: 0; font-size: 1.35em; overflow-wrap: anywhere; }
+  p { margin: 4px 0 16px; color: var(--muted); font-size: 15px; overflow-wrap: anywhere; }
+  .button { display: inline-block; padding: 12px 24px; border-radius: 99px; background: var(--accent); color: Canvas; font-weight: 600; text-decoration: none; }
+  .button:active { opacity: .75; }
+  .button:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
 </style>
 </head>
 <body>
+<header>
+  <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+    <circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/>
+  </svg>
+  AMA / PUBLIC
+</header>
+<h1>公開用 Ad Hoc</h1>
