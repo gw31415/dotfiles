@@ -143,13 +143,14 @@ export async function resolve({state,required=[],allowTypeSafe=false},c=catalog(
  if(/コードレビュー/.test(state))add('write-code-with-intent','rule')
  if(/方針相談|計画のみ|計画だけ|比較.*判断/.test(state))add('decision-summary','rule')
  if([...sources.keys()].some(n=>n!=='advance-while-asleep'))add('report-progress-honestly','rule')
- const questions=Object.fromEntries(c.skills.map(({frontmatter:f},i)=>['s'+i,{type:'noul',instructions:'現在の依頼にこの手順が必要なら真。無関係、否定、言及のみは偽。'+(criteria[f.name]??'未分類。偽として手元で確認する。')}]))
+ const questions=Object.fromEntries(c.skills.flatMap(({frontmatter:f},i)=>
+  Object.hasOwn(criteria,f.name) ? [['s'+i,{type:'noul',instructions:'現在の依頼にこの手順が必要なら真。無関係、否定、言及のみは偽。'+criteria[f.name]}]] : []))
  let mode='local',retryAfterMs
  const inferred=[]
  if(allowTypeSafe===true){
   try{
    const a=await judge({state,questions})
-   const values=ids.map((_,i)=>a['s'+i]?.noul)
+   const values=ids.map((_,i)=>Object.hasOwn(questions,'s'+i)?a['s'+i]?.noul:0)
    assert(values.every(p=>Number.isFinite(p)&&p>=0&&p<=1))
    for(const [i,n] of ids.entries())if(values[i]>=0.65){
     inferred.push(n)

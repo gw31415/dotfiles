@@ -25,7 +25,7 @@ class Lifecycle(unittest.TestCase):
             run('git','push','origin','main')
             run('sh','claude/self-improve-pre-push.sh','--install')
             cmd = ['python3','oci/mcp-usage/manage.py']
-            name='lifecycle-sample'
+            name='lifecycle-' + Path(tmp).name.replace('_','-')
             body=f'---\nname: {name}\ndescription: 一時的な検証に使う。\n---\n\n<!-- mcp-triggers: test-sample -->\n\n# 検証\n\n結果を記録する。\n'
             def head():
                 return run('git','rev-parse','HEAD')
