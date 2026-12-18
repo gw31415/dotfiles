@@ -34,6 +34,15 @@ export function catalog(){
  return {skills,files,revision}
 }
 const rules=[
+ [/(定期|cron|スケジュール).*(失敗|エラー|障害)/i,'job-failures'],
+ [/直リンク|管理画面.*(リンク|URL)|コンソール.*(案内|開)/i,'one-tap-links'],
+ [/musicbrainz|beets|音楽タグ|音声タグ/i,'beets'],
+ [/(初回|初めて|初期設定).*(CLI|コマンド)|(CLI|コマンド).*(初回|初めて|初期設定)/i,'host-cli-first-run'],
+ [/依存.*追加|パッケージ.*導入|npm (i|install) /i,'mekiki-gate'],
+ [/スキル.*(追加|登録|作成|移行|更新)/,'publish-skill'],
+ [/MCP.*(ポータル|portal)/i,'mcp-portal'],
+ [/Hue|エアコン|シーリングライト/i,'home'],
+ [/MotionScript/i,'motionscript'],
  [/push|git\b|コミット|マージ|リベース|ブランチ|プッシュ|\bpr\b|mainに/i,'git-workflow-by-stage'],
  [/実装|修正|直して|高速化|リファクタ|改善|バグ|機能追加|コード変更|fix |implement|optimi[sz]e/i,'git-workflow-by-stage no-backup-under-git research-before-implementation'],
  [/vim/i,'vim-plugin-design'],
