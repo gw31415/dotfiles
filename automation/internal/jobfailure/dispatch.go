@@ -180,6 +180,17 @@ func (r runner) handle(state string, issue identity, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	// 登録済みタスクは Event Hub が引き受ける。処理中も次回の巡回で結果を拾う。
+	if strings.HasPrefix(string(body), "# 定期ジョブの失敗: ") {
+		out, err := r.tasks(repository, n)
+		if err != nil {
+			return err
+		}
+		if strings.HasSuffix(strings.TrimSpace(string(out)), "handled") {
+			fmt.Fprintln(stdout, string(out))
+			return nil
+		}
+	}
 	runs := runIDs(repository, string(body))
 	if len(runs) == 0 {
 		// OCI の disk-tidy のように、GitHub Actions の実行に結びつかないものは repo の中では直せない。
@@ -297,6 +308,20 @@ func (r runner) handle(state string, issue identity, stdout io.Writer) error {
 	_ = os.RemoveAll(clone)
 	_ = os.RemoveAll(push)
 	return nil
+}
+
+// 同じ端末の手動実行とタイマーを直列化する。
+func (r runner) tasks(args ...string) ([]byte, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, err
+	}
+	script := filepath.Join(home, ".config/mise/oci/event-tasks/run.mjs")
+	if _, err = os.Stat(script); os.IsNotExist(err) {
+		return nil, nil
+	}
+	cmd := []string{"-w", "20", filepath.Join(home, ".local/state/job-failure/event-tasks.lock"), "node", script}
+	return r.output(6*time.Minute, "", "flock", append(cmd, args...)...)
 }
 
 // Dispatch は job-failure イシューを 1 件ずつ Codex に調べさせる。入力は使わない。

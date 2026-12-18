@@ -5,7 +5,7 @@ description: gw31415 の定期ジョブの失敗を GitHub issue に記録し、
 
 # 定期ジョブの失敗を GitHub issue に記録し、Codex に調べさせる
 
-定期ジョブ（ng の 3 時間ごとの本流へのリベースと nightly、amacSKK の 6 時間ごとの本流のリリースへのリベースとリリースなど）が失敗したら、どの repo のものも同じ形でイシューに記録され、OCI の Codex が調べてコメントし、Claude Code の起動時にも知らされる。
+定期ジョブ（ng の 毎日の本流へのリベースと nightly、amacSKK の 毎日の本流のリリースへのリベースとリリースなど）が失敗したら、どの repo のものも同じ形でイシューに記録され、OCI の Codex が調べてコメントし、Claude Code の起動時にも知らされる。
 
 ```
 ワークフローの失敗
@@ -19,6 +19,8 @@ OCI の job-failure-dispatch（15 分ごと、dotops job-failure-dispatch）
 Mac・OCI の Claude Code の起動時（dotops job-failure-hook の SessionStart hook）
   └ 開いているイシューの番号だけを受け取る（10 分キャッシュ。タイトルや本文は渡さない）
 ```
+
+ng・amacSKK の rebase 失敗は先に oci/event-tasks が確認する。対象の競合なら Event Hub で解決と別担当による確認を行い、検証済みの解決案だけを Actions で再試行する。この間は旧調査と重ねず、agent-checked は付けない。詳細は oci/event-tasks/README.md。
 
 ## 記録を見る
 
@@ -57,8 +59,8 @@ Mac・OCI の Claude Code の起動時（dotops job-failure-hook の SessionStar
 
 | repo | ワークフロー | 見張るジョブ |
 |---|---|---|
-| gw31415/ng | release-macos.yml（3 時間ごと・main への push・手動。Shougo/ng へのリベースと nightly） | rebase、build、sign、publish、check |
-| gw31415/amacSKK | release.yml（6 時間ごとと手動。mtgto/macSKK の最新リリースへのリベースと、中身が変わったときだけのリリース） | rebase、build、sign、publish、cask、tap |
+| gw31415/ng | release-macos.yml（毎日03:41 JST・手動。Shougo/ng へのリベースと nightly） | rebase、build、sign、publish、check |
+| gw31415/amacSKK | release.yml（毎日04:17 JST・手動。mtgto/macSKK の最新リリースへのリベースと、中身が変わったときだけのリリース） | rebase、build、sign、publish、cask、tap |
 | gw31415/dotfiles | OCI の disk-tidy（1 時間ごと、`dotops disk-tidy`。GitHub Actions ではなく OCI のタイマーが自分でイシューを開閉する） | ディスクの空き（使用 90% 以上で開き、下回れば閉じる） |
 
 ## 点検

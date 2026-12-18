@@ -1,0 +1,4 @@
+[
+  {"repo":"gw31415/ng","workflow":"release-macos.yml","name":"release-macos","upstream":"Shougo/ng","ref":"main","paths":"^(internal/gui/|macos/)[a-zA-Z0-9_./-]+[.](go|c|h|plist|m|mm)$","goal":"macOS版のウィンドウ・入力処理と本流の変更を両立させる。"},
+  {"repo":"gw31415/amacSKK","workflow":"release.yml","name":"release","upstream":"mtgto/macSKK","ref":"release","paths":"^(macSKK|macSKKTests)/[a-zA-Z0-9_./-]+[.](swift|strings|plist)$","goal":"辞書・入力処理・更新先の独自仕様と本流の変更を両立させる。"}
+]
