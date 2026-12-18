@@ -36,12 +36,17 @@ def inventory(base):
         result[name] = dict(path=path, group="auto" if auto else "protected")
         if name in UPSTREAM:
             result[name].update(group="upstream", source=UPSTREAM[name])
+    official=json.loads(git("show",base+":oci/mcp-usage/official.json"))
+    for name, item in official["skills"].items():
+        check(name not in result, "ambiguous official skill")
+        result[name]=dict(group="upstream",source=item["plugin"]+"@claude-plugins-official",
+                          path="plugins/"+item["plugin"]+"/skills/"+name, revision=official["revision"])
     return result
 
 
 def plan(op, name, skills, body=None, move=False):
     check(re.fullmatch("[a-z0-9][a-z0-9-]{0,79}", name), "invalid name")
-    check(name not in UPSTREAM, "upstream only")
+    check(name not in UPSTREAM and skills.get(name,{}).get("group")!="upstream", "upstream only")
     skill = skills.get(name)
     if move:
         check(skill and op in ("auto", "protected") and skill["group"] != op, "invalid transfer")

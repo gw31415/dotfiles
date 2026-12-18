@@ -86,7 +86,8 @@ def main(query,suggest=False,directory=None):
             verified.add(name)
     candidates = [c for c in candidates if c["plugin"] in verified]
     if suggest:
-        candidates = [c for c in candidates if not recent(directory,c["plugin"]+"/"+c["skill"],time.time())]
+        installed=json.loads(Path(__file__).with_name("official.json").read_text())["skills"]
+        candidates = [c for c in candidates if c["skill"] not in installed and not recent(directory,c["plugin"]+"/"+c["skill"],time.time())]
     print(json.dumps(dict(revision=sha,total=len(candidates),candidates=candidates[:10]),indent=2))
 
 

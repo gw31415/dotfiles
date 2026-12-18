@@ -1,3 +1,6 @@
+import {readFileSync,existsSync} from 'node:fs'
+import {homedir} from 'node:os'
+import {join} from 'node:path'
 import {execFileSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
 import {parse} from 'yaml'
@@ -29,6 +32,28 @@ export function catalog(){
    assert(entry.frontmatter.name===name && entry.frontmatter.description)
   }
   entry.resources.push({uri,digest:'sha256:'+createHash('sha256').update(text).digest('hex'),size:Buffer.byteLength(text)})
+ }
+ // Only the selected Markdown files, verified as one complete skill.
+ const official=JSON.parse(git('show',revision+':oci/mcp-usage/official.json'))
+ for(const [name,{plugin,version,files:hashes}] of Object.entries(official.skills)){
+  const dir=join(homedir(),'.claude/plugins/cache/claude-plugins-official',plugin,version,'skills',name)
+  if(!existsSync(dir))continue
+  const uri='skill://'+name+'/SKILL.md'
+  const pending=new Map(),resources=[]
+  try{
+   for(const [rel,hash] of Object.entries(hashes)){
+    assert(/^[\w/-]+\.md$/.test(rel))
+    const data=readFileSync(join(dir,rel))
+    assert.equal(createHash('sha256').update(data).digest('hex'),hash)
+    const key='skill://'+name+'/'+rel
+    pending.set(key,data.toString('utf8'))
+    resources.push({uri:key,digest:'sha256:'+hash,size:data.length})
+   }
+   const frontmatter=parse(pending.get(uri).split(/^---\s*$/m)[1])
+   assert(frontmatter.name===name && frontmatter.description && !entries.has(name))
+   entries.set(name,{uri,frontmatter,resources})
+   for(const [key,text] of pending)files.set(key,text)
+  }catch{console.error('Unavailable official skill:',name)}
  }
  const skills=[...entries.values()].filter(x=>x.frontmatter)
  assert(skills.length)
@@ -130,6 +155,8 @@ export async function resolve({state,required=[],allowTypeSafe=false},c=catalog(
   sources.get(name).add(source)
  }
  for(const n of required)add(n,'required')
+ if(ids.includes('build-mcp-server') && /build-mcp-server|MCP(?:サーバー?| server).{0,20}(?:構築|設計|開発|作成|実装)|(?:create|build|design).{0,15}mcp server/i.test(state))add('build-mcp-server','rule')
+ if(ids.includes('playground') && /playground|プレイグラウンド|(?:操作可能|操作できる|インタラクティブ|対話型).{0,10}HTML|interactive HTML/i.test(state))add('playground','rule')
  const skipAdvice=/緊急|至急|急いで|(?:検索|提案|おすすめ|外部通信)(?:は|を)?(?:不要|禁止|なし|しない)|no suggestions|offline/i.test(state)
  const opportunity=/繰り返[しす]|反復作業|毎回手|手作業|手戻り|出戻り|再発|手順不足|スキルがない|自動化したい|repetitive|manual workflow|MCP(?:サーバー?|アプリ| server| app).{0,18}(?:開発|作成|実装|構築)|(?:build|create).{0,12}mcp (?:server|app)|MCPB|フロントエンド|frontend design|ランディングページ|Cardputer|M5Stack/i.test(state)
  if(!skipAdvice && opportunity && ids.includes('marketplace-advisor'))add('marketplace-advisor','rule')

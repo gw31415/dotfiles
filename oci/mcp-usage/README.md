@@ -29,3 +29,7 @@ upstream は dotfiles の自動編集から除外する。OCI の Rex は一時�
 Mac の ~/.claude/skills は xcrun agent skills export --output-dir 一時ディレクトリ と照合し、既存の Apple 配布分のみ対象にする。ヘッダーのキー順の違いは無視。Claude のインストール済み公式プラグインは同じ配布元・スコープで更新する。dotfiles 目録で source がオブジェクトの項目は参照で、未導入なら勝手に導入しない。
 
 python3 oci/mcp-usage/market.py mcp で公式カタログを版固定して照合。検索語はローカルのみ。marketplace-advisor の手順で本文を審査し、提案とインストールを分離する。
+
+### Anthropic 公式プラグイン
+
+Claude Code の user スコープで mcp-server-dev@claude-plugins-official と playground@claude-plugins-official を Mac・OCI に導入。共有 MCP の対象は build-mcp-server と playground のみ。外部プラグイン本体は Git に複製しない。週次更新時は公式配布元、追加権限、依存、実行ファイルを点検し、同じ配布元から claude plugin update で更新する。OCI で python3 -B oci/mcp-usage/official.py を実行し、正本の Git blob と全資料が一致したら official.json のみ更新コミット。更新前後で内容が異なる場合は差分を審査する。配信は Git の版に対応する SHA-256 一致時のみ。更新後は skills_list と skills_read_resource で両方を検証する。
