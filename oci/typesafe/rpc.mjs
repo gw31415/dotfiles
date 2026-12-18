@@ -1,3 +1,4 @@
+import {record} from '../mcp-usage/observations.mjs'
 import {catalog,resolve} from './skills.mjs'
 import {decide} from './jev.mjs'
 import assert from 'node:assert/strict'
@@ -27,6 +28,9 @@ if(import.meta.main){
  try{
   let s=''
   for await(const chunk of process.stdin.setEncoding('utf8'))s+=chunk
-  console.log(JSON.stringify(await run(process.argv[2],JSON.parse(s||'{}'))))
+  const method=process.argv[2], args=JSON.parse(s||'{}')
+  const result=await run(method,args)
+  record(method,args,result)
+  console.log(JSON.stringify(result))
  }catch{process.exitCode=1}
 }

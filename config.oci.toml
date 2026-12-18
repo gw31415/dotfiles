@@ -431,6 +431,11 @@ dir = "{{ env.HOME }}/.config/mise"
 run = "sh oci/mcp-portal/sync.sh"
 
 # 溜めた MCP ポータルのログから、直接と Code Mode の使い分けの要約を JSON で出す。`mise run mcp:usage 14` で 14 日分。
+[tasks."mcp:review"]
+description = "Review MCP usage and improvement candidates"
+dir = "{{ env.HOME }}/.config/mise"
+run = "node oci/mcp-usage/usage.mjs review"
+
 [tasks."mcp:usage"]
 description = "Summarize how Claude used the MCP portal (direct vs Code Mode)"
 dir = "{{ env.HOME }}/.config/mise"
