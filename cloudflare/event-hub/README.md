@@ -119,7 +119,7 @@ deploy などで Durable Object が作り直されても、60 秒ごとの alarm
 ハブ自身宛ての `hub.canary` を 1 時間ごとに流し、署名の確認まで通るかを見るほか、次を異常とする:
 alarm の停止、30 分を超える配信の失敗、1 時間を超える未配信、上限に当たった日、
 `dots-design-check` の `routine.run.finished` が 03:00-04:30 (JST) に来ない日 (12/17 から)、
-一度できた dots の `design.instructions.updated` の購読が無くなったとき。
+一度できた dots の `design.instructions.updated` または `tasks.available` の購読が無くなったとき。
 
 ## 動かす
 

@@ -293,6 +293,6 @@ export const config: HubConfig = {
   ],
   expectedSubscriptions: [
     { principal: "dots", name: "design.instructions.updated" },
-    { principal: "dots", name: "dots.task.requested" },
+    { principal: "dots", name: "tasks.available" },
   ],
 };
