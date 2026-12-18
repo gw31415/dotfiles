@@ -22,3 +22,20 @@ class Market(unittest.TestCase):
             for op in ("update","retire","auto","protected"):
                 with self.assertRaisesRegex(ValueError,"upstream only"):
                     plan(op,name,{},move=op in ("auto","protected"))
+
+    def test_cooldown(self):
+        from market import recent
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        with TemporaryDirectory() as tmp:
+            d=Path(tmp)
+            f=d/'demo.sample'
+            f.touch()
+            now=f.stat().st_mtime
+            self.assertTrue(recent(d,'demo/sample',now))
+            self.assertFalse(recent(d,'demo/sample',now+30*86400))
+            (d/'demo.sample.declined').touch()
+            self.assertTrue(recent(d,'demo/sample',now+60*86400))
+            self.assertFalse(recent(d,'demo/other',now))
+            with self.assertRaises(ValueError):
+                recent(d,'../demo',now)

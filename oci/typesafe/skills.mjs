@@ -130,8 +130,12 @@ export async function resolve({state,required=[],allowTypeSafe=false},c=catalog(
   sources.get(name).add(source)
  }
  for(const n of required)add(n,'required')
+ const skipAdvice=/緊急|至急|急いで|(?:検索|提案|おすすめ|外部通信)(?:は|を)?(?:不要|禁止|なし|しない)|no suggestions|offline/i.test(state)
+ const opportunity=/繰り返[しす]|反復作業|毎回手|手作業|手戻り|出戻り|再発|手順不足|スキルがない|自動化したい|repetitive|manual workflow|MCP(?:サーバー?|アプリ| server| app).{0,18}(?:開発|作成|実装|構築)|(?:build|create).{0,12}mcp (?:server|app)|MCPB|フロントエンド|frontend design|ランディングページ|Cardputer|M5Stack/i.test(state)
+ if(!skipAdvice && opportunity && ids.includes('marketplace-advisor'))add('marketplace-advisor','rule')
  // Local literal triggers keep new procedures usable without sharing descriptions.
  for(const {frontmatter:f,uri} of c.skills){
+  if(skipAdvice && f.name==='marketplace-advisor')continue
   const terms=c.files.get(uri)?.match(/^<!-- mcp-triggers: (.+) -->$/m)?.[1]
   if(typeof terms==='string' && terms.split('|').slice(0,8).some(t=>t.trim().length>=4 && state.toLowerCase().includes(t.trim().toLowerCase())))add(f.name,'rule')
  }

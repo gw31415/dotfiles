@@ -3,7 +3,9 @@ import base64
 import json
 import re
 import subprocess
-import sys
+import time
+import argparse
+from pathlib import Path
 
 REPO = "anthropics/claude-plugins-official"
 ALIASES = {
@@ -58,7 +60,16 @@ def clean_manifest(data, name):
     return data.get("name")==name and not set(data)-allowed and (data.get("author") or {}).get("name")=="Anthropic"
 
 
-def main(query):
+def recent(directory, key, now):
+    if not re.fullmatch("[a-z0-9-]+/[a-zA-Z0-9_-]+",key):
+        raise ValueError("invalid candidate")
+    path = directory / key.replace("/",".")
+    if path.with_suffix(path.suffix+".declined").exists():
+        return True
+    return path.exists() and now-path.stat().st_mtime < 30*86400
+
+
+def main(query,suggest=False,directory=None):
     sha = api("commits/HEAD")["sha"]
     catalog = api("contents/.claude-plugin/marketplace.json?ref="+sha)
     plugins = json.loads(base64.b64decode(catalog["content"]))["plugins"]
@@ -74,8 +85,27 @@ def main(query):
         if clean_manifest(data,name):
             verified.add(name)
     candidates = [c for c in candidates if c["plugin"] in verified]
+    if suggest:
+        candidates = [c for c in candidates if not recent(directory,c["plugin"]+"/"+c["skill"],time.time())]
     print(json.dumps(dict(revision=sha,total=len(candidates),candidates=candidates[:10]),indent=2))
 
 
 if __name__ == "__main__":
-    main(" ".join(sys.argv[1:]))
+    parser = argparse.ArgumentParser()
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--suggest",action="store_true")
+    mode.add_argument("--shown")
+    mode.add_argument("--declined")
+    parser.add_argument("query",nargs="*")
+    args = parser.parse_args()
+    directory = Path.home()/".local/state/mcp-usage/suggestions"
+    if args.declined:
+        recent(directory,args.declined,time.time())
+        directory.mkdir(parents=True,mode=0o700,exist_ok=True)
+        (directory / (args.declined.replace("/",".")+".declined")).touch(mode=0o600)
+    elif args.shown:
+        if not recent(directory,args.shown,time.time()):
+            directory.mkdir(parents=True,mode=0o700,exist_ok=True)
+            (directory / args.shown.replace("/",".")).touch(mode=0o600)
+    else:
+        main(" ".join(args.query),args.suggest,directory)

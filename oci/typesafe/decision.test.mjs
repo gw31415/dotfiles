@@ -146,3 +146,9 @@ test('待ち時間の指定がない過負荷はバックオフ秒数を使う',
   async()=>new Response('',{status:529}),()=>assert.fail('must not wait'),()=>400
  ),{retryAfterMs:500})
 })
+test('通常作業の提案は反復や適合する用途に限り急ぎと辞退を尊重する',async()=>{
+ for(const [state,expected] of [['MCPサーバーを実装',true],['手作業の繰り返し',true],['フロントエンドの制作',true],['至急、再発に対応',false],['提案不要、MCPサーバーを構築',false],['進捗報告',false]]){
+  const r=await resolve({state},c)
+  assert.equal(r.matches.some(m=>m.name==='marketplace-advisor'),expected,state)
+ }
+})
