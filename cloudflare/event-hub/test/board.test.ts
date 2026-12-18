@@ -90,3 +90,18 @@ test("失効は1回だけ、取消と実行中は集計対象外、自己採点�
  assert.equal(b.evaluation.report(c.now(),"reviewer").rows.length,0)
  assert.equal(b.evaluation.report(c.now(),"one").rows[0]!.expired,1)
 })
+
+test("種類は評価にだけ使い、同じ能力の取得順や再送を変えない",()=>{
+ const c=clock(),b=new Board(memorySql(),c.now)
+ const a=b.submit("caller",{...input,title:"不具合の修正"})
+ const t={...input,key:"second",category:"research"}
+ const z=b.submit("caller",t)
+ assert.deepEqual(z,b.submit("caller",t))
+ assert.throws(()=>b.submit("caller",{...input,key:"bad",category:"bad"}))
+ for(const task of [a,z]){
+  const pick=b.claim("one",["general"])!
+  assert.equal(pick.taskId,task.taskId)
+  b.finish("one",{requestId:pick.requestId,result:"done",summary:"ok"})
+ }
+ assert.deepEqual(b.evaluation.report(c.now(),null).rows.map(x=>x.category),["debugging","research"])
+})

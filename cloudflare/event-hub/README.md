@@ -209,3 +209,9 @@ capability と role（work / review）ごとに終了時点で直近7日 last7d 
 - 発行元は検証後に tasks_grade({taskId,passed}) で完了した成果を一度だけ採点できる。自己採点不可。同じ結果の再送は冪等。
 - graded 件のうち passed 件が合格。passPct は未採点なら null。競合解決案は別担当の明示した承認・却下で採点する。リリース成功率とは異なる。
 - 収集開始前の試行や旧指名イベントは含まない。少数標本や異なる種類の仕事を単純比較しない。担当選択には使わない。
+
+作業の種類 category は集計専用。tasks_submit で任意指定できる
+（implementation, debugging, refactor, testing, rebase, review, design, research, operations, writing, other）。
+省略時は reviewOf、次に題名の語句で分類する。分類できない場合と既存の記録は other。
+実行時間は meanDoneSeconds から確認できる。少数の合格例だけで適性を決めない。
+候補の絞り込み、通知、取得順には category も OpenUsage の残量も使わない。

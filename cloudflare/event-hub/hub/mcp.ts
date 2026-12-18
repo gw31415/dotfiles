@@ -1,3 +1,4 @@
+import {categories} from "./category.ts"
 // MCP の JSON-RPC (Streamable HTTP の 1 回の POST に 1 つのメッセージ)。セッションは持たない。
 // 旧来の initialize と 2026-07-28 の server/discover の両方に答え、Events の拡張を名乗る。
 import { ERR, RpcError, type Hub } from "./core.ts";
@@ -19,7 +20,7 @@ const id={type:"string",description:"tasks_submit の taskId"}
 const rid={type:"string",description:"取得時の requestId。この試行だけに有効"}
 const defs:Record<string,[string,Record<string,unknown>,string[]]>={
   tasks_grade:["依頼元が検証した成果の合否を1回記録。自己採点不可。",{taskId:id,passed:{type:"boolean"}},["taskId","passed"]],
-  tasks_submit:["担当を指定せず作業を登録。同じ key と内容は同じ受付を返す。reviewOf は先行作業者を除外。",{key:{type:"string"},title:{type:"string",maxLength:80},body:{type:"string",maxLength:4000},capability:{type:"string"},reviewOf:id},["key","title","body"]],
+  tasks_submit:["担当を指定せず作業を登録。同じ key と内容は同じ受付を返す。reviewOf は先行作業者を除外。",{key:{type:"string"},title:{type:"string",maxLength:80},body:{type:"string",maxLength:4000},capability:{type:"string"},category:{type:"string",enum:categories,description:"評価用の作業種別。担当選択には使わない"},reviewOf:id},["key","title","body"]],
   tasks_status:["自分が登録したタスクの状態と結果を見る。",{taskId:id},["taskId"]],
   tasks_cancel:["未完了タスクの受付と結果反映を停止。実行中の処理自体は停止できない。",{taskId:id},["taskId"]],
   tasks_claim:["空きがある場合だけ、対応できる作業を1件取得。既定 general。作業中は5分以内に更新し、最後に tasks_finish。",{model:{type:"string",maxLength:100},capabilities:{type:"array",items:{type:"string"}}},[]],

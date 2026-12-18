@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+cd "$HOME/.config/mise/oci/openusage"
+sh install.sh
+exec node usage.mjs

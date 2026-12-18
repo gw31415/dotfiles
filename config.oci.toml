@@ -316,6 +316,19 @@ description = "Every hour: the MCP portal's call logs"
 on_calendar = "*-*-* *:17:00"
 unit = "mcp-usage"
 
+[bootstrap.linux.systemd.units.openusage]
+description = "Collect OpenUsage balances"
+exec_start = "{{ env.HOME }}/.config/mise/oci/openusage/run"
+environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
+working_directory = "{{ env.HOME }}"
+start = false
+wanted_by = []
+
+[bootstrap.linux.systemd.units.openusage-timer]
+description = "Refresh OpenUsage every 15 minutes"
+on_calendar = "*-*-* *:02,17,32,47:00"
+unit = "openusage"
+
 # 定期ジョブの失敗 (各 repo の job-failure イシュー) を 15 分ごとに Codex (gpt-6.3-astra、reasoning effort low) に
 # 調べさせ、結果をイシューにコメントする (dotops job-failure-dispatch。automation/internal/jobfailure/dispatch.go の先頭、
 # dotfiles:job-failures スキル)。OCI の Claude Code は使わない (2026-12-15 Ama)。

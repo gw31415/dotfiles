@@ -378,6 +378,7 @@ func main() {
 		switch {
 		case *accessTeam != "" && *accessAud != "":
 			ls.authorize = newAccessVerifier(*accessTeam, *accessAud).authorize
+                    ls.tools = append(ls.tools, openUsageTool())
 		case *accessTeam == "" && *accessAud == "":
 			ls.authorize = func(r *http.Request) (string, bool) { return "local " + r.RemoteAddr, true }
 		default:

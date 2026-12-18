@@ -1,3 +1,4 @@
+import {category} from "./category.ts"
 import {Evaluation} from "./evaluation.ts"
 import { randomHex } from "./webhook.ts";
 import type { SqlLike } from "./core.ts";
@@ -53,7 +54,8 @@ export class Board {
     const key=str(a.key,160), title=str(a.title,80), body=str(a.body,4000);
     const capability=str(a.capability??"general",80);
     const after=a.reviewOf===undefined?null:str(a.reviewOf,80)
-    const spec=JSON.stringify({title,body,capability,reviewOf:after})
+    const kind=category(title,a.category,!!after)
+    const spec=JSON.stringify({title,body,capability,reviewOf:after,category:a.category})
     const prior=this.q("SELECT * FROM task_board WHERE source=? AND idem=?",p,key)[0]
     if(prior) {
       if(prior.spec!==spec) throw Error("key reused with different task")
@@ -67,6 +69,7 @@ export class Board {
     }
     const id="task_"+randomHex(16)
     const task=this.view(this.q("INSERT INTO task_board(id,source,idem,spec,capability,avoid,created) VALUES (?,?,?,?,?,?,?) RETURNING *",id,p,key,spec,capability,avoid,this.now())[0])
+    this.evaluation.classify(id,kind)
     this.notice(capability)
     return task
   }
