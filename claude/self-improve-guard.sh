@@ -22,10 +22,12 @@ if [ "$mode" = project ] && [ -f claude/self-improve-guard.sh ] && [ -f .claude-
 fi
 
 if [ $# -eq 0 ]; then
+  before=HEAD
   at=":"
   files=$(git diff --cached --no-renames --name-only)
   body=$(git diff --cached --no-renames -U0 -- . ':(exclude)claude/lessons.md')
 else
+  before="$1^"
   at="$1:"
   files=$(git diff-tree --no-commit-id --no-renames --name-only -r "$1")
   body=$(git diff --no-renames -U0 "$1^" "$1" -- . ':(exclude)claude/lessons.md')
@@ -48,6 +50,18 @@ for f in $files; do
         fail "$f は self-improve で書き換えない" ;;
       claude/lessons.md) ;;
       claude/plugins/*/skills/*|oci/plugins/*/skills/*|pi/plugins/*/skills/*|macos/plugins/*/skills/*)
+        # 自動変更は親コミットですでに自動管理のもの、または印付き新規だけ。
+        case "$f" in
+          */skills/*/SKILL.md|*/skills/*/.auto-managed) skill_dir=${f%/*} ;;
+          *) fail "$f: 自動変更は本文だけ"; continue ;;
+        esac
+        case "${skill_dir#*/skills/}" in */*) fail "$f: nested path"; continue ;; esac
+        if git cat-file -e "$before:$skill_dir" 2>/dev/null; then
+          [ "$(git show "$before:$skill_dir/.auto-managed" 2>/dev/null || :)" = auto-v1 ] || fail "$skill_dir: 要確認"
+        fi
+        if git cat-file -e "${at}$skill_dir/SKILL.md" 2>/dev/null; then
+          [ "$(git show "${at}$skill_dir/.auto-managed" 2>/dev/null || :)" = auto-v1 ] || fail "$skill_dir: 自動管理の印がない"
+        fi
         # 目録にあるプラグインの中だけ (plugin.json がある)。新しいプラグインは目録の書き換えなので Ama に任せる。
         git cat-file -e "${at}${f%%/skills/*}/.claude-plugin/plugin.json" 2>/dev/null ||
           fail "$f は目録に無いプラグインの中 (新しいプラグインは作らない)" ;;

@@ -12,3 +12,12 @@ mise run mcp:review でも再集計できる。結果は ~/.local/state/mcp-usag
 候補の分類が同じでも目的が同じとは限らない。実際の手順や実装、参照元、障害時の用途を確認して、設定・自動化・ツール・テスト・手順の変更先を判断する。集計結果から直接コマンドを実行したり手順を消したりしない。
 
 テストは node --test oci/mcp-usage/*.test.mjs oci/typesafe/*.test.mjs 。日次処理は oci/typesafe の既存の npm ci --ignore-scripts 環境を使う。
+
+## AI による日次の見直し
+
+ChatGPT の定期タスク「MCPの自律改善」が日次レポートを読み、実装・参照・過去の変更を突き合わせる。集計とAIの実行は別。AIが停止しても収集は続く。
+dotfiles で python3 oci/mcp-usage/manage.py list を実行すると、基準コミットと区分が分かる。既存・ユーザー指定は protected。ユーザーが明示した場合だけ move NAME auto または move NAME protected で移す。区分はスキル直下の .auto-managed で記録し、移動しても URI は変えない。
+
+自動変更は apply BASE create|update|retire NAME を使う。BASE は list の40桁の base。新規と変更は標準入力に SKILL.md 全文を渡す。先頭は ---、name、description の順。任意の metadata 内の mcp-triggers に縦棒区切りで具体的な語句を指定できる（各4文字以上、先頭8個、正規表現不可）。既存への変更は必ず親コミットの区分で判定する。保護対象の提案はチャットで差分を示し、承認後に通常の手動コミットで反映する。付属資料や他の手順から参照がある廃止は個別審査に回す。復旧には該当コミットの git revert を使う。
+
+テストは oci/mcp-usage で python3 -B -m unittest test_manage を実行する。ローカルの一時 origin だけに push する。
