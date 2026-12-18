@@ -6,6 +6,11 @@
   },
   "plugins": [
     {
+      "name": "ama-skills",
+      "description": "作業に応じて共有スキルの原本を取得する",
+      "source": "./claude/plugins/ama-skills"
+    },
+    {
       "name": "dotfiles",
       "source": "./claude/plugins/dotfiles",
       "description": "dotfiles リポジトリ自体の運用（マシンの設定を宣言して当てる手順、スキルの置き場所と配り方、別の環境への入り方）"

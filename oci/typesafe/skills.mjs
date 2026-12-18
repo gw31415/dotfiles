@@ -8,7 +8,8 @@ const git=(...args)=>execFileSync('git',args,{cwd:new URL('../../',import.meta.u
 export function catalog(){
  const revision=git('rev-parse','HEAD').trim()
  const roots=JSON.parse(git('show',revision+':.claude-plugin/marketplace.json')).plugins
-  .filter(p=>typeof p.source==='string').map(p=>p.source.replace(/^\.\//,'')+'/skills/')
+  // Claude の取得入口を取得先に含めない。
+  .filter(p=>p.name!=='ama-skills'&&typeof p.source==='string').map(p=>p.source.replace(/^\.\//,'')+'/skills/')
  const files=new Map(),entries=new Map()
  for(const line of git('ls-tree','-r',revision,'--',...roots).split('\n')){
   const m=line.match(/^100(?:644|755) blob ([a-f0-9]+)\t(.+)$/)
