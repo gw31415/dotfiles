@@ -10,33 +10,33 @@ function temp(t) {
  t.after(()=>rmSync(d,{recursive:true,force:true}))
  return d
 }
-test('重複、失敗時の引継ぎ、完了の再読込',async t=>{
+test('担当未指定、応答喪失から同じキーで復元、第三の担当、結果の再読込',async t=>{
  const root=temp(t),sent=[]
  const call=async(n,a)=>{
-  if(n==='events_publish') {
-   sent.push(a.to)
-   return {requestId:'req_0000000'+sent.length}
+  assert(!('to' in a || 'agents' in a))
+  if(n==='tasks_submit') {
+   sent.push(a.key)
+   if(sent.length===1) throw Error('lost')
+   assert.equal(a.key,sent[0])
+   return {taskId:'one',state:'waiting'}
   }
-  return {state:sent.length===1?'failed':'done',result:{requestId:a.requestId,result:'done'}}
- }
- const next=()=>step('k',{title:'test',body:'fixture'},call,root)
- for(let i=0;i<3;i++)assert.equal(await next(),null)
- assert.equal((await next()).state,'done')
- assert.equal((await next()).state,'done')
- assert.deepEqual(sent,['gpt','glm'])
-})
-test('発行後に切断しても同じ受付を復元',async t=>{
- const root=temp(t)
- let data
- const call=async(n,a)=>{
-  if(n==='events_publish'){assert(!data);data=a.data;throw Error('lost')}
-  if(n==='events_recent')return {events:[{source:'portal',to:'gpt',data:{...data,requestId:'req_12345678'}}]}
-  return {state:'working'}
+  assert.equal(n,'tasks_status')
+  return {taskId:'one',agent:'third',requestId:'req_x',state:'done',data:{requestId:'req_x',result:'done'}}
  }
  const next=()=>step('k',{title:'test',body:'fixture'},call,root)
  await assert.rejects(next,/lost/)
  assert.equal(await next(),null)
- assert.equal(await next(),null)
+ assert.equal((await next()).agent,'third')
+ assert.equal((await next()).state,'done')
+ assert.equal(sent.length,2)
+})
+test('レビューは担当名でなく元の案件を指定',async t=>{
+ await step('r',{title:'check',body:'fixture',reviewOf:'one',capability:'oci-git'},async(n,a)=>{
+   assert.equal(a.reviewOf,'one')
+   assert.equal(a.capability,'oci-git')
+   assert(!('to' in a))
+   return {taskId:'two',state:'waiting'}
+ },temp(t))
 })
 for(const [i,path] of ['internal/gui/gui.go','macSKK/State.swift'].entries())test('実際の三者競合 '+path,t=>{
  const cwd=temp(t)
