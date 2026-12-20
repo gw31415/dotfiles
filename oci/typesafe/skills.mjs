@@ -87,7 +87,7 @@ const rules=[
  [/musicbrainz|beets|音楽タグ|音声タグ/i,'beets'],
  [/(初回|初めて|初期設定).*(CLI|コマンド)|(CLI|コマンド).*(初回|初めて|初期設定)/i,'host-cli-first-run'],
  [/依存.*追加|パッケージ.*導入|npm (i|install) /i,'mekiki-gate'],
- [/スキル.*(追加|登録|作成|移行|更新|統合|一元化)/,'publish-skill'],
+ [/スキル(?:化|.*(?:追加|登録|作成|移行|更新|統合|一元化|一本化|保存|にして|にする|を作って))/,'publish-skill'],
  [/MCP.*(ポータル|portal)/i,'mcp-portal'],
  [/Hue|エアコン|シーリングライト/i,'home'],
  [/MotionScript/i,'motionscript'],

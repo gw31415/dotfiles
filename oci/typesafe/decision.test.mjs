@@ -152,3 +152,10 @@ test('通常作業の提案は反復や適合する用途に限り急ぎと辞�
   assert.equal(r.matches.some(m=>m.name==='marketplace-advisor'),expected,state)
  }
 })
+
+test('スキル化の依頼では外部判定なしでも共有手順を選ぶ',async()=>{
+ for(const state of ['今回の方法をスキル化してください','スキルにして','スキルを保存して','スキルをOCIに一本化']){
+  const r=await resolve({state,allowTypeSafe:false,required:[]},c)
+  assert(r.matches.some(m=>m.name==='publish-skill'),state)
+ }
+})

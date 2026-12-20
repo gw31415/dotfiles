@@ -1,11 +1,15 @@
 ---
 name: publish-skill
-description: gw31415 のスキルを作る・保存する・直す・移す・claude.ai や Claude Code に入れるときに、propose_skills・zip・skill-creator より先に読む。「スキルにして」「スキルを保存して」「claude.ai に入れて」「他人のスキルを追加して」で使う。
+description: gw31415 のスキルを作る・保存する・直す・移す・claude.ai や Claude Code に入れるときに、propose_skills・zip・skill-creator より先に読む。「スキル化して」「スキルにして」「スキルを保存して」「claude.ai に入れて」「他人のスキルを追加して」で使う。
 ---
 
 # スキルは dotfiles の目録で配る
 
 使うスキルは、自作も他人のものも、dotfiles の `.claude-plugin/marketplace.json`（マーケットプレイス名 dotfiles）に全部書く。公開、クライアントへの導入、更新確認はそれぞれ別の操作。zip のアップロードや `propose_skills` のカード、ローカルへの手置きは使わない。
+
+「スキル化して」の既定はこの目録を正本とする OCI 共有。最初に共有目録で同名・同用途の既存項目を確認する。ChatGPT 個人版など別のコピーは明示依頼時だけ作る。共有経路に障害があっても個人版で代替しない。
+
+OCI への登録後は skills_list で対象と版を確認し、本文と必要な全付属ファイルを同じ版で読み戻す。ファイル名・サイズ・ハッシュを正本と照合する。配信対象外の拡張子があれば配布形式を直して再確認する。取得できるまで共有済みと報告しない。
 
 ## 置き場所
 
