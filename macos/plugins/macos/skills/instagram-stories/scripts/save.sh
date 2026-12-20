@@ -1,3 +1,5 @@
+#!/bin/sh
+exec python3 - "$@" <<'PYTHON'
 """Save exact Instagram story IDs from a local Safari WebArchive."""
 import json
 import os
@@ -95,7 +97,7 @@ def save(records, key, dest):
 
 def main():
     if len(sys.argv) < 3 or not all(re.fullmatch("[0-9]+=[0-9]+", a) for a in sys.argv[2:]):
-        sys.exit("Usage: save.py story.webarchive 01=ID [02=ID ...]")
+        sys.exit("Usage: save.sh story.webarchive 01=ID [02=ID ...]")
     records = list(read_archive(sys.argv[1]))
     folder = Path.home() / "Downloads" / "Instagram"
     folder.mkdir(parents=True, exist_ok=True)
@@ -108,3 +110,4 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+PYTHON
