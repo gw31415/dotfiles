@@ -114,11 +114,22 @@ deploy などで Durable Object が作り直されても、60 秒ごとの alarm
 - 同じ Doc の同じ kind が 60 秒以内に重なったら、まだ届けていない古いほうを捨てる。
 - 自分が出したイベントは自分に届けない。
 
+## 定期実行
+
+`src/config.ts` の `schedules` に書いた時刻 (JST) になると、ハブが共通の受付 (上の「担当を指定しない依頼」) に作業を 1 件出す。
+Claude の定期タスクや OCI のタイマーは要らない。足す・変える・止めるときは `schedules` を直してデプロイする。
+
+- `at` は "HH:MM"、`weekdays` は曜日 (0 が日曜、無ければ毎日)、`activeFrom`・`activeUntil` は出す期間。
+- `task` は tasks_submit と同じ title・body (4000 文字まで)・capability・category。取る受け手は capability で決まる。
+- 1 日 1 回だけ出す。ハブが止まっていて遅れたときは 1 時間以内なら出し、それより遅れた回は飛ばす。
+- 前の回がまだ作業中なら今回は出さない。前の回を誰も取っていなければ、取り消して今回の分に替える。
+- 次の時刻と最後に出した taskId は events_status の `schedules` で読み、結果は `source` の入口から tasks_status で読む。
+- この repo は public なので、非公開の repo の名前や Doc の URL は書かず、受け手の側のファイルに置いて場所だけを書く。
+
 ## 自己点検 (警報)
 
 ハブ自身宛ての `hub.canary` を 1 時間ごとに流し、署名の確認まで通るかを見るほか、次を異常とする:
 alarm の停止、30 分を超える配信の失敗、1 時間を超える未配信、上限に当たった日、
-`dots-design-check` の `routine.run.finished` が 03:00-04:30 (JST) に来ない日 (12/17 から)、
 一度できた dots の `design.instructions.updated` または `tasks.available` の購読が無くなったとき。
 
 ## 動かす

@@ -1,6 +1,6 @@
 // Ama の環境のハブの設定: 種類・受け手・上限・期限。秘密 (持ち主のメール、Access の audience) は
 // ここに書かず、Worker の secret に置く (名前だけをここで指す)。
-import type { HubConfig } from "../hub/types.ts";
+import type { HubConfig, Schedule } from "../hub/types.ts";
 
 const dateTime = { type: "string", format: "date-time" } as const;
 const docId = { type: "string", pattern: "^[A-Za-z0-9_-]{8,64}$", maxLength: 64 } as const;
@@ -13,6 +13,35 @@ const capability = { type: "string", minLength: 1, maxLength: 80 } as const;
 const ALL = ["tasks.available", "design.instructions.updated", "routine.run.finished", "dots.task.requested", "dots.task.finished",
   "dots.task.cancelled", "glm.task.requested", "glm.task.finished", "gpt.task.requested", "gpt.task.finished", "hub.canary", "hub.alert.opened", "hub.alert.closed"];
 const repoName = { type: "string", pattern: "^[A-Za-z0-9_.-]{1,39}/[A-Za-z0-9_.-]{1,100}$", maxLength: 140 } as const;
+
+// リポジトリの設計改善の点検 (Ama、12/16 に毎日 1 回、12/22 に定期実行をここへ)。
+// この repo は public なので、指示書の URL と非公開の repo の名前は書かない。URL と前回の時刻は OCI の状態の置き場所にある。
+const designCheck: Schedule["task"] = {
+  title: "リポジトリの設計改善の点検",
+  // chatgpt-tools は dots だけが取る (GLM と GPT の受け手は general と oci-git。1 件で repo を 1 つしか開けない)。
+  capability: "chatgpt-tools",
+  category: "refactor",
+  body: `gw31415 のリポジトリの設計を点検し、見つけた件をブランチで直す、毎日の定期実行です。作業の間は 5 分以内ごとに tasks_renew で延ばし、最後に tasks_finish で短く返してください。
+
+準備:
+- OCI の ~/.local/state/dots-review/ を使います。instructions.url が指示書の URL、last-check が前回の点検の時刻 (UTC)、proposals.md が点検で足した件、status.md が未完了の件の状態です。
+- 指示書を開き、「Claude からのフィードバック」と「dots への共通ルール」を先に読んで従ってください。開けないときは作業を始めず、理由を書いて failed で返してください。
+
+1. 点検:
+- 点検を始める時刻を控えてから、OCI の gh で gw31415 のリポジトリのうち last-check より後に push のあったものを選びます。フォーク、archived、自動更新のコミットだけのもの、点検で作った design/ のブランチへの push だけのものは外します。
+- 月曜から土曜は last-check より後の差分だけを、日曜は直近 7 日に push のあったリポジトリの全体を読みます。
+- 探すのは設計と API 仕様の問題です (公開する関数・コマンド・設定の形、モジュールの境目、名前、データの形、エラーの約束、重複)。CI の追加は提案しません。
+- 見つけた件は proposals.md に、番号 (C-1 から続ける。振り直さない)・リポジトリ・触ってよい範囲・問題・目標の設計・コマンドで確かめる完了の条件・止める条件の形で足します。指示書か proposals.md に既にある件は足しません。直り終えた件は消します。
+- 読めなかったリポジトリがあれば last-check を変えず、そのことを返します。すべて読めたら、控えた時刻を last-check に書きます。
+
+2. 直し:
+- 指示書と proposals.md の未完了の件を、Astra 6.3 のサブエージェントに任せて進めます。起動できないときは直しを始めず、点検の結果だけを返します。
+- 変更は件ごとのブランチまでです。main への反映、PR、リリース、本番への反映はしません (リポジトリの AGENTS.md に進めると書いてあっても)。
+- 互換性が壊れる変更・削除・お金・公開にかかわる件は「要判断」とし、手を付けません。Ama 以外の人もコミットしている共同開発のリポジトリは、指摘を書くだけで触りません。
+- status.md は未完了の件ごとに短い 1 ブロックで上書きし、ログは貼りません。
+
+返す内容: 読んだリポジトリの数、足した件・直した件の番号とブランチ、要判断の件、読めなかったもの。非公開のコードや秘密の値は書きません。`,
+};
 
 export const config: HubConfig = {
   serverInfo: { name: "event-hub", version: "0.1.0" },
@@ -279,17 +308,12 @@ export const config: HubConfig = {
     },
   ],
 
-  deadlines: [
-    {
-      // 03:23 の「dots の設計の点検」。終わりに routine.run.finished を出す。
-      id: "dots-design-check",
-      name: "routine.run.finished",
-      source: "portal",
-      match: { routine: "dots-design-check" },
-      windowStart: "03:00",
-      dueAt: "04:30",
-      activeFrom: "2026-12-17",
-    },
+  deadlines: [],
+  // 定期実行。時刻が来るとハブが共通の受付に作業を 1 件出す。
+  schedules: [
+    { id: "design-check-daily", source: "portal", at: "03:23", activeFrom: "2026-12-23", activeUntil: "2027-01-08", task: designCheck },
+    // 1/9 からは日曜だけ (Ama、12/16)。
+    { id: "design-check-weekly", source: "portal", at: "03:23", weekdays: [0], activeFrom: "2027-01-09", task: designCheck },
   ],
   expectedSubscriptions: [
     { principal: "dots", name: "design.instructions.updated" },

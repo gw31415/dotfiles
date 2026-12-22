@@ -2,7 +2,7 @@
 // 受け手・出し手・種類・上限は HubConfig から受け取り、ここには環境に依存する値を置かない。
 import { assertSchema, canonicalJson, validate } from "./schema.ts";
 import { checkCallbackUrl, constantTimeEqual, parseSecret, randomHex, sha256Hex, sign, verifySignature } from "./webhook.ts";
-import type { EventType, HubConfig, Principal } from "./types.ts";
+import type { EventType, HubConfig, Principal, Schedule } from "./types.ts";
 
 export interface SqlLike {
   exec(query: string, ...bindings: unknown[]): { toArray(): Record<string, unknown>[] };
@@ -53,6 +53,9 @@ export interface Health {
 
 const iso = (ms: number) => new Date(ms).toISOString();
 const MIN = 60_000;
+const DAY = 24 * 60 * MIN;
+/** 定期実行の時刻を過ぎてからでも出す長さ。これより遅れた回は飛ばす (設定を足した日に、過ぎた時刻の分を出さない)。 */
+const SCHEDULE_GRACE_MS = 60 * MIN;
 
 import {Board} from "./board.ts";
 export class Hub {
@@ -80,6 +83,13 @@ export class Hub {
     this.types = new Map(config.eventTypes.map((t) => [t.name, t]));
     this.principals = new Map(config.principals.map((p) => [p.name, p]));
     for (const t of config.eventTypes) { assertSchema(t.inputSchema, `${t.name}.input`); assertSchema(t.payloadSchema, `${t.name}.payload`); }
+    const ids = new Set<string>();
+    for (const s of config.schedules ?? []) {
+      if (ids.has(s.id)) throw new Error(`schedule ${s.id}: duplicate id`);
+      ids.add(s.id);
+      if (!this.principals.has(s.source)) throw new Error(`schedule ${s.id}: unknown source ${s.source}`);
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(s.at)) throw new Error(`schedule ${s.id}: invalid time ${s.at}`);
+    }
     this.init();
 
     this.board=new Board(sql,this.now,capability=>{
@@ -592,14 +602,57 @@ export class Hub {
   /** 次に alarm を張る時刻 (無ければ null)。 */
   nextDue(): number | null {
     const normal=this.q<{ t: number | null }>(`SELECT MIN(next_at) AS t FROM subs WHERE next_at IS NOT NULL`)[0]?.t ?? null;
-    const due=this.board.due()
-    return due===null?normal:normal===null?due:Math.min(normal,due)
+    const all = [normal, this.board.due(), this.nextSchedule()].filter((t): t is number => t !== null);
+    return all.length ? Math.min(...all) : null;
+  }
+
+  // ---- 定期実行 ----
+  private scheduledOn(s: Schedule, day: string): boolean {
+    if (s.activeFrom && day < s.activeFrom) return false;
+    if (s.activeUntil && day > s.activeUntil) return false;
+    return !s.weekdays || s.weekdays.includes(new Date(`${day}T00:00:00Z`).getUTCDay());
+  }
+  /** まだ済んでいない回のうち、いちばん早い時刻 (最長で 7 日先まで)。遅れすぎた回は数えない。 */
+  private nextRun(s: Schedule): { day: string; at: number } | null {
+    const now = this.now(), last = this.meta(`schedule_day:${s.id}`) ?? "";
+    for (let i = -1; i <= 7; i++) {
+      const day = this.day(now + i * DAY), at = this.localTime(day, s.at);
+      if (day > last && this.scheduledOn(s, day) && now - at < SCHEDULE_GRACE_MS) return { day, at };
+    }
+    return null;
+  }
+  private nextSchedule(): number | null {
+    const times = (this.config.schedules ?? []).map((s) => this.nextRun(s)?.at).filter((t): t is number => t !== undefined);
+    return times.length ? Math.min(...times) : null;
+  }
+  /**
+   * 時刻の来た定期実行を 1 回ずつ出す。前の回がまだ作業中なら今回は飛ばす。前の回を誰も取っていなければ
+   * 取り消して今回の分に替える (溜めない)。
+   */
+  private runSchedules() {
+    for (const s of this.config.schedules ?? []) {
+      const run = this.nextRun(s);
+      if (!run || run.at > this.now()) continue;
+      this.setMeta(`schedule_day:${s.id}`, run.day);
+      const prev = this.scheduleTask(s);
+      if (prev?.state === "working") continue;
+      if (prev?.state === "waiting") this.board.status(s.source, prev.taskId, true);
+      const { taskId } = this.board.submit(s.source, { ...s.task, key: `schedule:${s.id}:${run.day}` });
+      this.setMeta(`schedule_task:${s.id}`, taskId);
+    }
+  }
+  /** この定期実行が最後に出した作業。保存の期限で消えていれば null。 */
+  private scheduleTask(s: Schedule) {
+    const id = this.meta(`schedule_task:${s.id}`);
+    if (!id) return null;
+    try { return this.board.status(s.source, id); } catch { return null; }
   }
 
   // ---- 配信 ----
   async runDue(): Promise<number | null> {
     const now = this.now();
     this.board.expire()
+    this.runSchedules();
     this.setMeta("last_alarm", String(now));
     this.q(`DELETE FROM subs WHERE expires IS NOT NULL AND expires < ?`, now);
     this.prune();
@@ -845,6 +898,11 @@ export class Hub {
         refreshBefore: s.expires === null ? null : iso(s.expires), cursor: String(s.last_seq), ...this.deliveryStatus(s),
       })),
       alerts: this.q<{ key: string; since: number }>(`SELECT key, since FROM alerts`).map((a) => ({ alert: a.key, since: iso(a.since) })),
+      schedules: (this.config.schedules ?? []).filter((s) => all || s.source === p).map((s) => {
+        const next = this.nextRun(s);
+        return { id: s.id, at: s.at, next: next ? iso(next.at) : null, lastDay: this.meta(`schedule_day:${s.id}`),
+          taskId: this.meta(`schedule_task:${s.id}`) };
+      }),
       lastAlarm: this.meta("last_alarm") ? iso(Number(this.meta("last_alarm"))) : null,
       canary: { sent: this.meta("canary_sent") ? iso(Number(this.meta("canary_sent"))) : null, seen: this.meta("canary_seen") ? iso(Number(this.meta("canary_seen"))) : null },
       cursor: String(this.headSeq()),

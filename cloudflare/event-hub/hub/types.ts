@@ -78,6 +78,21 @@ export interface Deadline {
   activeFrom?: string;
 }
 
+/** 決まった時刻にハブが共通の受付へ出す作業。担当は空いた受け手が tasks_claim で取る。 */
+export interface Schedule {
+  id: string;
+  /** 出し手にする受け手の名前。この入口から tasks_status で読める。 */
+  source: string;
+  /** "HH:MM" (timeZoneOffsetMinutes の時刻)。 */
+  at: string;
+  /** 出す曜日 (0 が日曜)。無ければ毎日。 */
+  weekdays?: number[];
+  /** 出す最初の日と最後の日 (YYYY-MM-DD、同じ時刻帯)。 */
+  activeFrom?: string;
+  activeUntil?: string;
+  task: { title: string; body: string; capability?: string; category?: string };
+}
+
 export interface HubConfig {
   serverInfo: { name: string; version: string };
   instructions?: string;
@@ -102,6 +117,8 @@ export interface HubConfig {
   /** 確認の POST の結果を覚えておく長さ。 */
   verificationTtlMs: number;
   deadlines: Deadline[];
+  /** 定期実行。無ければ何も出さない。 */
+  schedules?: Schedule[];
   /** 一度できたら、消えたときに異常とする購読 (受け手と name の組)。 */
   expectedSubscriptions: { principal: string; name: string }[];
   /** 自己点検の目安。 */
