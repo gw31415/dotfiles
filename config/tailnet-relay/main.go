@@ -390,6 +390,7 @@ func main() {
 		case *accessTeam != "" && *accessAud != "":
 			ls.authorize = newAccessVerifier(*accessTeam, *accessAud).authorize
                     ls.tools = append(ls.tools, openUsageTool())
+			ls.tools = append(ls.tools, photoTools()...)
 			ls.skills = true
 			ls.tools = append(ls.tools, skillTools()...)
 		case *accessTeam == "" && *accessAud == "":

@@ -490,3 +490,13 @@ working_directory = "{{ env.HOME }}/.config/mise"
 environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:{{ env.HOME }}/.local/bin:/usr/local/bin:/usr/bin:/bin" }
 restart = "always"
 restart_sec = "15"
+
+[tasks."photos:prepare"]
+description = "Initialize the metadata-only photo search with no authorized items"
+run = """
+set -eu
+cd "$HOME/ghq/github.com/gw31415/iPhotoArchive"
+umask 077
+mkdir -p "$HOME/.local/share/iphotoarchive" "$HOME/.config/iphotoarchive"
+python3 -m iphoto.catalog init
+"""

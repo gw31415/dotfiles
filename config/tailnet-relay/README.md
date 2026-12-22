@@ -55,6 +55,7 @@ claude.ai のように tailnet に入っていないクライアントから、t
 | `rex` | `rex -S <server> <args...>` をそのまま実行 |
 | `ssh_exec` | 鍵なしの SSH (iwd-homectl など) で 1 コマンド実行 |
 | `tcp_check` | ポートが開いているかとバナー |
+| `photos_search` / `photos_status` | 写真メタデータの検索と状態 (読み取りのみ)。Access 付きの `-local` の入口にだけ出る。`~/ghq/github.com/gw31415/iPhotoArchive` で `python3 -m iphoto.search` を呼ぶ (契約は同リポジトリの `SEARCH.md`)。DB は `~/.local/share/iphotoarchive/search.sqlite`、許可リストは `~/.config/iphotoarchive/allow.json`。どれかが無ければ unconfigured |
 
 ## git に置かないもの (どれも `~/.config/tailnet-relay/`、0600)
 

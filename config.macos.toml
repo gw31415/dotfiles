@@ -583,3 +583,22 @@ keep_alive = true
 throttle_interval = 30
 stdout_path = "~/Library/Logs/chrome-mcp.log"
 stderr_path = "~/Library/Logs/chrome-mcp.log"
+
+[tasks."photos:prepare"]
+description = "Build private photo inventory and transfer tools without accessing the library"
+run = """
+set -eu
+cd "$HOME/ghq/github.com/gw31415/iPhotoArchive"
+command -v restic >/dev/null || brew install restic
+uv venv --allow-existing --python 3.14 .venv
+uv pip install --python .venv/bin/python playwright==1.66.1
+sh mac/build.sh
+"""
+
+[tasks."photos:install"]
+description = "Install the verified photo archive job using private per-machine settings"
+run = """
+set -eu
+cd "$HOME/ghq/github.com/gw31415/iPhotoArchive"
+exec sh mac/install.sh
+"""
