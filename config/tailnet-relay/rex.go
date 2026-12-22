@@ -19,7 +19,7 @@ import (
 func (r *relay) rexTool() tool {
 	return tool{
 		name:        "rex",
-		description: "Run the rex CLI against a Rex server on the tailnet: rex -S <server> <args...>. server is a host label from `rex hosts` (e.g. mac, oci) or a server address. Use args [\"--help\"] or [\"<command>\", \"--help\"] to read usage; common commands: run, capture, send, list, kill, cp, api call. Output is the CLI's stdout and stderr with the exit status.",
+		description: "Run the rex CLI against a Rex server on the tailnet: rex -S <server> <args...>. server is a host label from `rex hosts` (e.g. mac, oci) or a server address. Use args [\"--help\"] or [\"<command>\", \"--help\"] to read usage; new requires a managed label like rei-1a2b-build or claude-1a2b-build. Common commands: run, capture, send, list, kill, cp, api call. Output is the CLI's stdout and stderr with the exit status.",
 		schema: schema([]string{"server", "args"}, map[string]any{
 			"server": prop("string", "Host label (see `rex hosts` with server set to any host) or server address."),
 			"args":   map[string]any{"type": "array", "items": str, "description": "Arguments after `rex -S <server>`, one per item."},
@@ -102,6 +102,9 @@ func (r *relay) rex(ctx context.Context, a args) ([]content, error) {
 			return nil, errors.New("args must be a list of strings")
 		}
 		argv = append(argv, s)
+	}
+	if err := checkNewSession(argv[4:]); err != nil {
+		return nil, err
 	}
 	cmd, err := r.rexCmd(ctx, argv...)
 	if err != nil {

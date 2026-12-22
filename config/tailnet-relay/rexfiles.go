@@ -207,6 +207,11 @@ func (r *relay) rexExec(ctx context.Context, a args) ([]content, error) {
 		label = "rex-exec-" + randHex(8)
 	}
 	into := a.str("session")
+	if into == "" {
+		if err := checkSessionName(label); err != nil {
+			return nil, err
+		}
+	}
 	if err := r.ensureAwake(ctx, server); err != nil {
 		return nil, err
 	}
