@@ -26,3 +26,7 @@
 	# 受け継いだ GUI アプリ等では DOTNET_ROOT が無く起動に失敗するため、shim を直接呼ぶ。
 	# shim は mise exec 経由で DOTNET_ROOT を設定してから GCM を起動する。
 	helper = !~/.local/share/mise/shims/git-credential-manager
+[ghq]
+	root = ~/ghq
+[alias]
+	ghclone = "!f() { case \"$1\" in */*) ;; *) echo \"use owner/repo\" >&2; return 2;; esac; case \"$1\" in *..*|/*|*//*|*[!a-zA-Z0-9_./-]*|-*) return 2;; esac; test \"$#\" = 1 && test \"${1#*/}\" = \"${1##*/}\" && test -n \"${1##*/}\" || return 2; git clone -- \"https://github.com/$1.git\" \"$HOME/ghq/github.com/$1\"; }; f"
