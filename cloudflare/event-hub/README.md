@@ -121,11 +121,9 @@ Claude の定期タスクや OCI のタイマーは要らない。足す・変�
 
 - `at` は "HH:MM"、`weekdays` は曜日 (0 が日曜、無ければ毎日)、`activeFrom`・`activeUntil` は出す期間。
 - `task` は tasks_submit と同じ title・body (4000 文字まで)・capability・category。取る受け手は capability で決まる。
-- `then` を書くと、`task` が done で終わったときに続けて 1 件出す。本文の後ろに `task` の返事を付ける (4000 文字で切る)。
-  返事が `skipWhen` で始まるときは出さない。返事は別のモデルの言い分なので、`then` の本文で確かめる前の指摘として渡す。
 - 1 日 1 回だけ出す。ハブが止まっていて遅れたときは 1 時間以内なら出し、それより遅れた回は飛ばす。
 - 前の回がまだ作業中なら今回は出さない。前の回を誰も取っていなければ、取り消して今回の分に替える。
-- 次の時刻と最後に出した taskId・thenTaskId は events_status の `schedules` で読み、結果は `source` の入口から tasks_status で読む。
+- 次の時刻と最後に出した taskId は events_status の `schedules` で読み、結果は `source` の入口から tasks_status で読む。
 - この repo は public なので、非公開の repo の名前や Doc の URL は書かず、受け手の側のファイルに置いて場所だけを書く。
 
 ## 自己点検 (警報)
@@ -191,7 +189,7 @@ OCI の dev.mise.gpt-hub が Tunnel 経由で 127.0.0.1:8831 で受け取り、�
 GLM と同じキュー処理を使い、状態は ~/.local/state/gpt-hub に分ける。完了後の控えは30日間。1件ずつ実行し、3時間で打ち切る。
 毎回独立。必要な文脈は本文に含める。題80文字、本文と回答は各4000文字まで。
 
-GLM と GPT はどちらも title と body のみ。依頼文から作業先を抽出する処理はない。各モデルが必要に応じて open_repository を呼び、GitHub の作業先を一つ選ぶ。
+GLM と GPT はどちらも title と body のみ。依頼文から作業先を抽出する処理はない。各モデルが必要に応じて open_repository を呼び、GitHub の作業先を選ぶ (GLM は一つ、GPT は何件でも)。
 amas_search で Amas MCP のツール一覧とスキーマを取得し、amas_read で許可した参照操作を実行する。GLM は pi のカスタムツール、GPT は stdio MCP で同じ処理を使う。
 OAuth の登録・認可情報は OCI の ~/.config/amas-hub/ に所有者専用で保管する。認可後は oci/glm-hub で node portal.ts check により確認できる。
 GPT は専用 worktree 内で変更とテストを行い、受信側が変更を OCI の gpt/<受付番号の先頭8桁> にコミットする。自動 push はしない。
@@ -231,8 +229,9 @@ capability と role（work / review）ごとに終了時点で直近7日 last7d 
 
 ### GPT だけが取る依頼
 
-capability に `gpt` (GLM だけなら `glm`) を付けると、その受け手だけが取る。GPT には、読むだけの道具 recent_repositories
-(直近に push のあった Ama のリポジトリの一覧) と read_repository (手元の写しを最新にして場所を返す。何件でも) もある。
+capability に `gpt` (GLM だけなら `glm`) を付けると、その受け手だけが取る。GPT には recent_repositories
+(直近に push のあった Ama のリポジトリの一覧、非公開を含む) もあり、open_repository で何件でも開ける。変更は開いた
+リポジトリごとに OCI の gpt/<受付番号の先頭8桁> にコミットし、複数のときは内訳を返事の先頭に付ける。push はしない。
 
 ### 取得の追跡
 events_status の taskDeliveries と taskTrace は同じ主体の直近各40件。時刻は Unix ms。14日で削除する。

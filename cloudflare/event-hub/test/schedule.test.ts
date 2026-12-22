@@ -76,28 +76,30 @@ test("誤った設定は起動で断る", () => {
   assert.throws(() => makeHub({ schedules: [sched({ at: "3:23" })] }));
   assert.throws(() => makeHub({ schedules: [sched({ source: "nobody" })] }));
   assert.throws(() => makeHub({ schedules: [sched(), sched()] }));
+  assert.throws(() => makeHub({ schedules: [sched({ task: { title: "点検", body: "長".repeat(4001) } })] }));
 });
 
-test("終わった作業の返事を then に付けて 1 回だけ出す。指摘なしと失敗では出さない", async () => {
-  const then = { title: "直す", body: "結果:", capability: "fix", skipWhen: "なし" };
-  for (const [result, summary, want] of [["done", "A を直す", "結果:\n\nA を直す"], ["done", "なし\n読んだ: a", null], ["failed", "A", null], ["done", "長".repeat(4000), "long"]] as const) {
-    const { hub, clock } = makeHub({ schedules: [sched({ then })] });
-    clock.t = jst("2026-12-23T03:23");
-    await hub.runDue();
-    const t = claim(hub)!;
-    assert.equal(hub.board.claim("fixer", ["fix"]), null);
-    hub.board.finish("reader", { requestId: t.requestId, result, summary });
-    if (result === "done") assert.equal(hub.nextDue(), clock.t);
-    assert.notEqual(await hub.runDue(), clock.t); // 空回りしない
-    await hub.runDue();
-    const next = hub.board.claim("fixer", ["fix"]);
-    if (want === "long") assert.equal(next!.body.length, 4000);
-    else assert.equal(next?.body ?? null, want);
-    assert.equal(hub.board.claim("fixer2", ["fix"]), null);
-  }
+test("8 日以上先に始まる設定でも、初回の時刻が決まる", async () => {
+  const { hub, clock } = makeHub({ schedules: [sched({ weekdays: [0], activeFrom: "2027-01-20" })] });
+  clock.t = jst("2026-12-22T15:00");
+  assert.equal(await hub.runDue(), jst("2027-01-24T03:23"));
 });
 
-test("Ama の設定: 点検は GPT が毎日 (1/9 からは日曜だけ)、指摘があれば dots が直す", async () => {
+test("受付が途中で落ちても、やり直しで 1 件だけ出る", async () => {
+  const { hub, clock } = makeHub({ schedules: [sched()] });
+  clock.t = jst("2026-12-23T03:23");
+  const submit = hub.board.submit.bind(hub.board);
+  hub.board.submit = () => { throw new Error("down"); };
+  await assert.rejects(hub.runDue());
+  assert.equal(state(hub).lastDay, null);
+  hub.board.submit = submit;
+  await hub.runDue();
+  await hub.runDue();
+  assert.ok(claim(hub));
+  assert.equal(claim(hub), null);
+});
+
+test("Ama の設定: 設計改善は GPT が毎日、1/9 からは日曜だけ", async () => {
   let t = jst("2026-12-22T15:00");
   const hub = new Hub(memorySql(), config, { transport: fakeReceiver().transport, now: () => t });
   const next = () => hub.status("portal", true).schedules.map((s) => s.next).filter((x): x is string => !!x).sort()[0];
@@ -105,13 +107,8 @@ test("Ama の設定: 点検は GPT が毎日 (1/9 からは日曜だけ)、指�
   t = jst("2026-12-23T03:23");
   await hub.runDue();
   assert.equal(hub.board.claim("glm", ["general", "oci-git", "glm"]), null);
-  assert.equal(hub.board.claim("dots", ["chatgpt-tools"]), null);
-  const check = hub.board.claim("gpt", ["general", "oci-git", "gpt"])!;
-  hub.board.finish("gpt", { requestId: check.requestId, result: "done", summary: "指".repeat(2500) });
-  await hub.runDue();
-  const fix = hub.board.claim("dots", ["chatgpt-tools"])!;
-  assert.ok(fix.body.endsWith("指".repeat(2500)));
-  for (const b of [check.body, fix.body]) assert.ok(!/https?:/.test(b));
+  assert.equal(hub.board.claim("dots", ["chatgpt-tools", "general"]), null);
+  assert.ok(!/https?:/.test(hub.board.claim("gpt", ["general", "oci-git", "gpt"])!.body));
   t = jst("2027-01-08T04:30");
   assert.equal(next(), new Date(jst("2027-01-10T03:23")).toISOString());
 });

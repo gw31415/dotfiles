@@ -89,6 +89,7 @@ export class Hub {
       ids.add(s.id);
       if (!this.principals.has(s.source)) throw new Error(`schedule ${s.id}: unknown source ${s.source}`);
       if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(s.at)) throw new Error(`schedule ${s.id}: invalid time ${s.at}`);
+      if (!s.task.title.trim() || s.task.title.length > 80 || !s.task.body.trim() || s.task.body.length > 4000) throw new Error(`schedule ${s.id}: invalid task`);
     }
     this.init();
 
@@ -612,19 +613,18 @@ export class Hub {
     if (s.activeUntil && day > s.activeUntil) return false;
     return !s.weekdays || s.weekdays.includes(new Date(`${day}T00:00:00Z`).getUTCDay());
   }
-  /** まだ済んでいない回のうち、いちばん早い時刻 (最長で 7 日先まで)。遅れすぎた回は数えない。 */
+  /** まだ済んでいない回のうち、いちばん早い時刻。遅れすぎた回は数えない。 */
   private nextRun(s: Schedule): { day: string; at: number } | null {
     const now = this.now(), last = this.meta(`schedule_day:${s.id}`) ?? "";
-    for (let i = -1; i <= 7; i++) {
-      const day = this.day(now + i * DAY), at = this.localTime(day, s.at);
+    const yesterday = this.day(now - DAY), from = s.activeFrom && s.activeFrom > yesterday ? s.activeFrom : yesterday;
+    for (let i = 0; i <= 8; i++) {
+      const day = this.day(this.localTime(from, s.at) + i * DAY), at = this.localTime(day, s.at);
       if (day > last && this.scheduledOn(s, day) && now - at < SCHEDULE_GRACE_MS) return { day, at };
     }
     return null;
   }
   private nextSchedule(): number | null {
-    const all = this.config.schedules ?? [];
-    if (all.some((s) => this.finished(s))) return this.now();
-    const times = all.map((s) => this.nextRun(s)?.at).filter((t): t is number => t !== undefined);
+    const times = (this.config.schedules ?? []).map((s) => this.nextRun(s)?.at).filter((t): t is number => t !== undefined);
     return times.length ? Math.min(...times) : null;
   }
   /**
@@ -633,32 +633,17 @@ export class Hub {
    */
   private runSchedules() {
     for (const s of this.config.schedules ?? []) {
-      this.runThen(s);
       const run = this.nextRun(s);
       if (!run || run.at > this.now()) continue;
-      this.setMeta(`schedule_day:${s.id}`, run.day);
       const prev = this.scheduleTask(s);
-      if (prev?.state === "working") continue;
-      if (prev?.state === "waiting") this.board.status(s.source, prev.taskId, true);
-      const { taskId } = this.board.submit(s.source, { ...s.task, key: `schedule:${s.id}:${run.day}` });
-      this.setMeta(`schedule_task:${s.id}`, taskId);
+      if (prev?.state !== "working") {
+        // 受け付けてから済みの印を付ける。途中で落ちても、同じ key なのでやり直しは 1 件にまとまる。
+        const { taskId } = this.board.submit(s.source, { ...s.task, key: `schedule:${s.id}:${run.day}` });
+        if (prev?.state === "waiting" && prev.taskId !== taskId) this.board.status(s.source, prev.taskId, true);
+        this.setMeta(`schedule_task:${s.id}`, taskId);
+      }
+      this.setMeta(`schedule_day:${s.id}`, run.day);
     }
-  }
-  /** then をまだ扱っていない、終わった作業。 */
-  private finished(s: Schedule) {
-    if (!s.then) return null;
-    const t = this.scheduleTask(s);
-    return t?.state === "done" && this.meta(`schedule_then:${s.id}`) !== t.taskId ? t : null;
-  }
-  private runThen(s: Schedule) {
-    const t = this.finished(s);
-    if (!t || !s.then) return;
-    this.setMeta(`schedule_then:${s.id}`, t.taskId);
-    const { skipWhen, ...task } = s.then;
-    const summary = String((t.data as { summary?: unknown } | null)?.summary ?? "").trim();
-    if (!summary || (skipWhen && summary.startsWith(skipWhen))) return;
-    const body = `${task.body}\n\n${summary}`.slice(0, 4000).toWellFormed();
-    this.setMeta(`schedule_then_task:${s.id}`, this.board.submit(s.source, { ...task, body, key: `then:${t.taskId}` }).taskId);
   }
   /** この定期実行が最後に出した作業。保存の期限で消えていれば null。 */
   private scheduleTask(s: Schedule) {
@@ -920,7 +905,7 @@ export class Hub {
       schedules: (this.config.schedules ?? []).filter((s) => all || s.source === p).map((s) => {
         const next = this.nextRun(s);
         return { id: s.id, at: s.at, next: next ? iso(next.at) : null, lastDay: this.meta(`schedule_day:${s.id}`),
-          taskId: this.meta(`schedule_task:${s.id}`), thenTaskId: this.meta(`schedule_then_task:${s.id}`) };
+          taskId: this.meta(`schedule_task:${s.id}`) };
       }),
       lastAlarm: this.meta("last_alarm") ? iso(Number(this.meta("last_alarm"))) : null,
       canary: { sent: this.meta("canary_sent") ? iso(Number(this.meta("canary_sent"))) : null, seen: this.meta("canary_seen") ? iso(Number(this.meta("canary_seen"))) : null },

@@ -194,20 +194,7 @@ async function git(cwd: string, ...args: string[]) {
   return stdout.trim();
 }
 
-interface Place { dir: string; repoDir?: string; branch?: string }
-
-/** repo の手元の写しを最新にして、その場所を返す。 */
-export async function sync(cfg: Config, repo: string): Promise<string> {
-  if (typeof repo !== "string" || !REPO.test(repo) || repo.includes("..") || repo.split("/").some(x => x === "." || x.startsWith("-"))) throw new Error("invalid repo");
-  const repoDir = path.join(cfg.repos, ...repo.split("/"));
-  if (!existsSync(repoDir)) {
-    await fs.mkdir(path.dirname(repoDir), { recursive: true });
-    await run("gh", ["repo", "clone", repo, repoDir], { maxBuffer: 16 << 20 });
-  }
-  await git(repoDir, "fetch", "--quiet", "origin");
-  await git(repoDir, "remote", "set-head", "origin", "--auto");
-  return repoDir;
-}
+export interface Place { dir: string; repoDir?: string; branch?: string }
 
 export interface Pushed { nameWithOwner: string; pushedAt: string }
 /** since より後に push のあったものを、古い順に。 */
@@ -223,14 +210,21 @@ export async function recentRepos(hours: number, now = Date.now()): Promise<Push
 
 export async function prepare(cfg: Config, t: Task): Promise<Place> {
   const short = t.requestId.slice(4, 12);
-  const dir = path.join(cfg.workDir, t.requestId, ...(t.repo ? ["repo"] : []));
+  const dir = path.join(cfg.workDir, t.requestId, ...(t.repo ? t.repo.split("/") : []));
   await fs.mkdir(cfg.workDir, { recursive: true });
   if (!t.repo) {
     await fs.mkdir(dir, { recursive: true });
     return { dir };
   }
-  const repoDir = await sync(cfg, t.repo);
+  if (typeof t.repo !== "string" || !REPO.test(t.repo) || t.repo.includes("..") || t.repo.split("/").some(x => x === "." || x.startsWith("-"))) throw new Error("invalid repo");
   await fs.mkdir(path.dirname(dir), { recursive: true });
+  const repoDir = path.join(cfg.repos, ...t.repo.split("/"));
+  if (!existsSync(repoDir)) {
+    await fs.mkdir(path.dirname(repoDir), { recursive: true });
+    await run("gh", ["repo", "clone", t.repo, repoDir], { maxBuffer: 16 << 20 });
+  }
+  await git(repoDir, "fetch", "--quiet", "origin");
+  await git(repoDir, "remote", "set-head", "origin", "--auto");
   const branch = `${cfg.provider === "codex" ? "gpt" : "glm"}/${short}`;
   await git(repoDir, "worktree", "add", "--quiet", "-b", branch, dir, "origin/HEAD");
   return { dir, repoDir, branch };

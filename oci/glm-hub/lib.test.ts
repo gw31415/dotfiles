@@ -4,7 +4,8 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import net from "node:net";
-import { Daemon, limitOf, outside, pushedSince, recentRepos, serveConnection, sync, shellBlock, Store, toTask, type Result, type Task } from "./lib.ts";
+import { execFileSync } from "node:child_process";
+import { Daemon, limitOf, outside, prepare, pushedSince, recentRepos, serveConnection, shellBlock, Store, toTask, type Result, type Task } from "./lib.ts";
 
 const NOW = Date.parse("2026-12-16T14:00:00Z");
 
@@ -168,24 +169,56 @@ test("MCP initializes and forwards read calls without exposing credentials to to
   }
 });
 
-test("the reading tools appear only with a reader and never open a worktree", async () => {
+test("only a receiver that passes recent sees the repository list", async () => {
   const { toolsFor } = await import("./tools.ts");
-  const opened: string[] = [];
-  const open = async (repo: string) => { opened.push(repo); return "x"; };
-  assert.ok(!toolsFor(open).some(t => /recent_repositories|read_repository/.test(t.name)));
-  const tools = toolsFor(open, { recent: async h => [h], sync: async r => "/r/" + r });
-  const call = async (name: string, args: object) => JSON.parse((await tools.find(t => t.name === name)!.execute("1", args)).content[0]!.text);
-  assert.deepEqual(await call("recent_repositories", { hours: 26 }), [26]);
-  assert.deepEqual(await call("read_repository", { repo: "a/b" }), { dir: "/r/a/b", ref: "origin/HEAD" });
-  assert.deepEqual(opened, []);
+  const open = async () => "x";
+  assert.ok(!toolsFor(open).some(t => t.name === "recent_repositories"));
+  const list = toolsFor(open, async h => [h]).find(t => t.name === "recent_repositories")!;
+  assert.equal((await list.execute("1", { hours: 26 })).content[0]!.text, "[26]");
 });
 
-test("pushedSince filters and sorts; bad input never reaches gh or git", async () => {
+test("pushedSince filters and sorts; bad hours never reach gh", async () => {
   const at = (nameWithOwner: string, pushedAt: string) => ({ nameWithOwner, pushedAt });
   const all = [at("o/new", "2026-12-22T06:00:00Z"), at("o/old", "2026-12-20T00:00:00Z"), at("o/mid", "2026-12-22T01:00:00Z")];
   assert.deepEqual(pushedSince(all, Date.parse("2026-12-21T00:00:00Z")).map(r => r.nameWithOwner), ["o/mid", "o/new"]);
   await assert.rejects(recentRepos(0));
   await assert.rejects(recentRepos(NaN));
-  const cfg = { repos: "/nonexistent" } as never;
-  for (const bad of ["../x", "a/..", "-a/b", "a", "a/b/c"]) await assert.rejects(sync(cfg, bad), /invalid repo/);
+});
+
+test("every opened repository gets its own branch; untouched ones are cleaned up", async () => {
+  const { record } = await import("./gpt.ts");
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "gpt-record-"));
+  const git = (cwd: string, ...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...a], { cwd, encoding: "utf8" }).trim();
+  const id = "req_0123456789abcdef01234567";
+  const cfg = { repos: path.join(root, "repos"), workDir: path.join(root, "work"), provider: "codex" } as never;
+  const env = { ...process.env };
+  Object.assign(process.env, { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" });
+  try {
+    const opened = [];
+    for (const repo of ["o/a", "o/b", "o/c"]) {
+      const src = path.join(root, "src", repo), clone = path.join(root, "repos", repo);
+      await fs.mkdir(src, { recursive: true });
+      git(src, "init", "-q", "-b", "main");
+      await fs.writeFile(path.join(src, "f"), "1\n");
+      git(src, "add", "-A"); git(src, "commit", "-qm", "1");
+      await fs.mkdir(path.dirname(clone), { recursive: true });
+      git(root, "clone", "-q", src, clone);
+      opened.push({ repo, place: await prepare(cfg, { requestId: id, title: "t", body: "b", receivedAt: "", repo }) });
+    }
+    for (const i of [0, 1]) await fs.writeFile(path.join(opened[i]!.place.dir, "f"), "2\n");
+    const task: Task = { requestId: id, title: "直す", body: "b", receivedAt: "" };
+    const r = await record(task, { requestId: id, result: "done", summary: "終わり", finishedAt: "" }, opened);
+    assert.equal(r.result, "done");
+    assert.equal(r.commits, 2);
+    assert.equal(r.repo, undefined);
+    assert.match(r.summary, /^\[受け手の記録\] o\/a gpt\/01234567: 1 コミット.*\n\[受け手の記録\] o\/b gpt\/01234567: 1 コミット.*\n終わり$/);
+    const branch = (repo: string) => git(path.join(root, "repos", repo), "branch", "--list", "gpt/*").replace(/^[+* ]+/, "");
+    assert.deepEqual(["o/a", "o/b", "o/c"].map(branch), ["gpt/01234567", "gpt/01234567", ""]);
+    assert.equal(git(path.join(root, "repos/o/a"), "log", "-1", "--format=%s", "gpt/01234567"), "直す");
+    assert.equal(git(path.join(root, "src/o/a"), "branch", "--list", "gpt/*"), ""); // push しない
+  } finally {
+    for (const k of Object.keys(process.env)) if (!(k in env)) delete process.env[k];
+    Object.assign(process.env, env);
+    await fs.rm(root, { recursive: true, force: true });
+  }
 });
