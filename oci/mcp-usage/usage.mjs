@@ -186,8 +186,8 @@ function report(days, mark, snapshot, until) {
 async function batch(st) {
   const now=Date.now(), cut=now-keepDays*86400e3
   const {events,invalid}=history(cut)
-  const {catalog}=await import('../typesafe/skills.mjs')
-  const skills=catalog().skills.map(s=>s.frontmatter.name)
+  const {loadCatalog}=await import('./catalog.mjs')
+  const skills=loadCatalog().skills.map(s=>s.frontmatter.name)
   const calls=st.rows.concat(st.calls??[]).filter(r=>r.t>=cut)
   const routes=st.rows.length ? report(7,null,st) : null
   const out={generatedAt:new Date(now),keepDays,invalid,routes,...review(calls,events,skills,now)}

@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
-import {catalog,resolve} from './skills.mjs'
+import {checkCatalog,resolve} from './skills.mjs'
 const cases=JSON.parse(readFileSync(new URL(process.env.HOLDOUT==='2'?'./audit-semantic.json':process.env.HOLDOUT==='1'?'./audit-holdout.json':'./audit-cases.json',import.meta.url)))
 const fingerprint=createHash('sha256').update(JSON.stringify(cases))
  .update(readFileSync(new URL('./skills.mjs',import.meta.url)))
  .update(readFileSync(new URL('./jev.mjs',import.meta.url))).digest('hex')
 const rows=readFileSync(process.argv[2],'utf8').trim().split('\n').filter(Boolean).map(JSON.parse)
-const c=catalog(), ids=c.skills.map(s=>s.frontmatter.name)
+const c=checkCatalog(process.argv[3]), ids=c.skills.map(s=>s.frontmatter.name)
 assert(rows.every(r=>r.revision===c.revision&&r.fingerprint===fingerprint),'catalog revision mismatch')
 const stats={}
 const seen=new Set()

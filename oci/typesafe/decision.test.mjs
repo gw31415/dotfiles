@@ -1,14 +1,14 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {resolve,catalog} from './skills.mjs'
+import {resolve,catalog,headRevision} from './skills.mjs'
 import {run} from './rpc.mjs'
 import {work} from './worker.mjs'
 import {usage,requestDecision} from './jev.mjs'
-const c=catalog()
+const c=catalog({revision:headRevision(),official:{skills:{}}})
 test('原本とリソースは同じ版に限定',async()=>{
  assert(c.skills.some(s=>s.frontmatter.name==='git-workflow-by-stage'))
  for(const s of c.skills)for(const r of s.resources)assert.equal(Buffer.byteLength(c.files.get(r.uri)),r.size)
- await assert.rejects(run('resources/read',{uri:'skill://dev/../../etc/passwd'}))
+ await assert.rejects(run('resources/read',{uri:'skill://dev/../../etc/passwd'},()=>c))
 })
 test('障害でも必須手順と候補を返し未承認では外部送信しない',async()=>{
  let calls=0
@@ -67,10 +67,10 @@ test('誤判定・応答欠落で無人進行や部分判定を採用しない',
  assert.deepEqual(r.matches.map(m=>m.name),['report-progress-honestly'])
 })
 test('一覧・本文・付属資料の版と内容を照合できる',async()=>{
- const list=await run('skills_list',{})
+ const list=await run('skills_list',{},()=>c)
  assert.equal(list.revision,c.revision)
  for(const uri of ['skill://write-code-with-intent/SKILL.md','skill://write-code-with-intent/references/sources.md']){
-  const r=await run(uri.endsWith('SKILL.md')?'skills_read':'skills_read_resource',{uri})
+  const r=await run(uri.endsWith('SKILL.md')?'skills_read':'skills_read_resource',{uri},()=>c)
   assert.equal(r.revision,list.revision)
   assert.deepEqual(r.contents,[{uri,text:c.files.get(uri)}])
  }

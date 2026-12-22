@@ -1,6 +1,6 @@
-import {catalog,resolve} from './skills.mjs'
+import {checkCatalog,resolve} from './skills.mjs'
 import assert from 'node:assert/strict'
-const c=catalog()
+const c=checkCatalog(process.argv[2])
 const cases=[
  ['Codex Desktopで新たにプロジェクトを作り、実装に入ってください','reach agent-harness'],
  ['Macの画面がロック中','reach agent-harness'],

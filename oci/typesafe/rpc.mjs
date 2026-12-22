@@ -1,13 +1,12 @@
-import {record} from '../mcp-usage/observations.mjs'
-import {catalog,resolve} from './skills.mjs'
+import {resolve} from './skills.mjs'
 import {decide} from './jev.mjs'
 import assert from 'node:assert/strict'
-export async function run(method,a){
+export async function run(method,a,loadCatalog){
  if(method==='typesafe_decide'){
   assert(a.allowTypeSafe===true)
   return {answers:await decide(a)}
  }
- const c=catalog()
+ const c=loadCatalog()
  const base={resultType:'complete',ttlMs:0,cacheScope:'private'}
  switch(method){
  case 'skills_resolve':return resolve(a,c)
@@ -23,14 +22,4 @@ export async function run(method,a){
   return {revision:c.revision,contents:[{uri:a.uri,text:c.files.get(a.uri)}]}
  default:throw Error()
  }
-}
-if(import.meta.main){
- try{
-  let s=''
-  for await(const chunk of process.stdin.setEncoding('utf8'))s+=chunk
-  const method=process.argv[2], args=JSON.parse(s||'{}')
-  const result=await run(method,args)
-  record(method,args,result)
-  console.log(JSON.stringify(result))
- }catch{process.exitCode=1}
 }

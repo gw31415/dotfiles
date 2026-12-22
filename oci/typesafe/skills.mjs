@@ -8,8 +8,15 @@ import {decide} from './jev.mjs'
 import assert from 'node:assert/strict'
 const git=(...args)=>execFileSync('git',args,{cwd:new URL('../../',import.meta.url),encoding:'utf8'})
 // 作業中のファイルや秘密を配信せず一つのコミットに揃える。
-export function catalog(){
- const revision=git('rev-parse','HEAD').trim()
+export const headRevision=()=>git('rev-parse','HEAD').trim()
+
+// Standalone checks use repository skills unless given a pinned JSON snapshot.
+export function checkCatalog(snapshot){
+ return catalog(snapshot===undefined?{revision:headRevision(),official:{skills:{}}}:JSON.parse(snapshot))
+}
+
+export function catalog({revision,official}){
+ assert(/^[a-f0-9]{40}$/.test(revision))
  const roots=JSON.parse(git('show',revision+':.claude-plugin/marketplace.json')).plugins
   // Claude の取得入口を取得先に含めない。
   .filter(p=>p.name!=='ama-skills'&&typeof p.source==='string').map(p=>p.source.replace(/^\.\//,'')+'/skills/')
@@ -34,7 +41,6 @@ export function catalog(){
   entry.resources.push({uri,digest:'sha256:'+createHash('sha256').update(text).digest('hex'),size:Buffer.byteLength(text)})
  }
  // Only the selected Markdown files, verified as one complete skill.
- const official=JSON.parse(git('show',revision+':oci/mcp-usage/official.json'))
  for(const [name,{plugin,version,files:hashes}] of Object.entries(official.skills)){
   const dir=join(homedir(),'.claude/plugins/cache/claude-plugins-official',plugin,version,'skills',name)
   if(!existsSync(dir))continue
@@ -146,7 +152,7 @@ export function phaseFor(state){
  if(/だけでなく|に限らず|実装(?:まで|も|して)|変更して|実行して|then implement/i.test(state))return 'current'
  return /計画のみ|計画だけ|計画に限定|調査と計画|plan(?:ning)? only/i.test(state)?'plan':'current'
 }
-export async function resolve({state,required=[],allowTypeSafe=false},c=catalog(),judge=decide){
+export async function resolve({state,required=[],allowTypeSafe=false},c,judge=decide){
  assert(typeof state==='string'&&state.trim()&&Array.isArray(required))
  const ids=c.skills.map(x=>x.frontmatter.name)
  const phase=phaseFor(state), sources=new Map(),deferred=[]

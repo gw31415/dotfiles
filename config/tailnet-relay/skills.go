@@ -15,7 +15,7 @@ func skillRPC(ctx context.Context, method string, p json.RawMessage) (json.RawMe
 	if err != nil {
 		return nil, err
 	}
-	dir := filepath.Join(home, ".config/mise/oci/typesafe")
+	dir := filepath.Join(home, ".config/mise/oci/mcp-usage")
 	cmd := exec.CommandContext(ctx, filepath.Join(home, ".local/share/mise/shims/node"), "rpc.mjs", method)
 	cmd.Dir = dir
 	cmd.Stdin = bytes.NewReader(p)

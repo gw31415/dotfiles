@@ -1,10 +1,10 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {catalog,resolve} from './skills.mjs'
+import {catalog,headRevision,resolve} from './skills.mjs'
 import {verifySkill,inventory} from './audit.mjs'
 import {run} from './rpc.mjs'
-const c=catalog(), revision=c.revision
-const list=await run('skills_list',{})
+const c=catalog({revision:headRevision(),official:{skills:{}}}), revision=c.revision
+const list=await run('skills_list',{},()=>c)
 const uri='skill://write-code-with-intent/SKILL.md'
 const text=c.files.get(uri)
 const reply=(...contents)=>({revision,contents})

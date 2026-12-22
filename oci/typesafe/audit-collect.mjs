@@ -1,4 +1,4 @@
-import {catalog,resolve} from './skills.mjs'
+import {checkCatalog,resolve} from './skills.mjs'
 import {decide} from './jev.mjs'
 import {readFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
@@ -7,7 +7,7 @@ const cases=JSON.parse(readFileSync(new URL(process.env.HOLDOUT==='2'?'./audit-s
 const fingerprint=createHash('sha256').update(JSON.stringify(cases))
  .update(readFileSync(new URL('./skills.mjs',import.meta.url)))
  .update(readFileSync(new URL('./jev.mjs',import.meta.url))).digest('hex')
-const c=catalog()
+const c=checkCatalog(process.argv[2])
 for(const [state] of cases){
  let raw, r
  for(let i=0;i<4;i++){
