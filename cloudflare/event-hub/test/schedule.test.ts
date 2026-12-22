@@ -8,6 +8,17 @@ import { fakeReceiver, makeHub, memorySql, testConfig } from "./helpers.ts";
 
 const sched = (over: Partial<Schedule> = {}): Schedule => ({ id: "daily", source: "pub", at: "03:23", task: { title: "点検", body: "本文" }, ...over });
 const jst = (s: string) => Date.parse(`${s}:00+09:00`);
+test("schedule dates and weekdays are checked before computing alarms", () => {
+  for (const invalid of [
+    { activeFrom: "2027-02-29" }, { activeUntil: "2027-1-01" }, { activeFrom: "2027-13-01" },
+    { activeFrom: "2027-01-02", activeUntil: "2027-01-01" },
+    { weekdays: [-1] }, { weekdays: [7] }, { weekdays: [1.5] },
+  ]) assert.throws(() => makeHub({ schedules: [sched(invalid)] }), /schedule daily:/);
+  const { hub, clock } = makeHub({ schedules: [sched({ activeFrom: "2028-02-29", activeUntil: "2028-02-29" })] });
+  clock.t = jst("2028-02-28T12:00");
+  assert.equal(hub.status("pub", true).schedules[0]!.next, new Date(jst("2028-02-29T03:23")).toISOString());
+});
+
 const claim = (hub: Hub) => hub.board.claim("reader", ["general"]);
 const state = (hub: Hub) => hub.status("pub", true).schedules[0]!;
 

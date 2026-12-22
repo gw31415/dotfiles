@@ -89,6 +89,16 @@ export class Hub {
       ids.add(s.id);
       if (!this.principals.has(s.source)) throw new Error(`schedule ${s.id}: unknown source ${s.source}`);
       if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(s.at)) throw new Error(`schedule ${s.id}: invalid time ${s.at}`);
+      for (const day of [s.activeFrom, s.activeUntil]) {
+        if (day === undefined) continue;
+        const date = new Date(`${day}T00:00:00Z`);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== day)
+          throw new Error(`schedule ${s.id}: invalid date ${day}`);
+      }
+      if (s.activeFrom && s.activeUntil && s.activeFrom > s.activeUntil)
+        throw new Error(`schedule ${s.id}: reversed date range`);
+      if (s.weekdays?.some((day) => !Number.isInteger(day) || day < 0 || day > 6))
+        throw new Error(`schedule ${s.id}: invalid weekday`);
       if (!s.task.title.trim() || s.task.title.length > 80 || !s.task.body.trim() || s.task.body.length > 4000) throw new Error(`schedule ${s.id}: invalid task`);
     }
     this.init();
