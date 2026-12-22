@@ -121,9 +121,11 @@ Claude の定期タスクや OCI のタイマーは要らない。足す・変�
 
 - `at` は "HH:MM"、`weekdays` は曜日 (0 が日曜、無ければ毎日)、`activeFrom`・`activeUntil` は出す期間。
 - `task` は tasks_submit と同じ title・body (4000 文字まで)・capability・category。取る受け手は capability で決まる。
+- `then` を書くと、`task` が done で終わったときに続けて 1 件出す。本文の後ろに `task` の返事を付ける (4000 文字で切る)。
+  返事が `skipWhen` で始まるときは出さない。返事は別のモデルの言い分なので、`then` の本文で確かめる前の指摘として渡す。
 - 1 日 1 回だけ出す。ハブが止まっていて遅れたときは 1 時間以内なら出し、それより遅れた回は飛ばす。
 - 前の回がまだ作業中なら今回は出さない。前の回を誰も取っていなければ、取り消して今回の分に替える。
-- 次の時刻と最後に出した taskId は events_status の `schedules` で読み、結果は `source` の入口から tasks_status で読む。
+- 次の時刻と最後に出した taskId・thenTaskId は events_status の `schedules` で読み、結果は `source` の入口から tasks_status で読む。
 - この repo は public なので、非公開の repo の名前や Doc の URL は書かず、受け手の側のファイルに置いて場所だけを書く。
 
 ## 自己点検 (警報)
@@ -226,6 +228,11 @@ capability と role（work / review）ごとに終了時点で直近7日 last7d 
 省略時は reviewOf、次に題名の語句で分類する。分類できない場合と既存の記録は other。
 実行時間は meanDoneSeconds から確認できる。少数の合格例だけで適性を決めない。
 候補の絞り込み、通知、取得順には category も OpenUsage の残量も使わない。
+
+### GPT だけが取る依頼
+
+capability に `gpt` (GLM だけなら `glm`) を付けると、その受け手だけが取る。GPT には、読むだけの道具 recent_repositories
+(直近に push のあった Ama のリポジトリの一覧) と read_repository (手元の写しを最新にして場所を返す。何件でも) もある。
 
 ### 取得の追跡
 events_status の taskDeliveries と taskTrace は同じ主体の直近各40件。時刻は Unix ms。14日で削除する。

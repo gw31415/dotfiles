@@ -622,7 +622,9 @@ export class Hub {
     return null;
   }
   private nextSchedule(): number | null {
-    const times = (this.config.schedules ?? []).map((s) => this.nextRun(s)?.at).filter((t): t is number => t !== undefined);
+    const all = this.config.schedules ?? [];
+    if (all.some((s) => this.finished(s))) return this.now();
+    const times = all.map((s) => this.nextRun(s)?.at).filter((t): t is number => t !== undefined);
     return times.length ? Math.min(...times) : null;
   }
   /**
@@ -631,6 +633,7 @@ export class Hub {
    */
   private runSchedules() {
     for (const s of this.config.schedules ?? []) {
+      this.runThen(s);
       const run = this.nextRun(s);
       if (!run || run.at > this.now()) continue;
       this.setMeta(`schedule_day:${s.id}`, run.day);
@@ -640,6 +643,22 @@ export class Hub {
       const { taskId } = this.board.submit(s.source, { ...s.task, key: `schedule:${s.id}:${run.day}` });
       this.setMeta(`schedule_task:${s.id}`, taskId);
     }
+  }
+  /** then をまだ扱っていない、終わった作業。 */
+  private finished(s: Schedule) {
+    if (!s.then) return null;
+    const t = this.scheduleTask(s);
+    return t?.state === "done" && this.meta(`schedule_then:${s.id}`) !== t.taskId ? t : null;
+  }
+  private runThen(s: Schedule) {
+    const t = this.finished(s);
+    if (!t || !s.then) return;
+    this.setMeta(`schedule_then:${s.id}`, t.taskId);
+    const { skipWhen, ...task } = s.then;
+    const summary = String((t.data as { summary?: unknown } | null)?.summary ?? "").trim();
+    if (!summary || (skipWhen && summary.startsWith(skipWhen))) return;
+    const body = `${task.body}\n\n${summary}`.slice(0, 4000).toWellFormed();
+    this.setMeta(`schedule_then_task:${s.id}`, this.board.submit(s.source, { ...task, body, key: `then:${t.taskId}` }).taskId);
   }
   /** この定期実行が最後に出した作業。保存の期限で消えていれば null。 */
   private scheduleTask(s: Schedule) {
@@ -901,7 +920,7 @@ export class Hub {
       schedules: (this.config.schedules ?? []).filter((s) => all || s.source === p).map((s) => {
         const next = this.nextRun(s);
         return { id: s.id, at: s.at, next: next ? iso(next.at) : null, lastDay: this.meta(`schedule_day:${s.id}`),
-          taskId: this.meta(`schedule_task:${s.id}`) };
+          taskId: this.meta(`schedule_task:${s.id}`), thenTaskId: this.meta(`schedule_then_task:${s.id}`) };
       }),
       lastAlarm: this.meta("last_alarm") ? iso(Number(this.meta("last_alarm"))) : null,
       canary: { sent: this.meta("canary_sent") ? iso(Number(this.meta("canary_sent"))) : null, seen: this.meta("canary_seen") ? iso(Number(this.meta("canary_seen"))) : null },

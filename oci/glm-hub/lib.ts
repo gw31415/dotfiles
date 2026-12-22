@@ -196,6 +196,31 @@ async function git(cwd: string, ...args: string[]) {
 
 interface Place { dir: string; repoDir?: string; branch?: string }
 
+/** repo の手元の写しを最新にして、その場所を返す。 */
+export async function sync(cfg: Config, repo: string): Promise<string> {
+  if (typeof repo !== "string" || !REPO.test(repo) || repo.includes("..") || repo.split("/").some(x => x === "." || x.startsWith("-"))) throw new Error("invalid repo");
+  const repoDir = path.join(cfg.repos, ...repo.split("/"));
+  if (!existsSync(repoDir)) {
+    await fs.mkdir(path.dirname(repoDir), { recursive: true });
+    await run("gh", ["repo", "clone", repo, repoDir], { maxBuffer: 16 << 20 });
+  }
+  await git(repoDir, "fetch", "--quiet", "origin");
+  await git(repoDir, "remote", "set-head", "origin", "--auto");
+  return repoDir;
+}
+
+export interface Pushed { nameWithOwner: string; pushedAt: string }
+/** since より後に push のあったものを、古い順に。 */
+export function pushedSince(repos: Pushed[], since: number): Pushed[] {
+  return repos.filter((r) => Date.parse(r.pushedAt) > since).sort((a, b) => a.pushedAt.localeCompare(b.pushedAt));
+}
+/** gh のログインの持ち主のリポジトリ (フォークと archived は除く) のうち、直近 hours 時間に push のあったもの。 */
+export async function recentRepos(hours: number, now = Date.now()): Promise<Pushed[]> {
+  if (!Number.isFinite(hours) || hours <= 0 || hours > 31 * 24) throw new Error("hours は 1 から 744 まで");
+  const { stdout } = await run("gh", ["repo", "list", "--source", "--no-archived", "--limit", "1000", "--json", "nameWithOwner,pushedAt"], { maxBuffer: 16 << 20 });
+  return pushedSince(JSON.parse(stdout) as Pushed[], now - hours * 3_600_000);
+}
+
 export async function prepare(cfg: Config, t: Task): Promise<Place> {
   const short = t.requestId.slice(4, 12);
   const dir = path.join(cfg.workDir, t.requestId, ...(t.repo ? ["repo"] : []));
@@ -204,15 +229,8 @@ export async function prepare(cfg: Config, t: Task): Promise<Place> {
     await fs.mkdir(dir, { recursive: true });
     return { dir };
   }
-  if (typeof t.repo !== "string" || !REPO.test(t.repo) || t.repo.includes("..") || t.repo.split("/").some(x => x === "." || x.startsWith("-"))) throw new Error("invalid repo");
+  const repoDir = await sync(cfg, t.repo);
   await fs.mkdir(path.dirname(dir), { recursive: true });
-  const repoDir = path.join(cfg.repos, ...t.repo.split("/"));
-  if (!existsSync(repoDir)) {
-    await fs.mkdir(path.dirname(repoDir), { recursive: true });
-    await run("gh", ["repo", "clone", t.repo, repoDir], { maxBuffer: 16 << 20 });
-  }
-  await git(repoDir, "fetch", "--quiet", "origin");
-  await git(repoDir, "remote", "set-head", "origin", "--auto");
   const branch = `${cfg.provider === "codex" ? "gpt" : "glm"}/${short}`;
   await git(repoDir, "worktree", "add", "--quiet", "-b", branch, dir, "origin/HEAD");
   return { dir, repoDir, branch };
@@ -442,7 +460,7 @@ export function serveConnection(sock: Socket, daemon: Daemon, conns: Set<(m: unk
         try { msg = JSON.parse(line) as typeof msg; } catch { return; }
         if(msg.type==="offer"){
           const busy=(await daemon.store.queued()).some(t=>!t.result)
-          write({type:"pull",model,capabilities:busy?[]:["general","oci-git"]})
+          write({type:"pull",model,capabilities:busy?[]:["general","oci-git",target]})
         }
         else if (msg.type === "task") for (const r of await daemon.take(msg.name, msg.data)) write(r);
         else if (msg.type === "ack") await daemon.ack(msg.requestId);

@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import net from "node:net";
-import { Daemon, limitOf, outside, serveConnection, shellBlock, Store, toTask, type Result, type Task } from "./lib.ts";
+import { Daemon, limitOf, outside, pushedSince, recentRepos, serveConnection, sync, shellBlock, Store, toTask, type Result, type Task } from "./lib.ts";
 
 const NOW = Date.parse("2026-12-16T14:00:00Z");
 
@@ -166,4 +166,26 @@ test("MCP initializes and forwards read calls without exposing credentials to to
     process.env.HOME = previous;
     await fs.rm(home, { recursive: true, force: true });
   }
+});
+
+test("the reading tools appear only with a reader and never open a worktree", async () => {
+  const { toolsFor } = await import("./tools.ts");
+  const opened: string[] = [];
+  const open = async (repo: string) => { opened.push(repo); return "x"; };
+  assert.ok(!toolsFor(open).some(t => /recent_repositories|read_repository/.test(t.name)));
+  const tools = toolsFor(open, { recent: async h => [h], sync: async r => "/r/" + r });
+  const call = async (name: string, args: object) => JSON.parse((await tools.find(t => t.name === name)!.execute("1", args)).content[0]!.text);
+  assert.deepEqual(await call("recent_repositories", { hours: 26 }), [26]);
+  assert.deepEqual(await call("read_repository", { repo: "a/b" }), { dir: "/r/a/b", ref: "origin/HEAD" });
+  assert.deepEqual(opened, []);
+});
+
+test("pushedSince filters and sorts; bad input never reaches gh or git", async () => {
+  const at = (nameWithOwner: string, pushedAt: string) => ({ nameWithOwner, pushedAt });
+  const all = [at("o/new", "2026-12-22T06:00:00Z"), at("o/old", "2026-12-20T00:00:00Z"), at("o/mid", "2026-12-22T01:00:00Z")];
+  assert.deepEqual(pushedSince(all, Date.parse("2026-12-21T00:00:00Z")).map(r => r.nameWithOwner), ["o/mid", "o/new"]);
+  await assert.rejects(recentRepos(0));
+  await assert.rejects(recentRepos(NaN));
+  const cfg = { repos: "/nonexistent" } as never;
+  for (const bad of ["../x", "a/..", "-a/b", "a", "a/b/c"]) await assert.rejects(sync(cfg, bad), /invalid repo/);
 });

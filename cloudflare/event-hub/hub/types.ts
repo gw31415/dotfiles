@@ -90,8 +90,14 @@ export interface Schedule {
   /** 出す最初の日と最後の日 (YYYY-MM-DD、同じ時刻帯)。 */
   activeFrom?: string;
   activeUntil?: string;
-  task: { title: string; body: string; capability?: string; category?: string };
+  task: ScheduledTask;
+  /**
+   * task が done で終わったら続けて出す作業。本文の後ろに task の返事 (summary) を付け、4000 文字で切る。
+   * 返事が skipWhen で始まるときは出さない。
+   */
+  then?: ScheduledTask & { skipWhen?: string };
 }
+export interface ScheduledTask { title: string; body: string; capability?: string; category?: string }
 
 export interface HubConfig {
   serverInfo: { name: string; version: string };
