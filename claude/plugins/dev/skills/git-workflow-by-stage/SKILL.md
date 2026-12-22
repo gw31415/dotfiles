@@ -5,6 +5,12 @@ description: リポジトリで Git・GitHub の操作（コミット・push・�
 
 # Git の運用はリポジトリの段階で決める
 
+## リポジトリ固有の指定を先に確認する
+
+Git 操作前に、対象の AGENTS.md、CLAUDE.md、CLAUDE.local.md にある `Git mode: careful` と、`git config --local --get amas.gitMode` の値を確認する。指定がなければ以下の材料で判断する。careful は共同開発と同じ扱いにする。判断に迷う場合も慎重に進める。
+
+慎重な運用と判断した場合はその旨を一行で伝え、対象の通常の開発用 clone で `git config --local amas.gitMode careful` に記録する。ユーザーが段階を訂正したら同じ設定を `prototype` または `careful` に更新する。明示されたリポジトリの規約や保護設定は優先する。自動判定のためにプロバイダ固有のファイルは作らない。
+
 リポジトリを触るときは、まず段階を判断し、結論と根拠を 1 行で伝えてそのまま進める。承認は待たない。
 
 例: 「試作段階と判断（作者は自分だけ、CI・リリースなし）。main に直接コミットして push します」
