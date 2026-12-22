@@ -162,6 +162,9 @@
 # ─────────────────────────────────────────────────────────────────────
 
 [env]
+ANTHROPIC_DEFAULT_SONNET_MODEL = "claude-sonnet-5-6"
+ANTHROPIC_DEFAULT_OPUS_MODEL = "claude-opus-5-6"
+CLAUDE_CODE_EFFORT_LEVEL = "medium"
 _.path = ["/home/linuxbrew/.linuxbrew/bin"]
 # goodnotes-cards (コードは private の gw31415/knowledge-hub の tools/goodnotes-cards) のデータ置き場。
 # スクリプトの既定は ~/goodnotes-cards/data なので、ホームに置かないよう場所を渡す。
