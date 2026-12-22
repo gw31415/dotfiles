@@ -282,6 +282,9 @@ func TestClassifyPaneCases(t *testing.T) {
 		{"fish prompt", fishMeta, []string{fish}, "~\n" + fishPrompt, "prompt"},
 		{"fish busy", fishMeta, []string{row(10, 1, "Ss+", tty, "fish", "fish -c read")}, fishPrompt, "running"},
 		{"mac fish prompt", loginMeta, []string{login, loginFish}, fishPrompt, "prompt"},
+		{"failed command", fishMeta, []string{fish}, "(´-_-) =3", "prompt"},
+		{"mac failed command", loginMeta, []string{login, loginFish}, "(´-_-) =3", "prompt"},
+		{"pending input", fishMeta, []string{fish}, "(´-_-) =3 echo", "running"},
 		{"mac read", loginMeta, []string{login, loginFish}, "answer?", "running"},
 		{"ended", paneProcess{LastExit: map[string]any{"exit_code": 0}}, nil, "", "ended"},
 	} {

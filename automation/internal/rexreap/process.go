@@ -272,12 +272,17 @@ func (c classifier) pane(meta paneProcess, table *processes, screen string) (str
 	if shell(fg.Name) && interactive(fg) {
 		trimmed := strings.TrimRightFunc(screen, unicode.IsSpace)
 		tail := trimmed[strings.LastIndex(trimmed, "\n")+1:]
-		if len(chain) == 1 && (tail == fishPrompt || slices.ContainsFunc([]string{"$", "#", "%", "❯"}, func(s string) bool { return strings.HasSuffix(tail, s) })) {
+		if len(chain) == 1 && (isFishPrompt(tail) || slices.ContainsFunc([]string{"$", "#", "%", "❯"}, func(s string) bool { return strings.HasSuffix(tail, s) })) {
 			return "prompt", chain
 		}
-		if len(chain) == 2 && chain[0].Name == "login" && foreground == 1 && fg.Name == "fish" && tail == fishPrompt {
+		if len(chain) == 2 && chain[0].Name == "login" && foreground == 1 && fg.Name == "fish" && isFishPrompt(tail) {
 			return "prompt", chain
 		}
 	}
 	return "running", nil
+}
+
+// Both faces from __fish_prompt_face indicate an empty input line.
+func isFishPrompt(line string) bool {
+	return line == fishPrompt || line == "(´-_-) =3"
 }
