@@ -596,10 +596,19 @@ sh mac/build.sh
 .venv/bin/python mac/prepare.py
 """
 
+[tasks."photos:storage"]
+description = "Keep unverified originals in restic and split verified Amazon images"
+run = """
+set -eu
+cd "$HOME/ghq/github.com/gw31415/iPhotoArchive"
+.venv/bin/python mac/split_policy.py verified
+"""
+
 [tasks."photos:install"]
 description = "Install the verified photo archive job using private per-machine settings"
 run = """
 set -eu
 cd "$HOME/ghq/github.com/gw31415/iPhotoArchive"
+.venv/bin/python mac/split_policy.py verified
 exec sh mac/install.sh
 """
