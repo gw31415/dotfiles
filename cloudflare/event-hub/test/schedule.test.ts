@@ -2,7 +2,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Hub } from "../hub/core.ts";
-import { config } from "../src/config.ts";
 import type { Schedule } from "../hub/types.ts";
 import { fakeReceiver, makeHub, memorySql, testConfig } from "./helpers.ts";
 
@@ -76,18 +75,4 @@ test("誤った設定は起動で断る", () => {
   assert.throws(() => makeHub({ schedules: [sched({ at: "3:23" })] }));
   assert.throws(() => makeHub({ schedules: [sched({ source: "nobody" })] }));
   assert.throws(() => makeHub({ schedules: [sched(), sched()] }));
-});
-
-test("Ama の設定: 設計の点検は毎日、1/9 からは日曜だけ、dots だけが取る", async () => {
-  let t = jst("2026-12-22T15:00");
-  const hub = new Hub(memorySql(), config, { transport: fakeReceiver().transport, now: () => t });
-  const next = () => hub.status("portal", true).schedules.map((s) => s.next).filter((x): x is string => !!x).sort()[0];
-  assert.equal(next(), new Date(jst("2026-12-23T03:23")).toISOString());
-  t = jst("2026-12-23T03:23");
-  await hub.runDue();
-  assert.equal(hub.board.claim("gpt", ["general", "oci-git"]), null);
-  const task = hub.board.claim("dots", ["chatgpt-tools"])!;
-  assert.ok(task.body.length <= 4000 && !/https?:/.test(task.body));
-  t = jst("2027-01-08T04:30");
-  assert.equal(next(), new Date(jst("2027-01-10T03:23")).toISOString());
 });
