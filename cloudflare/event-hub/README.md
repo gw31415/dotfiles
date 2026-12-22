@@ -193,6 +193,8 @@ GLM と GPT はどちらも title と body のみ。依頼文から作業先を�
 amas_search で Amas MCP のツール一覧とスキーマを取得し、amas_read で許可した参照操作を実行する。GLM は pi のカスタムツール、GPT は stdio MCP で同じ処理を使う。
 OAuth の登録・認可情報は OCI の ~/.config/amas-hub/ に所有者専用で保管する。認可後は oci/glm-hub で node portal.ts check により確認できる。
 GPT は専用 worktree 内で変更とテストを行い、受信側が変更を OCI の gpt/<受付番号の先頭8桁> にコミットする。自動 push はしない。
+GPT のコマンドは外のネットワークに届く (依存を入れるため、12/22)。範囲は oci/glm-hub/sandbox.ts の権限で決める: 書けるのは作業フォルダと /tmp だけ、
+ホームの鍵・ログイン・履歴は読めない、OCI のほかのポート・tailnet・Unix ソケットには届かない。GitHub のログインも読めないので push はできない。
 
 ```json
 {"name":"gpt.task.requested","to":"gpt","data":{"title":"テスト修正","body":"gw31415/dotfiles で失敗するテストを修正し、再実行して。"}}

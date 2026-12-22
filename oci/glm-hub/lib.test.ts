@@ -222,3 +222,22 @@ test("every opened repository gets its own branch; untouched ones are cleaned up
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test("GPT cannot read logins, even ones added later", async () => {
+  const { hidden, permissions } = await import("./sandbox.ts");
+  const home = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "gpt-home-")));
+  try {
+    for (const f of [".ssh/id", ".npmrc", ".later/token", ".cargo/credentials.toml", ".cargo/bin/cargo", ".config/gh/hosts.yml", ".config/mise/nvim/init.lua",
+      ".local/share/mise/node", ".local/share/opencode/auth.json", ".local/state/x", "ghq/r/f"]) {
+      await fs.mkdir(path.dirname(path.join(home, f)), { recursive: true });
+      await fs.writeFile(path.join(home, f), "");
+    }
+    await fs.symlink(path.join(home, ".config/mise/nvim"), path.join(home, ".config/nvim"));
+    await fs.symlink(path.join(home, "nowhere"), path.join(home, ".broken"));
+    const deny = await hidden(home);
+    assert.deepEqual(deny.map((p) => path.relative(home, p)), [".cargo/credentials.toml", ".config/gh", ".later", ".local/share/opencode", ".local/state/x", ".npmrc", ".ssh"]);
+    assert.ok(permissions(deny).some((a) => a.includes(JSON.stringify(home + "/.ssh") + '="deny"')));
+  } finally {
+    await fs.rm(home, { recursive: true, force: true });
+  }
+});

@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
+import { caches, hidden, permissions } from "./sandbox.ts";
 import { guidance } from "./tools.ts";
 import { fileURLToPath } from "node:url";
 import { mkdir } from "node:fs/promises";
@@ -13,6 +14,7 @@ async function invoke(t: Task, workspace: string, options: string): Promise<Resu
   try {
     dir = await mkdtemp(tmpdir() + "/gpt-hub-");
     const file = dir + "/answer";
+    const limits = permissions(await hidden(homedir()));
     await new Promise<void>((resolve, reject) => {
       const child = execFile("codex", [
         "exec", "--ignore-user-config", "--ephemeral", "--skip-git-repo-check",
@@ -24,10 +26,10 @@ async function invoke(t: Task, workspace: string, options: string): Promise<Resu
         "-c", 'mcp_servers.amas.tools.open_repository.approval_mode="approve"',
         "-c", 'mcp_servers.amas.tools.recent_repositories.approval_mode="approve"',
         "--disable", "multi_agent",
-        "--sandbox", "workspace-write", "-c", 'approval_policy="never"', "-o", file, "-"
-      ], { cwd: workspace, timeout: 10_800_000, killSignal: "SIGKILL" }, err => err ? reject(err) : resolve());
+        ...limits, "-c", 'approval_policy="never"', "-o", file, "-"
+      ], { cwd: workspace, env: { ...process.env, ...caches(dir!) }, timeout: 10_800_000, killSignal: "SIGKILL" }, err => err ? reject(err) : resolve());
       child.stdin!.on("error", reject);
-      const instruction = guidance + " 作業は専用フォルダ内のみ。秘密を扱わない。git 操作は参照のみ。コミットは受信側が行う。push・デプロイ禁止。結果と未確認事項を簡潔に報告する。";
+      const instruction = guidance + " 作業は専用フォルダ内のみ。秘密を扱わない。ネットワークは、依存をロックファイルのとおりに入れることと、公開の資料を読むことにだけ使う。コードやデータを外へ送らない。git 操作は参照のみ。コミットは受信側が行う。push・デプロイ禁止。結果と未確認事項を簡潔に報告する。";
       child.stdin!.end([instruction, t.title, t.body].join("\n"));
     });
     const text = (await readFile(file, "utf8")).trim();
