@@ -201,11 +201,18 @@ export interface Pushed { nameWithOwner: string; pushedAt: string }
 export function pushedSince(repos: Pushed[], since: number): Pushed[] {
   return repos.filter((r) => Date.parse(r.pushedAt) > since).sort((a, b) => a.pushedAt.localeCompare(b.pushedAt));
 }
-/** gh のログインの持ち主のリポジトリ (フォークと archived は除く) のうち、直近 hours 時間に push のあったもの。 */
-export async function recentRepos(hours: number, now = Date.now()): Promise<Pushed[]> {
+/**
+ * gh のログインの持ち主のリポジトリ (フォークと archived は除く) のうち、直近 hours 時間に push のあったもの。
+ * contributors は GitHub のログイン (bot は除く。取れなければ null)。コミットの名義は同じ人でも揺れるので使わない。
+ */
+export async function recentRepos(hours: number, now = Date.now()): Promise<(Pushed & { contributors: string[] | null })[]> {
   if (!Number.isFinite(hours) || hours <= 0 || hours > 31 * 24) throw new Error("hours は 1 から 744 まで");
   const { stdout } = await run("gh", ["repo", "list", "--source", "--no-archived", "--limit", "1000", "--json", "nameWithOwner,pushedAt"], { maxBuffer: 16 << 20 });
-  return pushedSince(JSON.parse(stdout) as Pushed[], now - hours * 3_600_000);
+  return Promise.all(pushedSince(JSON.parse(stdout) as Pushed[], now - hours * 3_600_000).map(async (r) => {
+    const contributors = await run("gh", ["api", `repos/${r.nameWithOwner}/contributors?per_page=100`, "--jq", '[.[] | select(.type == "User") | .login]'])
+      .then(({ stdout }) => JSON.parse(stdout) as string[]).catch(() => null);
+    return { ...r, contributors };
+  }));
 }
 
 export async function prepare(cfg: Config, t: Task): Promise<Place> {

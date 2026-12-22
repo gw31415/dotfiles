@@ -9,7 +9,7 @@ export const guidance = "依頼の内容から必要な操作を自分で判断�
 
 export function toolsFor(open: (repo: string) => Promise<string>, recent?: (hours: number) => Promise<unknown>) {
   const definitions = [
-    ...(recent ? [{ name: "recent_repositories", description: "直近 hours 時間に push のあった Ama のリポジトリ (非公開を含む。フォークと archived は除く) の一覧。",
+    ...(recent ? [{ name: "recent_repositories", description: "直近 hours 時間に push のあった Ama のリポジトリ (非公開を含む。フォークと archived は除く) の一覧。contributors はコミットした人の GitHub のログイン (null は取れなかった)。",
       parameters: Type.Object({ hours: Type.Number() }), run: async (p: any) => recent(p.hours) }] : []),
     { name: "open_repository", description: "GitHub owner/name の専用 worktree を作る。返されたパスで作業する。",
       parameters: Type.Object({ repo: Type.String() }), run: async (p: any) => open(p.repo) },

@@ -99,6 +99,21 @@ test("受付が途中で落ちても、やり直しで 1 件だけ出る", async
   assert.equal(claim(hub), null);
 });
 
+test("前の作業が保存の期限で消えていても次を出し、読めないときは出さない", async () => {
+  const { hub, clock } = makeHub({ schedules: [sched({ weekdays: [0] })] });
+  clock.t = jst("2026-12-27T03:23");
+  await hub.runDue();
+  hub.board.prune(clock.t + 1);
+  clock.t = jst("2027-01-03T03:23");
+  const status = hub.board.status.bind(hub.board);
+  hub.board.status = () => { throw new Error("disk I/O"); };
+  await assert.rejects(hub.runDue(), /disk/);
+  hub.board.status = status;
+  assert.equal(claim(hub), null);
+  await hub.runDue();
+  assert.ok(claim(hub));
+});
+
 test("Ama の設定: 設計改善は GPT が毎日、1/9 からは日曜だけ", async () => {
   let t = jst("2026-12-22T15:00");
   const hub = new Hub(memorySql(), config, { transport: fakeReceiver().transport, now: () => t });

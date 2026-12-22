@@ -649,7 +649,10 @@ export class Hub {
   private scheduleTask(s: Schedule) {
     const id = this.meta(`schedule_task:${s.id}`);
     if (!id) return null;
-    try { return this.board.status(s.source, id); } catch { return null; }
+    try { return this.board.status(s.source, id); } catch (e) {
+      if ((e as Error).message === "unknown task") return null;
+      throw e;
+    }
   }
 
   // ---- 配信 ----
