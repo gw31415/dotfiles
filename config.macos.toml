@@ -601,7 +601,7 @@ description = "Keep unverified originals in restic and split verified Amazon ima
 run = """
 set -eu
 cd "$HOME/ghq/github.com/gw31415/iPhotoArchive"
-.venv/bin/python mac/split_policy.py verified
+.venv/bin/python mac/split_policy.py verified --live-pairs --months 3
 """
 
 [tasks."photos:install"]
@@ -609,6 +609,23 @@ description = "Install the verified photo archive job using private per-machine 
 run = """
 set -eu
 cd "$HOME/ghq/github.com/gw31415/iPhotoArchive"
-.venv/bin/python mac/split_policy.py verified
-exec sh mac/install.sh
+.venv/bin/python mac/split_policy.py verified --live-pairs --months 3
+sh mac/install.sh
+exec .venv/bin/python mac/observe.py
+"""
+
+[tasks."photos:observe"]
+description = "Monitor Photos and keep.json changes on the Mac"
+run = """
+set -eu
+cd "$HOME/ghq/github.com/gw31415/iPhotoArchive"
+.venv/bin/python mac/observe.py
+"""
+
+[tasks."photos:preview"]
+description = "Preview rolling iCloud candidates, without changing Photos"
+run = """
+set -eu
+cd "$HOME/ghq/github.com/gw31415/iPhotoArchive"
+.venv/bin/python -m iphoto.rolling "$HOME/.config/iphotoarchive/config.json"
 """

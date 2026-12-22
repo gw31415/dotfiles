@@ -1,0 +1,7 @@
+{
+  "enabled": true,
+  "keepMonths": 12,
+  "keepFavorites": true,
+  "keepAllAlbums": false,
+  "keepAlbumIds": []
+}
