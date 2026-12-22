@@ -1979,6 +1979,24 @@ checksum = "sha256:eeaad59d173cb8d7cb0fe778936d7b584fe114a3eb46587ef3e4aec24b605
 url = "https://github.com/EmmyLuaLs/emmylua-analyzer-rust/releases/download/0.25.1/emmylua_check-darwin-arm64.tar.gz"
 url_api = "https://api.github.com/repos/EmmyLuaLs/emmylua-analyzer-rust/releases/assets/514398192"
 
+[[tools.emmylua_doc_cli]]
+version = "0.25.1"
+backend = "github:EmmyLuaLs/emmylua-analyzer-rust"
+specifiers = ["latest"]
+
+[tools.emmylua_doc_cli.options]
+matching = "emmylua_doc_cli"
+
+[tools.emmylua_doc_cli."platforms.linux-arm64"]
+checksum = "sha256:fefecee80e31620ed77ed889d8450e0e993db49daedc345c06c79ec34297878e"
+url = "https://github.com/EmmyLuaLs/emmylua-analyzer-rust/releases/download/0.25.1/emmylua_doc_cli-linux-aarch64-glibc.2.17.tar.gz"
+url_api = "https://api.github.com/repos/EmmyLuaLs/emmylua-analyzer-rust/releases/assets/514398179"
+
+[tools.emmylua_doc_cli."platforms.macos-arm64"]
+checksum = "sha256:d21a74bfff5ff53d44888ede13ad38152696da1b6c5b1021f3c0c4a54d25db5e"
+url = "https://github.com/EmmyLuaLs/emmylua-analyzer-rust/releases/download/0.25.1/emmylua_doc_cli-darwin-arm64.tar.gz"
+url_api = "https://api.github.com/repos/EmmyLuaLs/emmylua-analyzer-rust/releases/assets/514398162"
+
 [[tools.emmylua_ls]]
 version = "0.25.1"
 backend = "github:EmmyLuaLs/emmylua-analyzer-rust"

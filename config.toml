@@ -151,6 +151,7 @@ imagemagick = "latest"
 [tool_alias]
 emmylua_ls = "github:EmmyLuaLs/emmylua-analyzer-rust"
 emmylua_check = "github:EmmyLuaLs/emmylua-analyzer-rust"
+emmylua_doc_cli = "github:EmmyLuaLs/emmylua-analyzer-rust"
 luafmt = "github:EmmyLuaLs/emmylua-analyzer-rust"
 
 [tools.emmylua_ls]
@@ -160,6 +161,12 @@ matching = "emmylua_ls"
 [tools.emmylua_check]
 version = "latest"
 matching = "emmylua_check"
+
+# goda-filer.vim の TestLuaAPI が使う。mekiki の verify は repo 名を crate 名と
+# 取り違えて Fail になるが、上の2つと同じリリースなので Ama の判断で入れる (2026-12-22)。
+[tools.emmylua_doc_cli]
+version = "latest"
+matching = "emmylua_doc_cli"
 
 [tools.luafmt]
 version = "latest"
