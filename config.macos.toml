@@ -593,6 +593,7 @@ command -v restic >/dev/null || brew install restic
 uv venv --allow-existing --python 3.14 .venv
 uv pip install --python .venv/bin/python playwright==1.66.1
 sh mac/build.sh
+.venv/bin/python mac/prepare.py
 """
 
 [tasks."photos:install"]
