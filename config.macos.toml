@@ -126,6 +126,7 @@ MOS_NO_UPDATE_CHECK = "1"
 # mise が入れたもの (Homebrew が入れたものではない) なら `mise run update` の
 # `mise bootstrap packages upgrade` が版の違いを見て入れ替える。
 "brew-cask:gw31415/tap/ng" = "latest"
+"brew-cask:gw31415/tap/puricamera" = "latest"
 "brew-cask:iloader" = "latest"
 "brew-cask:keybase" = "latest"
 "brew-cask:macfuse" = "latest"
