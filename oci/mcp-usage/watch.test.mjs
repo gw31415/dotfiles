@@ -90,3 +90,19 @@ test('usage.mjs watch --dry は溜めたログから判定し、つなぎ直し�
     assert.match(both.lines[0],/番号を覚え直す/)
   } finally { rmSync(home,{recursive:true,force:true}) }
 })
+
+test('notify finds the existing issue after a full page of unrelated results',()=>{
+  const pages=[]
+  const f=fake([ours],{body:'',comments:[]})
+  const gh=(...args)=>{
+    if(args[0]!=='api') return f.gh(...args)
+    const page=new URL(args[1],'https://example.invalid/').searchParams.get('page') ?? '1'
+    pages.push(page)
+    if(page==='1') return JSON.stringify(Array(100).fill({...ours,pull_request:{}}))
+    assert.equal(page,'2')
+    return f.gh(...args)
+  }
+  notify(['alert'],{gh})
+  assert.deepEqual(pages,['1','2'])
+  assert.deepEqual(did(f),['comment'])
+})

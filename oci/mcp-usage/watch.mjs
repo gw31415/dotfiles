@@ -28,9 +28,18 @@ export function judge(weeks,since) {
   return {week,notable,lines,direct:r.direct,codemode:r.codemode,unknown:r.unknown,calm}
 }
 
+function findOpenIssue(gh) {
+  const size=100
+  for(let page=1;;page++) {
+    const issues=JSON.parse(gh('api',`repos/${REPO}/issues?labels=job-failure&state=open&per_page=${size}&page=${page}`))
+    const match=issues.find(i=>i.title===TITLE && !i.pull_request)
+    if(match || issues.length<size) return match
+  }
+}
+
 /** lines があればイシューを開くか書き足し、無ければ開いているものを閉じる。dotfiles は public なので数だけを書く。 */
 export function notify(lines,{branch,notable,today=jst(new Date().toISOString()),gh=(...args)=>execFileSync('gh',args,{encoding:'utf8',timeout:60e3})}={}) {
-  const open=JSON.parse(gh('api',`repos/${REPO}/issues?labels=job-failure&state=open&per_page=100`)).find(i=>i.title===TITLE && !i.pull_request)
+  const open=findOpenIssue(gh)
   if(!lines.length) {
     if(!open) return 'なし'
     gh('issue','close','-R',REPO,String(open.number),'--comment',`${today} の見張りでは目立たなかった。`)
