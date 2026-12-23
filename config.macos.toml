@@ -129,6 +129,9 @@ MOS_NO_UPDATE_CHECK = "1"
 "brew-cask:iloader" = "latest"
 "brew-cask:keybase" = "latest"
 "brew-cask:macfuse" = "latest"
+# Slack のネイティブクライアント (C++、非公式)。作者の tap の cask。https://msga.app/
+# 公証が無いので、初回はシステム設定の「プライバシーとセキュリティ」で「このまま開く」を押す。サインインは手で。
+"brew-cask:punarinta/msga/msga" = "latest"
 "brew-cask:musescore" = "latest"
 # ad-hoc 署名のため、初回は `xattr -dr com.apple.quarantine /Applications/Sonora.app` が必要。
 "brew-cask:nolight132/tap/sonora" = "latest"
