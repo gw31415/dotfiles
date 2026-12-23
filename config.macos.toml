@@ -126,10 +126,6 @@ MOS_NO_UPDATE_CHECK = "1"
 # mise が入れたもの (Homebrew が入れたものではない) なら `mise run update` の
 # `mise bootstrap packages upgrade` が版の違いを見て入れ替える。
 "brew-cask:gw31415/tap/ng" = "latest"
-# Parla: Slack のネイティブクライアント (Rust、非公式)。https://github.com/oscarbc96/parla
-# 自己署名で公証は無い。初回に止められたら、システム設定の「プライバシーとセキュリティ」で「このまま開く」を押す。
-# サインインは手で。更新は Parla が自分で知らせ、押したときだけ署名を確かめて入れ替える。
-"brew-cask:gw31415/tap/parla" = "latest"
 "brew-cask:iloader" = "latest"
 "brew-cask:keybase" = "latest"
 "brew-cask:macfuse" = "latest"
