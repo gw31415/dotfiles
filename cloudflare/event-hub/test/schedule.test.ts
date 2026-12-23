@@ -114,6 +114,21 @@ test("前の作業が保存の期限で消えていても次を出し、読め�
   assert.ok(claim(hub));
 });
 
+test("Ama の設定: Code Mode の見張りは水曜 14:47 に GPT だけが取る", async () => {
+  let t = jst("2026-12-23T15:30");
+  const own = config.schedules!.filter((s) => s.id === "mcp-code-mode");
+  const hub = new Hub(memorySql(), { ...config, schedules: own }, { transport: fakeReceiver().transport, now: () => t });
+  const next = () => hub.status("portal", true).schedules[0]!.next;
+  assert.equal(next(), new Date(jst("2026-12-30T14:47")).toISOString());
+  await hub.runDue();
+  assert.equal(hub.board.claim("gpt", ["gpt"]), null);
+  t = jst("2026-12-30T14:47");
+  await hub.runDue();
+  assert.equal(hub.board.claim("glm", ["general", "oci-git", "glm"]), null);
+  assert.match(hub.board.claim("gpt", ["general", "oci-git", "gpt"])!.body, /mcp_usage_watch/);
+  assert.equal(next(), new Date(jst("2027-01-06T14:47")).toISOString());
+});
+
 test("Ama の設定: 設計改善は GPT が毎日、1/9 からは日曜だけ", async () => {
   let t = jst("2026-12-22T15:00");
   const hub = new Hub(memorySql(), config, { transport: fakeReceiver().transport, now: () => t });

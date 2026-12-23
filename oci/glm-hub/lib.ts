@@ -215,8 +215,9 @@ export async function recentRepos(hours: number, now = Date.now()): Promise<(Pus
   }));
 }
 
+export const branchOf = (cfg: Config, requestId: string) => `${cfg.provider === "codex" ? "gpt" : "glm"}/${requestId.slice(4, 12)}`;
+
 export async function prepare(cfg: Config, t: Task): Promise<Place> {
-  const short = t.requestId.slice(4, 12);
   const dir = path.join(cfg.workDir, t.requestId, ...(t.repo ? t.repo.split("/") : []));
   await fs.mkdir(cfg.workDir, { recursive: true });
   if (!t.repo) {
@@ -232,7 +233,7 @@ export async function prepare(cfg: Config, t: Task): Promise<Place> {
   }
   await git(repoDir, "fetch", "--quiet", "origin");
   await git(repoDir, "remote", "set-head", "origin", "--auto");
-  const branch = `${cfg.provider === "codex" ? "gpt" : "glm"}/${short}`;
+  const branch = branchOf(cfg, t.requestId);
   await git(repoDir, "worktree", "add", "--quiet", "-b", branch, dir, "origin/HEAD");
   return { dir, repoDir, branch };
 }

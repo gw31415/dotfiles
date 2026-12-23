@@ -306,7 +306,7 @@ restart_sec = "10"
 
 # MCP サーバーポータル (mcp.amas.dev) の呼び出しログを 1 時間ごとに差分だけ読み、Claude の行を
 # ~/.local/state/mcp-usage/rows.json に溜める (oci/mcp-usage/usage.mjs の先頭)。週 1 回の見張り
-# (claude.ai の定期タスク「MCP の Code Mode の使い分けを確かめる」) が usage.mjs の mark と report で要約を読む。
+# (イベントハブの定期実行 mcp-code-mode、cloudflare/event-hub/src/config.ts) が usage.mjs の watch で判定する。
 # ログの API は日付で絞れず ChatGPT の行が 1 日数千あるので、週 1 回まとめては読み切れない。cf のログインを使う。
 [bootstrap.linux.systemd.units.mcp-usage]
 description = "Collect the MCP portal's call logs"

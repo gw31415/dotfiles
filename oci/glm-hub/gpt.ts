@@ -25,6 +25,7 @@ async function invoke(t: Task, workspace: string, options: string): Promise<Resu
         "-c", 'mcp_servers.amas.tools.amas_search.approval_mode="approve"',
         "-c", 'mcp_servers.amas.tools.open_repository.approval_mode="approve"',
         "-c", 'mcp_servers.amas.tools.recent_repositories.approval_mode="approve"',
+        "-c", 'mcp_servers.amas.tools.mcp_usage_watch.approval_mode="approve"',
         "--disable", "multi_agent",
         ...limits, "-c", 'approval_policy="never"', "-o", file, "-"
       ], { cwd: workspace, env: { ...process.env, ...caches(dir!) }, timeout: 10_800_000, killSignal: "SIGKILL" }, err => err ? reject(err) : resolve());

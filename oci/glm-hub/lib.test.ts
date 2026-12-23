@@ -177,6 +177,15 @@ test("only a receiver that passes recent sees the repository list", async () => 
   assert.equal((await list.execute("1", { hours: 26 })).content[0]!.text, "[26]");
 });
 
+test("the Code Mode watch is GPT-only and reports unless asked for a dry run", async () => {
+  const { toolsFor } = await import("./tools.ts");
+  const open = async () => "x", recent = async () => [];
+  assert.ok(!toolsFor(open, recent).some(t => t.name === "mcp_usage_watch"));
+  const watch = toolsFor(open, recent, async dry => ({ dry })).find(t => t.name === "mcp_usage_watch")!;
+  assert.equal((await watch.execute("1", {})).content[0]!.text, '{"dry":false}');
+  assert.equal((await watch.execute("1", { dry: true })).content[0]!.text, '{"dry":true}');
+});
+
 test("pushedSince filters and sorts; bad hours never reach gh", async () => {
   const at = (nameWithOwner: string, pushedAt: string) => ({ nameWithOwner, pushedAt });
   const all = [at("o/new", "2026-12-22T06:00:00Z"), at("o/old", "2026-12-20T00:00:00Z"), at("o/mid", "2026-12-22T01:00:00Z")];

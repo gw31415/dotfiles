@@ -13,6 +13,23 @@ mise run mcp:review でも再集計できる。結果は ~/.local/state/mcp-usag
 
 テストは node --test oci/mcp-usage/*.test.mjs oci/typesafe/*.test.mjs 。日次処理は oci/typesafe の既存の npm ci --ignore-scripts 環境を使う。
 
+## Code Mode の使い分けの見張り
+
+イベントハブの定期実行 mcp-code-mode（cloudflare/event-hub/src/config.ts、毎週水曜 14:47 JST）が GPT の受け手に作業を出し、受け手の道具 mcp_usage_watch が usage.mjs watch を動かす。判定の目安と文面は watch.mjs。
+
+- 目立つ（並行の直接呼び出しが 10 組を超える、または 1 回だけの Code Mode が execute の 3 割を超える）、収集が止まっている、番号と経路の対応が分からない、4 週続けて目立たない（止めてよい）のどれかなら、dotfiles に job-failure のイシュー「定期ジョブの失敗: mcp-usage / Code Mode の使い分け」を開くか書き足す。何も無い週は知らせず、開いていれば閉じる。
+- 目立つ週は GPT がスキルの直しの案を作り、受け手が OCI の枝 gpt/<受付番号の先頭8桁> にコミットする。main に入れるかは Ama が決める。
+- 知らせずに見る: OCI の dotfiles で node oci/mcp-usage/usage.mjs watch --dry 。
+- 止める: config.ts の schedules から mcp-code-mode を消してデプロイし、イシューが開いていれば閉じる。
+
+### 番号を覚え直す
+
+ログには直接と Codemode を分ける欄が無く、コネクタごとの番号（session_id）で見分ける。番号はコネクタをつなぎ直すと変わる。片方だけなら同じ時期のもう片方から推すが、両方が一度に変わると分からなくなり、イシューで知らせる。そのときは Claude の会話で Code Mode の execute を 1 回だけ使い、中で順に呼ぶ（直接の道具で呼ぶと直接の番号を Codemode として覚えてしまう）。
+
+1. rex_exec（server oci、cwd .config/mise）で node oci/mcp-usage/usage.mjs mark 。出力の 13 桁の数字が T。
+2. 4 秒待つ。
+3. rex_exec で node oci/mcp-usage/usage.mjs collect >/dev/null && node oci/mcp-usage/usage.mjs report 7 --mark T 。learned に番号が出れば覚えた。
+
 ## AI による日次の見直し
 
 ChatGPT の定期タスク「MCPの自律改善」が日次レポートを読み、実装・参照・過去の変更を突き合わせる。集計とAIの実行は別。AIが停止しても収集は続く。

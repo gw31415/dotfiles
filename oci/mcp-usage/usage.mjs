@@ -1,12 +1,16 @@
 import {history} from './observations.mjs'
 import {review} from './review.mjs'
+import {judge,notify} from './watch.mjs'
 process.umask(0o077)
 // MCP サーバーポータル (mcp.amas.dev) の呼び出しログを手元に溜め、Claude の呼び出しが
 // 「1 回だけなら直接 (Amas mcp)、2 回以上なら Code Mode の execute 1 回 (Amas MCP Codemode)」に
-// なっているかを数える。週 1 回の見張り (claude.ai の定期タスク) が `mise run mcp:usage` で読む。
+// なっているかを数える。週 1 回の見張り (イベントハブの定期実行 mcp-code-mode を受けた GPT) が watch で読む。
 //
 //   node usage.mjs collect          新しいログを読んで溜める (timer が 1 時間ごとに動かす)
-//   node usage.mjs mark             今の時刻 (ms) を出す。見張りが Code Mode の execute の 1 回目に呼ぶ
+//   node usage.mjs watch [--dry] [--branch 枝]
+//                                   直近 4 週を判定して JSON を出し、dotfiles のイシューで知らせる (watch.mjs)。
+//                                   --dry は知らせずに判定だけ
+//   node usage.mjs mark             今の時刻 (ms) を出す。番号を覚え直すとき Code Mode の execute の 1 回目に呼ぶ
 //   node usage.mjs report [日数] [--mark ms]
 //                                   溜めたログから要約の JSON を出す (既定 7 日)。--mark を渡すと、
 //                                   その時刻に終わった claude-code の rex_exec を Codemode の番号として覚える
@@ -105,8 +109,8 @@ async function collect() {
 // claude.ai のコネクタはそれぞれ session_id を 1 つ持ち、どの会話から呼んでも同じ番号になる
 // (ポータルを作り直すか、つなぎ直すまで変わらない)。ログには直接 (Amas mcp) と Codemode を分ける
 // 欄も、会話を分ける欄も無い。会話がいくつも同時に動くと呼び出しが混ざるので、呼び出しの間隔で
-// 経路を当てることもできない (2026-12 に確かめた)。それで番号と経路の対応は、見張りが Code Mode の
-// execute の中で mark → report --mark と呼んで、その rex_exec の行が載った番号を Codemode として
+// 経路を当てることもできない (2026-12 に確かめた)。それで番号と経路の対応は、Claude が Code Mode の
+// execute の中で mark → report --mark と呼んで (番号が変わって watch が知らせたとき。手順は README)、その rex_exec の行が載った番号を Codemode として
 // 覚える。同じ時期に動いていたもう 1 つの claude-code の番号は直接とみなす。
 // created_at は呼び出しが終わったころの時刻なので、始まりは created_at - duration。
 const SAME = 300; // ms。直接の道具の始まりがこれ以内に並んだら、1 つの返事で並べて呼んだ候補
@@ -115,12 +119,13 @@ const known = { nms4vU1N: "direct", RFaf37Ao: "codemode", br4jTFg2: "direct", Xq
 
 const loadKinds = () => ({ ...known, ...(existsSync(kindsFile) ? JSON.parse(readFileSync(kindsFile, "utf8")) : {}) });
 
-function report(days, mark, snapshot) {
+// until (ms) を渡すと、その時刻までの days 日を数えて返す (snapshot と一緒に使う)。
+function report(days, mark, snapshot, until) {
   const st = snapshot ?? load();
   if (!st.rows?.length) die("まだ何も溜まっていない (node usage.mjs collect を先に)");
   const kinds = loadKinds();
   const now = Date.now();
-  const from = now - days * 86400e3;
+  const from = (until ?? now) - days * 86400e3;
   const cc = st.rows.filter((r) => r.client === "claude-code");
   const sid = (r) => r.session.slice(0, 8);
   const out = { period: {}, learned: null, clients: {}, others: {}, direct: { calls: 0, parallelPairs: 0 }, codemode: { calls: 0, executes: 0, loneCalls: 0 }, unknown: { calls: 0, sessions: [] }, sessions: [] };
@@ -141,10 +146,11 @@ function report(days, mark, snapshot) {
     }
   const learnt = Object.fromEntries(Object.entries(kinds).filter(([s]) => !(s in known)));
   mkdirSync(dir, { recursive: true });
-  if (!snapshot) writeFileSync(kindsFile, JSON.stringify(learnt));
+  // 推した番号も残す。もとになった古い行が期限で消えると推し直せない。
+  if (!snapshot || until) writeFileSync(kindsFile, JSON.stringify(learnt));
 
   // 見張り自身の呼び出し (mark の 1 分前から後) は数えない
-  const end = mark ? mark - 60e3 : now;
+  const end = mark ? mark - 60e3 : until ?? now;
   const rows = st.rows.filter((r) => r.t >= from && r.t < end);
   out.period = { from: new Date(Math.max(from, st.since ?? from)).toISOString(), to: new Date(end).toISOString(), collectedAt: new Date(st.collectedAt).toISOString(), stale: now - st.collectedAt > 3 * 3600e3 };
   for (const r of rows) out.clients[r.client] = (out.clients[r.client] || 0) + 1;
@@ -191,10 +197,27 @@ async function batch(st) {
   if(process.argv[2]==='review') console.log(JSON.stringify(out))
 }
 
+// 読めないときも黙らずに知らせる。
+function watch() {
+  let result;
+  try {
+    const st = load(), now = Date.now();
+    if (!st.rows?.length) throw new Error("ログがまだ溜まっていない");
+    result = judge([0, 1, 2, 3].map((i) => report(7, null, st, now - i * 7 * 86400e3)), st.since ?? now);
+  } catch (e) {
+    console.error(e);
+    result = { notable: false, lines: ["溜めたログを集計できない。`node oci/mcp-usage/usage.mjs watch --dry` を OCI で動かして原因を見る"] };
+  }
+  const branch = rest[rest.indexOf("--branch") + 1];
+  const issue = rest.includes("--dry") ? "知らせない (--dry)" : notify(result.lines, { branch: rest.includes("--branch") ? branch : undefined, notable: result.notable });
+  console.log(JSON.stringify({ ...result, issue }));
+}
+
 const [cmd, ...rest] = process.argv.slice(2);
 const opt = (k) => { const i = rest.indexOf(k); return i >= 0 ? Number(rest[i + 1]) : undefined; };
 if (cmd === "collect") await collect();
 else if (cmd === "review") await batch(load());
+else if (cmd === "watch") watch();
 else if (cmd === "mark") console.log(Date.now());
 else if (cmd === "report") report(/^\d+$/.test(rest[0] ?? "") ? Number(rest[0]) : 7, opt("--mark"));
-else die("usage: node usage.mjs collect | review | mark | report [日数] [--mark ms]");
+else die("usage: node usage.mjs collect | review | watch [--dry] [--branch 枝] | mark | report [日数] [--mark ms]");
