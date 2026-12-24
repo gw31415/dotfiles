@@ -1,9 +1,12 @@
 ---
 name: reach
-description: "OCI サーバー・部屋の Raspberry Pi・Mac で実行するとき、どこからどう入るかと Rex での実行手順。スキルに「実行場所: oci」とあるとき、前提のシェルや CLI が今の会話に無いとき、「OCI で」「Mac で実行して」と言われたとき、Mac や Pi に届かないとき、mac-chrome が画面ロックや hidden で描画しないときに使う。"
+description: "Codex Desktop・Mac画面操作前、ロック・描画不可の報告前に必ず確認。OCI サーバー・部屋の Raspberry Pi・Mac で実行するとき、どこからどう入るかと Rex での実行手順。スキルに「実行場所: oci」とあるとき、前提のシェルや CLI が今の会話に無いとき、「OCI で」「Mac で実行して」と言われたとき、Mac や Pi に届かないとき、mac-chrome が画面ロックや hidden で描画しないときに使う。"
 ---
 
 # 別の環境で実行する
+
+**Mac画面の入口（Codex Desktopを含む）** 画面操作可否が未確認なら、GUI操作前にOCIで `~/.config/mise/files/mac-rex --display`。Rex応答だけで判定しない。ロックや描画不可は下記の起床手順で1回だけ再確認してから報告。Desktop指定時はCodex CLI実行で代替しない。
+
 
 gw31415 のスキルは、動くのに必要な環境ごとに置いてある（claude.ai だけで済むもの・OCI が要るもの・Mac が要るもの・Pi が要るもの）。スキルの一覧はどの環境の Claude にも同じものが届くので、実行場所が今いる場所と違うことがある。そのときは下の表で実行場所へ入り、スキルの手順をそこで進める。
 

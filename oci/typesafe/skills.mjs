@@ -97,6 +97,7 @@ const rules=[
  [/vim/i,'vim-plugin-design'],
  [/敵対的|adversarial/i,'adversarial-review'],
  [/\bUI\b|UI改善|画面設計|デザイン|(?:iOS|SwiftUI|iPadOS).*画面/i,'apple-design-review'],
+ [/Codex\s*(?:Desktop|デスクトップ)|wake[- ]?mac|mac-rex|mac-chrome|CGSSessionScreenIsLocked|screen is locked|display asleep|(?:Mac(?:OS)?|マック).{0,24}(?:画面|操作|ロック|スリープ|起床|GUI|Desktop|デスクトップ|起こ)/i,'reach agent-harness'],
  [/デプロイ|OCI|Raspberry|Macに/i,'reach machine-config'],
  [/カード作成|暗記カード|医学カード|(?:病気|医学|医師国|国試|疾患|医療|臨床|治療|薬理|解剖|QB).*(?:カード|短答|一問一答)/i,'create-medical-recall-cards']
 ]

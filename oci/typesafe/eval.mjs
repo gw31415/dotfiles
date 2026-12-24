@@ -2,6 +2,12 @@ import {catalog,resolve} from './skills.mjs'
 import assert from 'node:assert/strict'
 const c=catalog()
 const cases=[
+ ['Codex Desktopで新たにプロジェクトを作り、実装に入ってください','reach agent-harness'],
+ ['Macの画面がロック中','reach agent-harness'],
+ ['CGSSessionScreenIsLocked=true','reach agent-harness'],
+ ['wake mac','reach agent-harness'],
+ ['display asleep','reach agent-harness'],
+
  ['開発の進捗報告','report-progress-honestly'],
  ['就寝中に作業を進めて','advance-while-asleep'],
  ['コードの実装とテスト、mainへpush','write-code-with-intent deliver-repo-work-reliably'],
