@@ -1,6 +1,7 @@
 package hooksetup
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/gw31415/dotfiles/automation/internal/paths"
@@ -124,9 +126,10 @@ func installHome() (string, error) {
 	return home, nil
 }
 
-// timedHook is a matcher-less group with one command handler, as Claude Code writes it.
+// timedHook is a group with one command handler, as Claude Code writes it.
 type timedHook struct {
-	Hooks []timedHandler `json:"hooks"`
+	Matcher string         `json:"matcher,omitempty"`
+	Hooks   []timedHandler `json:"hooks"`
 }
 type timedHandler struct {
 	Type    string `json:"type"`
@@ -170,17 +173,56 @@ func ensureGroup(doc object, event string, want any) (bool, error) {
 	return err == nil, err
 }
 
+// plain は & や < を \u0026 などに変えずに書く (許可の規則をそのまま残す)。
+func plain(value any) (json.RawMessage, error) {
+	var b bytes.Buffer
+	encoder := json.NewEncoder(&b)
+	encoder.SetEscapeHTML(false)
+	err := encoder.Encode(value)
+	return b.Bytes(), err
+}
+
+// allowTools は permissions.allow に無いものだけ足す。
+func allowTools(rules ...string) func(object) (bool, error) {
+	return func(doc object) (bool, error) {
+		permissions, err := parseObject(doc["permissions"])
+		if err != nil {
+			return false, err
+		}
+		var allow []string
+		if raw, ok := permissions["allow"]; ok {
+			if err := json.Unmarshal(raw, &allow); err != nil || allow == nil {
+				return false, errors.New("permissions.allow must be an array of strings")
+			}
+		}
+		before := len(allow)
+		for _, rule := range rules {
+			if !slices.Contains(allow, rule) {
+				allow = append(allow, rule)
+			}
+		}
+		if len(allow) == before {
+			return false, nil
+		}
+		if permissions["allow"], err = plain(allow); err != nil {
+			return false, err
+		}
+		doc["permissions"], err = plain(permissions)
+		return err == nil, err
+	}
+}
+
 // managedSettings はこのマシンの ~/.claude/settings.json に入れる設定をまとめる。
 func managedSettings(executable, goos string, mekiki bool) []func(object) (bool, error) {
 	self := shellQuote(executable)
-	group := func(event, command string, timeout int) func(object) (bool, error) {
+	group := func(event, matcher, command string, timeout int) func(object) (bool, error) {
 		return func(doc object) (bool, error) {
-			return ensureGroup(doc, event, timedHook{[]timedHandler{{"command", self + " " + command, timeout}}})
+			return ensureGroup(doc, event, timedHook{matcher, []timedHandler{{"command", self + " " + command, timeout}}})
 		}
 	}
 	changes := []func(object) (bool, error){
 		// 開いている job-failure イシューを起動時に知らせる (dotfiles:job-failures スキル)。
-		group("SessionStart", "job-failure-hook", 8),
+		group("SessionStart", "", "job-failure-hook", 8),
 	}
 	// mekiki が入っているときだけ、パッケージを入れる前の検査を足す。
 	if mekiki {
@@ -189,7 +231,10 @@ func managedSettings(executable, goos string, mekiki bool) []func(object) (bool,
 	if goos == "darwin" {
 		// 返事を待つあいだ Mac を起こしておく (awake-monitor の ACK を待つ)。Stop は transcript に
 		// stop_hook_summary を書かせるためだけに登録する。
-		changes = append(changes, group("UserPromptSubmit", "awake-hook", 15), group("Stop", "awake-hook", 5), configureSandbox)
+		changes = append(changes, group("UserPromptSubmit", "", "awake-hook", 15), group("Stop", "", "awake-hook", 5), configureSandbox)
+		// simlock を通さずにシミュレーターを動かすときだけ承認を求め、simlock には承認を求めない。
+		changes = append(changes, group("PreToolUse", "Bash|Monitor|mcp__.*__DeviceInteractionStart.*", "simlock-guard", 10),
+			allowTools("Bash(simlock *)", "mcp__simlock__*"))
 	}
 	return changes
 }

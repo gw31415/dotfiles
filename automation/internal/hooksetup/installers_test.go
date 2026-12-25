@@ -80,8 +80,11 @@ func TestSettingsAddsManagedHooksOnceAndKeepsOthers(t *testing.T) {
 		}
 	}
 	var pre []json.RawMessage
-	if json.Unmarshal(hooks["PreToolUse"], &pre) != nil || len(pre) != 2 {
+	if json.Unmarshal(hooks["PreToolUse"], &pre) != nil || len(pre) != 3 || !bytes.Contains(pre[2], []byte("simlock-guard")) {
 		t.Fatalf("PreToolUse: %s", hooks["PreToolUse"])
+	}
+	if allow := decode(t, decode(t, after)["permissions"])["allow"]; !bytes.Contains(allow, []byte("Bash(simlock *)")) {
+		t.Fatalf("simlock が許可に無い: %s", allow)
 	}
 	if !bytes.Contains(decode(t, after)["sandbox"], []byte("allowNewRepositories")) {
 		t.Fatal("sandbox opt-in missing")
@@ -117,7 +120,7 @@ func TestSettingsKeepsCustomizedGroups(t *testing.T) {
 	}
 	after := get(t, path)
 	var pre []json.RawMessage
-	if json.Unmarshal(events(t, path)["PreToolUse"], &pre) != nil || len(pre) != 1 {
+	if json.Unmarshal(events(t, path)["PreToolUse"], &pre) != nil || len(pre) != 2 {
 		t.Fatal("custom mekiki group duplicated")
 	}
 	if !bytes.Contains(decode(t, after)["sandbox"], []byte("false")) {

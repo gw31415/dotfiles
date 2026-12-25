@@ -19,6 +19,7 @@ import (
 	"github.com/gw31415/dotfiles/automation/internal/researchdispatch"
 	"github.com/gw31415/dotfiles/automation/internal/rexobserve"
 	"github.com/gw31415/dotfiles/automation/internal/rexreap"
+	"github.com/gw31415/dotfiles/automation/internal/simguard"
 	"github.com/gw31415/dotfiles/automation/internal/skillcatalog"
 )
 
@@ -48,6 +49,7 @@ func main() {
 		"job-failure-dispatch": jobfailure.Dispatch,
 		"research-dispatch":    researchdispatch.Run,
 		"rex-observe":          noInput(rexobserve.Run),
+		"simlock-guard":        simguard.Hook,
 		"skills":               skillcatalog.Run,
 		"rex-reap":             noInput(rexreap.Run),
 		"version": func(_ []string, _ io.Reader, stdout, _ io.Writer) int {
