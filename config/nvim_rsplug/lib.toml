@@ -135,9 +135,10 @@ lua_before = '''
 vim.g['goda#workspace'] = require 'workarounds.goda_rsplug'.workspace()
 '''
 
-# ローマ字で日本語を探せる matchfuzzypos() (goda_kasane#matchfuzzypos())。使うプラグインが depends で読む。
+# ローマ字で日本語を探せる matchfuzzypos() (goda_kasane#matchfuzzypos())。最初に呼ばれたときに読む。
 [[plugins]]
 repo = "gw31415/goda-kasane.vim"
+on_func = "goda_kasane#matchfuzzypos"
 depends = "goda.vim"
 lua_before = '''
 -- kasane の設定 (Dvorak のローマ字表、IPADIC は files/lindera-ipadic) は config/goda-kasane/main.go

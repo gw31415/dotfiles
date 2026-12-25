@@ -153,6 +153,7 @@ repo = "gw31415/fzyselect.vim"
 depends = "fzyselect-nui-opener.nvim"
 lua_after = '''
 vim.g.fzyselect_opener = require 'fzyselect-nui-opener'
+vim.g.fzyselect_match = 'goda_kasane#matchfuzzypos'
 
 vim.api.nvim_create_autocmd('FileType', {
 	pattern = 'fzyselect',
