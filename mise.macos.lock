@@ -2,16 +2,6 @@
 
 lockfile_version = 4
 
-[[tools.dotnet]]
-version = "10.0.404"
-backend = "core:dotnet"
-specifiers = ["10"]
-
-[[tools."dotnet:git-credential-manager"]]
-version = "3.0.2"
-backend = "dotnet:git-credential-manager"
-specifiers = ["latest"]
-
 [[tools.cloudflared]]
 version = "2026.12.0"
 backend = "aqua:cloudflare/cloudflared"
@@ -27,6 +17,16 @@ url_api = "https://api.github.com/repos/cloudflare/cloudflared/releases/assets/8
 checksum = "sha256:898c3fbb9660b56c1badc03e9cb978e9c503c206dc9ce611126da681de726d60"
 url = "https://github.com/cloudflare/cloudflared/releases/download/2026.12.0/cloudflared-darwin-arm64.tgz"
 url_api = "https://api.github.com/repos/cloudflare/cloudflared/releases/assets/827678870"
+
+[[tools.dotnet]]
+version = "10.0.404"
+backend = "core:dotnet"
+specifiers = ["10"]
+
+[[tools."dotnet:git-credential-manager"]]
+version = "3.0.2"
+backend = "dotnet:git-credential-manager"
+specifiers = ["latest"]
 
 [[tools."github:egoist/motionscript"]]
 version = "0.1.2"
@@ -108,3 +108,12 @@ specifiers = ["0.0.86"]
 
 [tools."npm:@playwright/mcp".provenance]
 repository = "github.com/microsoft/playwright-mcp"
+
+[[tools."npm:simlock"]]
+version = "0.12.0"
+aube = { path = "locks/mise.macos/npm-simlock/0.12.0", digest = "sha256:be2c65d69ee2294cd60180fbde5b8187556fce4a990ebeda058cbeed7196e5c7" }
+backend = "npm:simlock"
+specifiers = ["0.12.0"]
+
+[tools."npm:simlock".provenance]
+repository = "github.com/callstackincubator/simlock"
