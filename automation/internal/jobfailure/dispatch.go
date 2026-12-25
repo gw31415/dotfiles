@@ -238,8 +238,11 @@ func (r runner) handle(state string, issue identity, stdout io.Writer) error {
 		parent = ""
 	}
 	if parent != "" {
-		if _, err := r.git(clone, "remote", "add", "upstream", "https://github.com/"+parent+".git"); err != nil {
-			return err
+		// gh repo clone はフォークなら upstream を自分で足す。
+		if _, err := r.git(clone, "remote", "get-url", "upstream"); err != nil {
+			if _, err := r.git(clone, "remote", "add", "upstream", "https://github.com/"+parent+".git"); err != nil {
+				return err
+			}
 		}
 		if _, err := r.output(10*time.Minute, "", "git", "-C", clone, "-c", "core.hooksPath=/dev/null",
 			"fetch", "--quiet", "--tags", "upstream"); err != nil {
