@@ -66,6 +66,7 @@ func TestCheck(t *testing.T) {
 		"xcrun simctl list devices", "xcrun simctl", "xcrun simctl --set x list", "xcrun --find simctl",
 		"xcodebuild build -scheme A -destination 'platform=iOS Simulator,id=X'",
 		"xcodebuild test -scheme A -destination 'platform=iOS Simulator,id=X' -DVTSimulatorSetLocation=\"$SIMLOCK_IOS_DEVICE_SET\"",
+		"xcodebuild test -scheme A -destination \"platform=iOS Simulator,id=$UDID\" -DVTSimulatorSetLocation=\"$SET\"",
 		"xcodebuild test -scheme A -destination 'platform=macOS'",
 		"xcodebuild test -scheme A -destination 'platform=iOS,id=REAL'",
 		"git commit -m 'xcrun simctl boot を消す'",

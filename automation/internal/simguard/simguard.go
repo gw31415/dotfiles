@@ -229,7 +229,8 @@ func (f *finder) xcodebuild(args []string) {
 		case a == "test" || a == "test-without-building":
 			test = true
 		case strings.HasPrefix(a, "-DVTSimulatorSetLocation="):
-			if strings.Contains(a, "SIMLOCK_IOS_DEVICE_SET") || strings.Contains(a, ".simlock/") {
+			// 変数の中身は見えない。貸し出しの JSON から取り出した場所として通す。
+			if strings.Contains(a, unknown) || strings.Contains(a, ".simlock/") {
 				return
 			}
 		case a == "-destination" && i+1 < len(args):

@@ -18,7 +18,7 @@ type specific struct {
 	Context  string `json:"additionalContext,omitempty"`
 }
 
-const howto = "simlock lease --platform ios --device \"iPhone 17\" --detach で借り、simlock simctl … で操作し、終わったら simlock release <lease.id> で返す (これらに承認は要らない)。くわしくは simlock instructions。"
+const howto = "simlock lease --platform ios --device \"iPhone 17\" --detach で借り、simlock simctl … で操作し、終わったら simlock release <lease.id> で返す (これらに承認は要らない)。xcodebuild test は、借りた機体の id を -destination に、貸し出しの environment.SIMLOCK_IOS_DEVICE_SET を -DVTSimulatorSetLocation= に渡す。くわしくは macos:ios-simulator スキルか simlock instructions。"
 
 // Codex の hook は ask を返せない (0.180 で未対応)。止めて、承認を求める規則 (config/codex/simlock.rules) が
 // ある書き方で出し直させる。
