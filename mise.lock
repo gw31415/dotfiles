@@ -2336,20 +2336,20 @@ url = "https://github.com/atusy/kakehashi/releases/download/v1.0.0/kakehashi-v1.
 url_api = "https://api.github.com/repos/atusy/kakehashi/releases/assets/522202631"
 
 [[tools."github:gw31415/rsplug.nvim"]]
-version = "0.6.0"
+version = "0.6.1"
 backend = "github:gw31415/rsplug.nvim"
 specifiers = ["latest"]
 
 [tools."github:gw31415/rsplug.nvim"."platforms.linux-arm64"]
-checksum = "sha256:5c5adf72bfe2895c41d90b4405cec4e9d5dd8380e0ea81432698e291aa9f1f71"
-url = "https://github.com/gw31415/rsplug.nvim/releases/download/v0.6.0/rsplug-aarch64-unknown-linux-gnu-0.6.0.tar.gz"
-url_api = "https://api.github.com/repos/gw31415/rsplug.nvim/releases/assets/882899889"
+checksum = "sha256:03518305acb573f74f6506da3b6a4a130f46923be07264094c890930a19ce690"
+url = "https://github.com/gw31415/rsplug.nvim/releases/download/v0.6.1/rsplug-aarch64-unknown-linux-gnu-0.6.1.tar.gz"
+url_api = "https://api.github.com/repos/gw31415/rsplug.nvim/releases/assets/939220855"
 provenance = "github-attestations"
 
 [tools."github:gw31415/rsplug.nvim"."platforms.macos-arm64"]
-checksum = "sha256:c0e17fb5dd95023b3b0d38b00fb0cdf81c51053a3ab4799cf9e5b8f2d7def1bc"
-url = "https://github.com/gw31415/rsplug.nvim/releases/download/v0.6.0/rsplug-aarch64-apple-darwin-0.6.0.tar.gz"
-url_api = "https://api.github.com/repos/gw31415/rsplug.nvim/releases/assets/882899881"
+checksum = "sha256:586cf6dfc5f6d44788b6a045fdc0b0be8422a106971a23efafe5fc92ebbf385b"
+url = "https://github.com/gw31415/rsplug.nvim/releases/download/v0.6.1/rsplug-aarch64-apple-darwin-0.6.1.tar.gz"
+url_api = "https://api.github.com/repos/gw31415/rsplug.nvim/releases/assets/939220858"
 provenance = "github-attestations"
 
 [[tools."github:gw31415/rusk"]]
