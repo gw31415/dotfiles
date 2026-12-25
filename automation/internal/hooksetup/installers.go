@@ -255,7 +255,7 @@ func apply(home, executable, goos string, stderr io.Writer) (bool, error) {
 		return false, fmt.Errorf("%s は実行できる通常のファイルではない", path)
 	}
 	changes := managedSettings(executable, goos, meta != nil)
-	return updateSettings(home, func(doc object) (bool, error) {
+	changed, err := updateSettings(filepath.Join(home, ".claude"), "settings.json", func(doc object) (bool, error) {
 		changed := false
 		for _, change := range changes {
 			c, err := change(doc)
@@ -266,6 +266,18 @@ func apply(home, executable, goos string, stderr io.Writer) (bool, error) {
 		}
 		return changed, nil
 	})
+	// Codex を使う Mac では ~/.codex/hooks.json にも足す。Codex は、足した hook をユーザーが信頼するまで動かさない。
+	if codex := filepath.Join(home, ".codex"); err == nil && goos == "darwin" {
+		if _, statErr := os.Stat(codex); statErr == nil {
+			var added bool
+			added, err = updateSettings(codex, "hooks.json", func(doc object) (bool, error) {
+				return ensureGroup(doc, "PreToolUse", timedHook{"Bash|mcp__.*__DeviceInteractionStart.*",
+					[]timedHandler{{"command", shellQuote(executable) + " simlock-guard --codex", 10}}})
+			})
+			changed = changed || added
+		}
+	}
+	return changed, err
 }
 
 // ClaudeSettings applies every managed hook and setting in one locked read-modify-write.
@@ -284,7 +296,7 @@ func ClaudeSettings(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		changed, err = apply(home, executable, runtime.GOOS, stderr)
 	}
 	if err != nil {
-		fmt.Fprintln(stderr, "dotops claude-settings: settings.json を変えなかった:", err)
+		fmt.Fprintln(stderr, "dotops claude-settings: 設定を最後まで書けなかった:", err)
 		return 1
 	}
 	status := "up to date"

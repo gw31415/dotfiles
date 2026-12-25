@@ -1,0 +1,53 @@
+# Mac の Codex の規則 (~/.codex/rules/simlock.rules)。simlock は承認なし、simlock を通さない
+# シミュレーターの起動・操作は承認を求める。前方一致なので、引数の途中を見る xcodebuild test と、
+# スクリプトの中は dotops simlock-guard --codex (~/.codex/hooks.json の PreToolUse) が受け持つ。
+
+prefix_rule(
+    pattern = ["simlock"],
+    decision = "allow",
+    justification = "simlock は順番待ちを通すので承認は要らない",
+    match = ["simlock lease --platform ios", "simlock simctl boot X"],
+)
+
+prefix_rule(
+    pattern = ["simlock", "nuke"],
+    decision = "prompt",
+    justification = "ほかの作業の貸し出しも終わる",
+)
+
+prefix_rule(
+    pattern = ["simlock", "config", "set"],
+    decision = "prompt",
+    justification = "同時 1 台などの設定を変える",
+    not_match = ["simlock config get capacity"],
+)
+
+prefix_rule(
+    pattern = [
+        ["xcrun", "/usr/bin/xcrun"],
+        "simctl",
+        [
+            "--set", "addmedia", "boot", "clone", "create", "delete", "diagnose", "erase", "icloud_sync", "install",
+            "install_app_data", "io", "keychain", "launch", "location", "logverbose", "openurl", "pair", "pair_activate",
+            "pbcopy", "pbpaste", "pbsync", "personalization", "privacy", "push", "reboot", "rename", "shutdown", "spawn",
+            "status_bar", "terminate", "ui", "uninstall", "unpair", "upgrade",
+        ],
+    ],
+    decision = "prompt",
+    justification = "simlock を通さずにシミュレーターを動かす。simlock lease で借りて simlock simctl を使えば承認は要らない",
+    match = ["xcrun simctl boot X"],
+    not_match = ["xcrun simctl list devices", "simlock simctl boot X"],
+)
+
+prefix_rule(
+    pattern = ["open", "-a", ["Simulator", "Simulator.app", "DeviceHub", "DeviceHub.app"]],
+    decision = "prompt",
+    justification = "Simulator / DeviceHub は simlock を通さずにシミュレーターを起こす",
+)
+
+# dotops simlock-guard --codex に止められたものを、承認を得て直接動かすときの書き方。
+prefix_rule(
+    pattern = ["env", "SIMLOCK_BYPASS=1"],
+    decision = "prompt",
+    justification = "simlock の順番待ちを通さずにシミュレーターを動かす",
+)

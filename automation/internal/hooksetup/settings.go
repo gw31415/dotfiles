@@ -129,8 +129,7 @@ func stageSettings(dir string, doc object) (path string, err error) {
 	return name, f.Close()
 }
 
-func updateSettings(home string, change func(object) (bool, error)) (bool, error) {
-	dir := filepath.Join(home, ".claude")
+func updateSettings(dir, file string, change func(object) (bool, error)) (bool, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return false, err
 	}
@@ -146,7 +145,7 @@ func updateSettings(home string, change func(object) (bool, error)) (bool, error
 		return false, err
 	}
 	defer lock.Close()
-	path := filepath.Join(dir, "settings.json")
+	path := filepath.Join(dir, file)
 	before, initial, err := readSettings(path)
 	missing := errors.Is(err, os.ErrNotExist)
 	if err != nil && !missing {

@@ -156,6 +156,26 @@ func TestSettingsRejectMalformedAndLinked(t *testing.T) {
 	}
 }
 
+func TestCodexHookKeepsOthers(t *testing.T) {
+	home := setHome(t)
+	path := filepath.Join(home, ".codex", "hooks.json")
+	put(t, path, `{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"rex"}]}]}}`, 0600)
+	for i, want := range []bool{true, false} {
+		if changed, err := apply(home, exe, "darwin", io.Discard); err != nil || changed != want {
+			t.Fatal(i, changed, err)
+		}
+	}
+	hooks := events(t, path)
+	if !bytes.Contains(hooks["SessionStart"], []byte("rex")) || bytes.Count(hooks["PreToolUse"], []byte("simlock-guard --codex")) != 1 {
+		t.Fatalf("%s", get(t, path))
+	}
+	other := setHome(t)
+	put(t, filepath.Join(other, ".codex", "hooks.json"), `{}`, 0600)
+	if _, err := apply(other, exe, "linux", io.Discard); err != nil || string(get(t, filepath.Join(other, ".codex", "hooks.json"))) != "{}" {
+		t.Fatal("Mac 以外の Codex を変えた", err)
+	}
+}
+
 func TestSettingsUsage(t *testing.T) {
 	home := setHome(t)
 	if code := ClaudeSettings([]string{"--install"}, nil, io.Discard, io.Discard); code != 2 {

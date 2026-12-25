@@ -84,9 +84,9 @@ func TestCheck(t *testing.T) {
 }
 
 func TestHook(t *testing.T) {
-	run := func(in string) (string, int) {
+	run := func(in string, args ...string) (string, int) {
 		var out bytes.Buffer
-		code := Hook(nil, strings.NewReader(in), &out, io.Discard)
+		code := Hook(args, strings.NewReader(in), &out, io.Discard)
 		return out.String(), code
 	}
 	out, code := run(`{"tool_name":"Bash","cwd":"/","tool_input":{"command":"xcrun simctl boot X"}}`)
@@ -98,6 +98,20 @@ func TestHook(t *testing.T) {
 	}
 	if out, code := run(`{"tool_name":"Bash","tool_input":{"command":"simlock status"}}`); out != "" || code != 0 {
 		t.Fatal(code, out)
+	}
+	for command, stopped := range map[string]bool{
+		"xcrun simctl boot X":                              true,
+		"env SIMLOCK_BYPASS=1 xcrun simctl boot X":         false,
+		"env SIMLOCK_BYPASS=1 xcrun simctl boot $X":        true,
+		"env SIMLOCK_BYPASS=1 xcrun simctl boot X > log":   true,
+		"env SIMLOCK_BYPASS=1 true && xcrun simctl boot X": true,
+		"echo env SIMLOCK_BYPASS=1; xcrun simctl boot X":   true,
+		"simlock simctl boot X":                            false,
+	} {
+		out, _ := run(`{"tool_name":"Bash","tool_input":{"command":"`+command+`"}}`, "--codex")
+		if strings.Contains(out, `"deny"`) != stopped {
+			t.Errorf("Codex: %s: %s", command, out)
+		}
 	}
 	if _, code := run(`{`); code != 1 {
 		t.Fatal("壊れた入力")

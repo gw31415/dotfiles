@@ -86,6 +86,8 @@ MOS_NO_UPDATE_CHECK = "1"
 "~/.config/amacskk" = { source = "config/amacskk", mode = "symlink" }
 # simlock の設定。`simlock config set` で変えるとリンク先 (この repo) に書かれ、git の差分に出る。
 "~/.simlock/config.json" = { source = "config/simlock/config.json", mode = "symlink" }
+# Codex に simlock を承認なしで使わせ、迂回には承認を求める規則。
+"~/.codex/rules/simlock.rules" = { source = "config/codex/simlock.rules", mode = "symlink" }
 # Chrome の External Extensions。ファイル名の拡張機能をウェブストアから入れる (Mac では初回だけ Chrome が有効にするかを聞く)。
 # ファイルを消すと外れる。いまは Playwright Extension (下の tasks.chrome-mcp が使う) だけ。
 "~/Library/Application Support/Google/Chrome/External Extensions" = { source = "config/chrome-external-extensions", mode = "symlink" }
