@@ -494,6 +494,14 @@ throttle_interval = 30
 stdout_path = "~/Library/Logs/rex-dopa-monitor.err.log"
 stderr_path = "~/Library/Logs/rex-dopa-monitor.err.log"
 
+# 自作のランチャー mycast をログイン時に起動し、ウィンドウを出さずに呼び出しを待たせる (--start-hidden)。
+# 手で開いたときは、いつもどおり検索画面が出る。アプリ本体 (~/Applications/mycast.app) と設定は mycast の repo の
+# README の手順で手で入れる。起動済みのときに open すると検索画面が開くので、動いていれば何もしない。
+[bootstrap.macos.launchd.agents.mycast]
+program = "/bin/sh"
+args = ["-c", 'pgrep -qx mycast || exec open -g "$HOME/Applications/mycast.app" --args --start-hidden']
+run_at_load = true
+
 # 管理対象の Rex セッション (claude-・レイ用 rei-・自動名 rex-exec-、条件は rexlabel) の取りこぼしを 5 分ごとに消す (dotops rex-reap)。
 # OCI は config.oci.toml の同じ名前の unit。寝ている間は動かず、起きたときに取り戻す。記録は ~/Library/Logs/rex-reap.log。
 [bootstrap.macos.launchd.agents.rex-reap]
