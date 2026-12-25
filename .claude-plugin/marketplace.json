@@ -48,7 +48,7 @@
     {
       "name": "macos",
       "source": "./macos/plugins/macos",
-      "description": "Mac にある CLI を使うスキル（MotionScript の mos など）"
+      "description": "Mac にある CLI を使うスキル（MotionScript の mos、シミュレーターを順番に使う simlock など）"
     },
     {
       "name": "audiveris-native",
