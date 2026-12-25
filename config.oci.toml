@@ -156,6 +156,11 @@
 #    実行は ~/.local/bin/xkit から (files/xkit の symlink で、[dotfiles] で入る)。
 #    取得経路ごとの死活は `xkit status` で見る。
 #
+# 15. audiveris-native (楽譜の画像 → MusicXML。score-transcription スキルが ~/.cargo/bin のものを呼ぶ):
+#      mise exec -- cargo install --locked --git https://github.com/gw31415/audiveris-native
+#    更新も同じコマンドで行う (main が進んでいるときだけビルドする)。crates.io には無いので、mekiki の hook は
+#    未確認の導入元 (unverified_remote_install) として止める。流す前に Ama に確認する。
+#
 # ─── 置かないもの ─────────────────────────────────────────────────────
 # 秘密の値と、非公開ソフトウェアの入手方法
 # (配布 URL・apt ソース・鍵・インストール手順)。設定だけは置いてよい。
