@@ -21,6 +21,9 @@ cloudflared = "latest"
 # Mac だけで使う (OCI には入れない)。aqua レジストリに無いため github バックエンド。更新は mise に任せる (`mos upgrade` は使わない)。
 # mos 更新時は mos skill の出力を macos/plugins/macos/skills/motionscript/SKILL.md にそのまま反映する。実行先は Mac。
 "github:egoist/motionscript" = { version = "latest", bin = "mos" }
+# Blood (プログラミング言語。コンパイラと標準ライブラリ)。1.0 までは互換性の約束が無いので版を固定する。
+# 公式の install.sh と `blood update` は使わない (~/.blood に別に入る)。レジストリに無いため github バックエンド。
+"github:anomalyco/blood" = "0.0.23"
 
 # FileView (ファイルビューア。公証済みの .app を非公開リポジトリの Release から gh の認証で取る)。
 # mise の展開先から ~/Applications に写す。版を上げると postinstall がまた写す。

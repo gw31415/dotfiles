@@ -28,6 +28,23 @@ version = "3.0.2"
 backend = "dotnet:git-credential-manager"
 specifiers = ["latest"]
 
+[[tools."github:anomalyco/blood"]]
+version = "0.0.23"
+backend = "github:anomalyco/blood"
+specifiers = ["0.0.23"]
+
+[tools."github:anomalyco/blood"."platforms.linux-arm64"]
+checksum = "sha256:d91624e00ac7560d213b17b6e0e44bd147710971a15a4fbd6985bf6efb506d7e"
+url = "https://github.com/anomalyco/blood/releases/download/v0.0.23/blood-0.0.23-linux-arm64.tar.gz"
+url_api = "https://api.github.com/repos/anomalyco/blood/releases/assets/939563421"
+provenance = "github-attestations"
+
+[tools."github:anomalyco/blood"."platforms.macos-arm64"]
+checksum = "sha256:f211878a859e2c230a952092a10b07979783afc18d68ab321f4ea927c3e34355"
+url = "https://github.com/anomalyco/blood/releases/download/v0.0.23/blood-0.0.23-macos-arm64.tar.gz"
+url_api = "https://api.github.com/repos/anomalyco/blood/releases/assets/939563416"
+provenance = "github-attestations"
+
 [[tools."github:egoist/motionscript"]]
 version = "0.1.2"
 backend = "github:egoist/motionscript"
