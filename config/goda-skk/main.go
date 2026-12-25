@@ -43,7 +43,7 @@ func dictionaries(nd *neoskkdict.Dictionary) []engine.Dictionary {
 
 // ローマ字表は macSKK と同じ dotfiles の files/kana-rule.conf を起動時に読み、既定の表に重ねる
 // (既定の表の機能キー、" " の変換や "q" のカタカナ切り替えなどはそのまま残る)。
-// goda-anymotion も同じファイルを読む。表を変えたら Neovim を開き直せば効き、ビルドし直しは要らない。
+// goda-kasane も同じファイルを読む。表を変えたら Neovim を開き直せば効き、ビルドし直しは要らない。
 func kanaTable() *engine.KanaTable {
 	path := kanarule.Path()
 	rules, err := kanarule.Load(path)

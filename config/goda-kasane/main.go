@@ -1,6 +1,6 @@
-// goda-anymotion.vim の設定モジュール (元は goda-anymotion.vim の config/)。
-// goda.vim がこのディレクトリからエンジン入りのバイナリをビルドする。
-// 変えたら Neovim で :call goda_anymotion#build()。
+// goda-kasane.vim の設定モジュール (元は goda-kasane.vim の config/)。
+// goda.vim がこのディレクトリからバイナリをビルドする。
+// 変えたら Neovim で :call goda_kasane#build()。
 package main
 
 import (
@@ -13,8 +13,7 @@ import (
 	"github.com/Shougo/goda.vim/host"
 	gk "github.com/gw31415/kasane/go"
 
-	"github.com/gw31415/goda-anymotion.vim/anymotion"
-	"github.com/gw31415/goda-anymotion.vim/engines/kasane"
+	"github.com/gw31415/goda-kasane.vim/kasane"
 )
 
 // ローマ字表は macSKK・goda-skk と同じ dotfiles の files/kana-rule.conf を起動時に読み、
@@ -49,8 +48,5 @@ func options() gk.Options {
 }
 
 func main() {
-	host.Main(anymotion.Plugin(map[string]anymotion.Engine{
-		// goda_anymotion#jump(#{engine: 'goda:kasane'})
-		"kasane": kasane.New(options()),
-	}))
+	host.Main(kasane.Plugin(options()))
 }

@@ -134,3 +134,17 @@ require 'workarounds.goda_rsplug'.watch_rebuild()
 lua_before = '''
 vim.g['goda#workspace'] = require 'workarounds.goda_rsplug'.workspace()
 '''
+
+# ローマ字で日本語を探せる matchfuzzypos() (goda_kasane#matchfuzzypos())。使うプラグインが depends で読む。
+[[plugins]]
+repo = "gw31415/goda-kasane.vim"
+depends = "goda.vim"
+lua_before = '''
+-- kasane の設定 (Dvorak のローマ字表、IPADIC は files/lindera-ipadic) は config/goda-kasane/main.go
+vim.g['goda_kasane#config_dir'] = vim.fn.expand '~/.config/mise/config/goda-kasane'
+'''
+# rsplug は更新のたびにプラグインの置き場所を変えるので、goda.vim の自動ビルドが
+# 更新に気付かないことがある。置き場所が変わっていたら作り直す (詳細は nvim/lua/workarounds/goda_rsplug.lua)。
+lua_after = '''
+require 'workarounds.goda_rsplug'.rebuild_if_moved 'kasane'
+'''

@@ -72,7 +72,7 @@ MOS_NO_UPDATE_CHECK = "1"
 # プロンプトにゴミ文字列 (35;101;83M 等) が入る症状への対策として、プロンプト表示の
 # たびに端末モードをリセットする precmd フックを置く。
 "~/.zshrc" = { source = "files/zshrc", mode = "symlink" }
-# amacSKK の設定とローマ字表 (kana-rule.conf は files/kana-rule.conf へのリンク。goda-skk・goda-anymotion も同じファイルを読む)。
+# amacSKK の設定とローマ字表 (kana-rule.conf は files/kana-rule.conf へのリンク。goda-skk・goda-kasane も同じファイルを読む)。
 # amacSKK はサンドボックスの例外で ~/.config を読めるので、シンボリックリンクでよい。
 "~/.config/amacskk" = { source = "config/amacskk", mode = "symlink" }
 # Chrome の External Extensions。ファイル名の拡張機能をウェブストアから入れる (Mac では初回だけ Chrome が有効にするかを聞く)。

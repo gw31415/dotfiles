@@ -184,16 +184,12 @@ vim.keymap.set(
 [[plugins]]
 repo = "gw31415/goda-anymotion.vim"
 on_map = { n = '<Space>' }
-depends = "goda.vim"
+depends = "goda-kasane.vim"
 lua_before = '''
-vim.g['goda_anymotion#config_dir'] = vim.fn.expand '~/.config/mise/config/goda-anymotion'
-vim.g['goda_anymotion#engine'] = 'goda:kasane'
+vim.g['goda_anymotion#engine'] = 'goda_kasane#matchfuzzypos'
+-- 1行の中の一致をすべて飛び先にする
+vim.g['goda_anymotion#engine_params'] = { all_occurrences = true }
+vim.g['goda_anymotion#unit'] = 'line'
 vim.g['goda_anymotion#labels'] = 'UHETONASPGIDKBJM'
--- kasane エンジンの設定 (Dvorak のローマ字表、IPADIC は files/lindera-ipadic) は config/goda-anymotion/main.go
 vim.keymap.set('n', '<Space>', '<Cmd>call goda_anymotion#jump()<CR>')
-'''
-# rsplug は更新のたびにプラグインの置き場所を変えるので、goda.vim の自動ビルドが
-# 更新に気付かないことがある。置き場所が変わっていたら作り直す (詳細は nvim/lua/workarounds/goda_rsplug.lua)。
-lua_after = '''
-require 'workarounds.goda_rsplug'.rebuild_if_moved 'anymotion'
 '''

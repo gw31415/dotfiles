@@ -1,5 +1,5 @@
 // Package kanarule は macSKK の kana-rule.conf (dotfiles の files/kana-rule.conf) を読む。
-// macSKK はこのファイルをそのまま使い、goda-skk と goda-anymotion (kasane) の設定モジュールは
+// macSKK はこのファイルをそのまま使い、goda-skk と goda-kasane の設定モジュールは
 // このパッケージで読むので、ローマ字表はこの1ファイルだけを直せばよい。
 //
 // 書式 (ファイル冒頭の説明のとおり): "#" で始まる行と空行は無視する。各行はカンマ区切りで

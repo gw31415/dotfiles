@@ -168,7 +168,7 @@ end
 --- 違えば作り直す。場所だけ変わって中身が同じ (設定の変更で世代が変わっただけ) なら、
 --- 記録を新しい場所に直すだけで作り直さない。
 --- プラグインの lua_after から呼ぶ (依存の goda.vim も rtp にある時点)。
----@param name string goda#configured#new() の名前 ('anymotion' など)
+---@param name string goda#configured#new() の名前 ('kasane' など)
 function M.rebuild_if_moved(name)
     local user_bin = vim.g['goda_' .. name .. '#binary']
     local bin = user_bin and vim.fn.expand(user_bin)
