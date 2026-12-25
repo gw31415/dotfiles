@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/gw31415/dotfiles/automation/internal/gitcmd"
 )
 
 const skill = "claude/plugins/dev/skills/research-before-implementation"
@@ -34,9 +36,8 @@ type checkout struct{ dir string }
 
 func (c checkout) command(args ...string) *exec.Cmd {
 	prefix := []string{"--no-pager", "--no-replace-objects", "-c", "core.fsmonitor=false", "-C", c.dir}
-	cmd := exec.Command("git", append(prefix, args...)...)
-	cmd.Env = append(os.Environ(), "LC_ALL=C", "GIT_OPTIONAL_LOCKS=0", "GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL=")
-	return cmd
+	env := gitcmd.Environment{Set: []string{"LC_ALL=C", "GIT_OPTIONAL_LOCKS=0", "GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL="}}
+	return env.Command(append(prefix, args...)...)
 }
 
 func (c checkout) read(args ...string) (string, error) {

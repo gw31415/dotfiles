@@ -32,6 +32,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gw31415/dotfiles/automation/internal/gitcmd"
 	"github.com/gw31415/dotfiles/automation/internal/paths"
 )
 
@@ -106,18 +107,32 @@ func tail(data []byte, limit int) []byte {
 
 type runner struct{ gh string }
 
-// output はコマンドを動かし、標準出力を返す。失敗したら標準エラーの末尾を添えたエラーにする。
+var nonInteractive = []string{"GH_HOST=github.com", "GH_PROMPT_DISABLED=1", "GIT_TERMINAL_PROMPT=0"}
+
 func (r runner) output(timeout time.Duration, dir, name string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
-	cmd.Env = append(cmd.Environ(), "GH_HOST=github.com", "GH_PROMPT_DISABLED=1", "GIT_TERMINAL_PROMPT=0")
+	cmd.Env = append(cmd.Environ(), nonInteractive...)
+	return output(cmd)
+}
+
+func gitOutput(timeout time.Duration, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	env := gitcmd.Environment{Set: nonInteractive}
+	return output(env.CommandContext(ctx, args...))
+}
+
+// output はコマンドを動かし、標準出力を返す。失敗したら標準エラーの末尾を添えたエラーにする。
+func output(cmd *exec.Cmd) ([]byte, error) {
 	cmd.WaitDelay = time.Second
 	var out, errOut bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &errOut
 	if err := cmd.Run(); err != nil {
+		name, args := cmd.Args[0], cmd.Args[1:]
 		return out.Bytes(), fmt.Errorf("%s %s: %w: %s", filepath.Base(name), strings.Join(args[:min(len(args), 2)], " "), err,
 			strings.TrimSpace(string(tail(errOut.Bytes(), 2000))))
 	}
@@ -126,7 +141,7 @@ func (r runner) output(timeout time.Duration, dir, name string, args ...string) 
 
 // git は dotops が用意した repo でだけ使う。hook は動かさない。
 func (r runner) git(dir string, args ...string) ([]byte, error) {
-	return r.output(5*time.Minute, "", "git", append([]string{"-C", dir, "-c", "core.hooksPath=/dev/null"}, args...)...)
+	return gitOutput(5*time.Minute, append([]string{"-C", dir, "-c", "core.hooksPath=/dev/null"}, args...)...)
 }
 
 func dispatchPrompt(repository, parent string, number int64, runs []string) string {
@@ -244,7 +259,7 @@ func (r runner) handle(state string, issue identity, stdout io.Writer) error {
 				return err
 			}
 		}
-		if _, err := r.output(10*time.Minute, "", "git", "-C", clone, "-c", "core.hooksPath=/dev/null",
+		if _, err := gitOutput(10*time.Minute, "-C", clone, "-c", "core.hooksPath=/dev/null",
 			"fetch", "--quiet", "--tags", "upstream"); err != nil {
 			fmt.Fprintf(stdout, "job-failure: upstream の取得に失敗: %v\n", err)
 		}
@@ -286,7 +301,7 @@ func (r runner) handle(state string, issue identity, stdout io.Writer) error {
 
 	// Codex の触っていない空の repo にブランチだけ取り込み、そこから push する。
 	push := filepath.Join(work, "push")
-	if _, err := r.output(time.Minute, "", "git", "init", "-q", push); err != nil {
+	if _, err := gitOutput(time.Minute, "init", "-q", push); err != nil {
 		return err
 	}
 	if _, err := r.git(push, "fetch", "--quiet", "--no-tags", "file://"+clone,

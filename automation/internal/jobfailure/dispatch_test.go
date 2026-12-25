@@ -1,6 +1,8 @@
 package jobfailure
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -69,5 +71,55 @@ func TestPromptNamesBranchAndLogs(t *testing.T) {
 	}
 	if strings.Contains(dispatchPrompt("gw31415/dotfiles", "", 1, []string{"1"}), "フォーク") {
 		t.Fatal("non-fork prompt mentions upstream")
+	}
+}
+
+func TestGitEnvironment(t *testing.T) {
+	bin := t.TempDir()
+	t.Setenv("PATH", bin)
+	for _, key := range []string{"GH_HOST", "GH_PROMPT_DISABLED", "GIT_TERMINAL_PROMPT", "GIT_EXAMPLE", "OTHER_TEST"} {
+		t.Setenv(key, "inherited")
+	}
+	const probe = `#!/bin/sh
+printf '%s\n' "${GH_HOST-unset}" "${GH_PROMPT_DISABLED-unset}" "${GIT_TERMINAL_PROMPT-unset}" "${GIT_EXAMPLE-unset}" "${OTHER_TEST-unset}" "$@"
+`
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(probe), 0700); err != nil {
+		t.Fatal(err)
+	}
+	got, err := (runner{}).git("repo dir", "status")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := strings.Join([]string{"github.com", "1", "0", "inherited", "inherited", "-C", "repo dir", "-c", "core.hooksPath=/dev/null", "status"}, "\n")
+	if strings.TrimSuffix(string(got), "\n") != want {
+		t.Fatalf("git environment and arguments: %q, want %q", got, want)
+	}
+}
+
+func TestTasksUsesFlock(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", home)
+	script := filepath.Join(home, ".config/mise/oci/event-tasks/run.mjs")
+	if err := os.MkdirAll(filepath.Dir(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(script, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	const probe = `#!/bin/sh
+printf '%s\n' "$GH_HOST" "$GH_PROMPT_DISABLED" "$GIT_TERMINAL_PROMPT" "$@"
+`
+	if err := os.WriteFile(filepath.Join(home, "flock"), []byte(probe), 0700); err != nil {
+		t.Fatal(err)
+	}
+	got, err := (runner{}).tasks("owner/repo", "42")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lock := filepath.Join(home, ".local/state/job-failure/event-tasks.lock")
+	want := strings.Join([]string{"github.com", "1", "0", "-w", "20", lock, "node", script, "owner/repo", "42"}, "\n")
+	if strings.TrimSuffix(string(got), "\n") != want {
+		t.Fatalf("flock environment and arguments: %q, want %q", got, want)
 	}
 }
