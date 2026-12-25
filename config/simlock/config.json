@@ -8,5 +8,6 @@
       }
     }
   },
+  "lease": { "idleAfterMs": 1200000 },
   "update": { "check": false }
 }
