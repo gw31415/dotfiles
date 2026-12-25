@@ -1,0 +1,12 @@
+{
+  "capacity": {
+    "strategy": "resource",
+    "config": {
+      "limits": {
+        "maxRunning": 1,
+        "ios": { "maxDevices": 2, "maxRunning": 1 }
+      }
+    }
+  },
+  "update": { "check": false }
+}

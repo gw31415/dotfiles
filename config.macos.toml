@@ -41,6 +41,15 @@ ditto "$MISE_TOOL_INSTALL_PATH/FileView.app" ~/Applications/FileView.app
 version = "0.0.6"
 version_prefix = "release-"
 
+# iOS シミュレーターを順番に貸し出す simlock。同時に動くのは 1 台 (config/simlock/config.json)。
+# 使い方と、直接の起動を止める仕組みは macos:ios-simulator スキル。mekiki で確かめた版に固定する。
+# daemon は最初のコマンドが起こすので常駐は入れない。`simlock setup`・`simlock update` は使わない
+# (npm のグローバルへの導入・LaunchAgent・エージェントの設定を dotfiles の外に作る)。
+# ~/.simlock を開ける人は誰でもシミュレーターを借りられるので、自分だけのフォルダにしておく。
+[tools."npm:simlock"]
+version = "0.12.0"
+postinstall = "mkdir -p ~/.simlock && chmod 700 ~/.simlock"
+
 # Host packages do not create mise shims. The ARM Homebrew prefix keeps the
 # `mas` command available to bootstrap's Mac App Store package manager.
 [env]
@@ -75,6 +84,8 @@ MOS_NO_UPDATE_CHECK = "1"
 # amacSKK の設定とローマ字表 (kana-rule.conf は files/kana-rule.conf へのリンク。goda-skk・goda-kasane も同じファイルを読む)。
 # amacSKK はサンドボックスの例外で ~/.config を読めるので、シンボリックリンクでよい。
 "~/.config/amacskk" = { source = "config/amacskk", mode = "symlink" }
+# simlock の設定。`simlock config set` で変えるとリンク先 (この repo) に書かれ、git の差分に出る。
+"~/.simlock/config.json" = { source = "config/simlock/config.json", mode = "symlink" }
 # Chrome の External Extensions。ファイル名の拡張機能をウェブストアから入れる (Mac では初回だけ Chrome が有効にするかを聞く)。
 # ファイルを消すと外れる。いまは Playwright Extension (下の tasks.chrome-mcp が使う) だけ。
 "~/Library/Application Support/Google/Chrome/External Extensions" = { source = "config/chrome-external-extensions", mode = "symlink" }
