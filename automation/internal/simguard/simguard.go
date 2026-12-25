@@ -1,5 +1,5 @@
 // Package simguard は、エージェントが simlock を通さずに iOS シミュレーターを動かすコマンドを見分ける。
-// Claude Code の PreToolUse hook (dotops simlock-guard) から使う。simlock を通したものと読むだけのものは黙って通す。
+// Claude Code の PreToolUse hook (dotops simlock-guard) と、mcp.amas.dev の中継から使う。simlock を通したものと読むだけのものは黙って通す。
 //
 // 見るのはコマンドの文字と、そこから呼ばれるスクリプトの中身まで。安全の境界ではなく、うっかり
 // 直接起こして 2 台目が動くのを止めるためのもの (届かない道は macos:ios-simulator スキルに書く)。
@@ -16,7 +16,11 @@ import (
 const maxDepth = 4
 const maxScript = 256 << 10
 
-type finder struct{ found string }
+type finder struct {
+	found string
+	// approved のときは、頭に bypass を付けたコマンドを承認済みとして通す。
+	approved bool
+}
 
 // Check は止めるべきコマンドの短い説明を返す。無ければ空。
 func Check(command, cwd string) string {
@@ -61,6 +65,9 @@ func (f *finder) argv(argv []string, cwd string, depth int) {
 		return
 	}
 	name, args := filepath.Base(argv[0]), argv[1:]
+	if f.approved && name == "env" && len(args) > 0 && args[0] == "SIMLOCK_BYPASS=1" {
+		return
+	}
 	if values, ok := wrappers[name]; ok {
 		i := 0
 		for i < len(args) && (strings.HasPrefix(args[i], "-") || name == "env" && assignment.MatchString(args[i])) {

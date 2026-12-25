@@ -106,6 +106,9 @@ func (r *relay) rex(ctx context.Context, a args) ([]content, error) {
 	if err := checkNewSession(argv[4:]); err != nil {
 		return nil, err
 	}
+	if err := guardRex(ctx, argv[4:], a.str("stdin")); err != nil {
+		return nil, err
+	}
 	cmd, err := r.rexCmd(ctx, argv...)
 	if err != nil {
 		return nil, err

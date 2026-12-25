@@ -106,7 +106,7 @@ type server struct {
 	authorize func(*http.Request) (string, bool)
 }
 
-const instructions = "Reaches machines on the owner's tailnet from outside it. The relay is its own tailnet node; the Tailscale policy decides which hosts and ports it can reach, so a refused or timed-out connection may mean the policy does not allow it. Hosts can be MagicDNS names (short or full), tailnet IPs or addresses behind subnet routers. Start with `peers` to see what is there."
+const instructions = "Reaches machines on the owner's tailnet from outside it. The relay is its own tailnet node; the Tailscale policy decides which hosts and ports it can reach, so a refused or timed-out connection may mean the policy does not allow it. Hosts can be MagicDNS names (short or full), tailnet IPs or addresses behind subnet routers. Start with `peers` to see what is there. The Mac runs one iOS simulator at a time: lease it with simlock (no approval needed; `simlock instructions` on the Mac explains it). Commands that drive a simulator around simlock are refused, and may be sent with the prefix the refusal names only after the user has approved that command."
 
 func (s *server) allTools(context.Context) []tool { return s.tools }
 

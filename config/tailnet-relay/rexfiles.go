@@ -392,14 +392,17 @@ func (t execTerm) commandOutput(out, marker string) string {
 //     reports its own status cannot overwrite it. rex-dopa-monitor holds dopa
 //     (SleepDisabled) while any record is working, and Rex drops the record
 //     when this sh exits.
-//  2. On a Mac (pmset exists) it waits until rex-dopa-monitor, alive, lists
+//  2. If dotops is on the host, it asks it whether the command would drive an
+//     iOS simulator around simlock's queue, and refuses it (exit 126) if so
+//     (guard.go). It asks there because the scripts a command calls are there.
+//  3. On a Mac (pmset exists) it waits until rex-dopa-monitor, alive, lists
 //     that id in its ack file, which it does only while it holds dopa; it
 //     refuses to run the command (exit 125) if that is not seen within 10 s.
-//  3. It runs the command in its own sh, so an exit in it still reaches the
+//  4. It runs the command in its own sh, so an exit in it still reaches the
 //     marker, and prints the marker with the status and the number of
 //     processes left behind: those in this sh's process group or on its
 //     terminal (a command's & and nohup jobs).
-//  4. It stays, its record still working, until those processes are gone,
+//  5. It stays, its record still working, until those processes are gone,
 //     then reports idle and exits.
 //
 // Processes that leave the process group and the terminal (setsid, a
@@ -409,6 +412,15 @@ func execScript(marker, title string) string {
 	id := "relay-" + strings.TrimPrefix(marker, "__relay_exit_")
 	return `p=$$; t=$(tty 2>/dev/null); t=${t#/dev/}
 printf '\033]7501;state=working:id=` + id + `:title=` + status + `:msg=` + status + `\007'
+g="$HOME/` + guardPath + `"
+if [ -x "$g" ]; then
+  m=$(printf '%s\n' "$1" | "$g" simlock-guard --check 2>/dev/null)
+  if [ "$?" -eq 3 ]; then
+    printf '\n[relay: %s]\n' "$m"
+    printf '\n` + marker + `:126 bg=0\n'
+    exit 126
+  fi
+fi
 if command -v pmset >/dev/null 2>&1; then
   a="$HOME/Library/Caches/rex-dopa-monitor/working"
   n=0

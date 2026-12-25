@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 )
 
@@ -29,11 +30,35 @@ func asksInCodex(command string) bool {
 	return strings.HasPrefix(command, bypass) && !strings.ContainsAny(command, "$`<>|&;(){}*?\\\n")
 }
 
+// check は mcp.amas.dev の中継 (config/tailnet-relay) が、Rex で動かす前のコマンドを確かめる口。承認の画面を
+// 出せないので、迂回なら説明を書いて checkRefused で終わる。承認を得たコマンドは頭に bypass を付けて出し直す。
+const checkRefused = 3
+
+func check(stdin io.Reader, stdout, stderr io.Writer) int {
+	command, err := io.ReadAll(stdin)
+	if err != nil {
+		fmt.Fprintln(stderr, "dotops simlock-guard: 入力を読めない:", err)
+		return 1
+	}
+	cwd, _ := os.Getwd()
+	f := &finder{approved: true}
+	f.script(string(command), cwd, 0)
+	if f.found == "" {
+		return 0
+	}
+	fmt.Fprintln(stdout, "simlock の順番待ちを迂回するので、動かさなかった ("+f.found+")。"+howto+
+		" どうしても直接動かすときは、理由をユーザーに伝えて承認を得てから、そのコマンドの頭に `"+bypass+"` を付ける。承認なしに付けない。")
+	return checkRefused
+}
+
 // Hook は PreToolUse。迂回のときだけ、Claude Code には ask、Codex (--codex) には deny を返す。ほかは何も言わない。
 func Hook(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) == 1 && args[0] == "--check" {
+		return check(stdin, stdout, stderr)
+	}
 	codex := len(args) == 1 && args[0] == "--codex"
 	if len(args) != 0 && !codex {
-		fmt.Fprintln(stderr, "usage: dotops simlock-guard [--codex] < PreToolUse の JSON")
+		fmt.Fprintln(stderr, "usage: dotops simlock-guard [--codex] < PreToolUse の JSON、または simlock-guard --check < コマンド")
 		return 2
 	}
 	var in struct {

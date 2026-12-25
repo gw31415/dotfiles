@@ -117,3 +117,26 @@ func TestHook(t *testing.T) {
 		t.Fatal("壊れた入力")
 	}
 }
+
+func TestCheckForRelay(t *testing.T) {
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "test.sh"), "xcrun simctl boot X\n")
+	t.Chdir(dir)
+	for command, want := range map[string]int{
+		"simlock lease --platform ios && simlock simctl boot X": 0,
+		"xcrun simctl list":                                                 0,
+		"xcrun simctl boot X":                                               checkRefused,
+		"cd . && ./test.sh":                                                 checkRefused,
+		"env SIMLOCK_BYPASS=1 xcrun simctl boot X":                          0,
+		"sh -c 'env SIMLOCK_BYPASS=1 xcrun simctl boot X'":                  0,
+		"env SIMLOCK_BYPASS=1 xcrun simctl boot X; xcrun simctl shutdown X": checkRefused,
+	} {
+		var out, errs bytes.Buffer
+		if got := Hook([]string{"--check"}, strings.NewReader(command+"\n"), &out, &errs); got != want {
+			t.Errorf("%q: %d, want %d (%s%s)", command, got, want, out.String(), errs.String())
+		}
+		if want != 0 && !strings.Contains(out.String(), "simlock lease") {
+			t.Errorf("%q: 使い方の案内が無い: %q", command, out.String())
+		}
+	}
+}

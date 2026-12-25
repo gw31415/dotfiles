@@ -15,7 +15,7 @@ Mac と OCI の常駐・定期の処理と、エージェントの作業の検�
 | `awake-hook` | Mac の Claude Code (UserPromptSubmit・Stop) | UserPromptSubmit で作業の始まりを `awake-monitor` に知らせる。Stop は transcript に `stop_hook_summary` を残すために登録し、それを monitor が読んで終わりを知る |
 | `job-failure-hook` | Claude Code (SessionStart) | 定期ジョブの失敗の issue を会話の冒頭に出す |
 | `job-failure-dispatch` | OCI の unit `job-failure-dispatch` (15 分ごと) | 新しい job-failure の issue を Codex (gpt-6.3-astra、low、ネットワーク無しのサンドボックス) に調べさせ、直せたらブランチ `job-failure/<番号>` を push、結果をコメント |
-| `simlock-guard` | Mac の Claude Code・Codex (PreToolUse) | simlock を通さずに iOS シミュレーターを動かすコマンド (呼ばれるスクリプトの中も) のときだけ承認を求める。Codex の hook は承認を出せないので `--codex` では止め、[規則](../config/codex/simlock.rules) が承認を出す書き方を案内する。届かない道は `macos:ios-simulator` スキル |
+| `simlock-guard` | Mac の Claude Code・Codex (PreToolUse)、[tailnet-relay](../config/tailnet-relay/README.md) (`--check`) | simlock を通さずに iOS シミュレーターを動かすコマンド (呼ばれるスクリプトの中も) のときだけ承認を求める。Codex の hook は承認を出せないので `--codex` では止め、[規則](../config/codex/simlock.rules) が承認を出す書き方を案内する。届かない道は `macos:ios-simulator` スキル |
 | `claude-settings` | bootstrap の post-tools | `~/.claude/settings.json` に上の hook と mekiki・サンドボックスの設定、simlock の許可を足す (ほかの設定はそのまま)。Mac では `~/.codex/hooks.json` に `simlock-guard --codex` も足す (Codex の `/hooks` で信頼するまで動かない) |
 | `skills` | `mise run skills:check` | スキル目録・repo・同期済みプラグインのずれを見る |
 | `research-dispatch`・`continuation-check`・`rex-observe`・`agent-worktree` | エージェント ([restore/agents.md](../restore/agents.md)・[oci/agent-jobs](../oci/agent-jobs/README.md)) | 着手前の記録、引き継ぎ宣言の検査、Rex の稼働の観察、並行編集の隔離 |

@@ -28,6 +28,7 @@ claude.ai のように tailnet に入っていないクライアントから、t
 - `rex_exec` のスクリプト (`rexfiles.go` の `execScript`) は、最初に端末へ OSC 7501 `state=working:id=relay-<印>` を出す (自分の id の記録なので、中で動くプログラムの報告に上書きされない)。Mac の rex-dopa-monitor (`dotops awake-monitor`) は、working の記録がある間 dopa でスリープを止める。Rex は端末のプロセスが終わると記録を消す。
 - Mac では、rex-dopa-monitor が dopa を持ったうえでその id を `~/Library/Caches/rex-dopa-monitor/working` に載せたのを見てからコマンドを走らせる。10 秒で見えなければコマンドを走らせずに exit 125 で返す。
 - コマンドが終わっても、その端末のプロセスグループか端末に残ったプロセス (`&`・nohup) があれば、それが全部終わるまで端末を残して working を出し続ける。呼び出しは先に返り、残りの出力は返答にある保存先に残る。
+- simlock を通さずに iOS シミュレーターを動かすコマンドは断る (`guard.go`)。見分けるのは Claude Code・Codex の hook と同じ `dotops simlock-guard` (`--check`) で、規則は `automation/internal/simguard` の 1 か所。`rex_exec` は動かす先のホストで確かめるので、呼ばれるスクリプトの中も見る (断ると exit 126)。`rex` は引数の文字だけを relay のホストで確かめる。承認を得たコマンドは、断りの文が示す頭書きを付けて出し直す。頭書きが承認の後かどうかは relay には分からない。dotops が無い・古いホストでは確かめずに動かす。
 - `-wake mac=iwd-homectl:wake-mac`: `rex`・`rex_exec`・`rex_file_read`・`rex_file_write` は、mac に届ける前に `rex whoami` で確かめる (6 秒)。答えなければ iwd-homectl の `wake-mac` (Pi が USB でキーを押す) を送り、45 秒まで待つ。それでも答えなければ何もせずにエラーを返す。
 - 漏れが無いことの証明 (Lean 4) と、証明の外に置いた前提は [`proof/`](proof/README.md)。
 
