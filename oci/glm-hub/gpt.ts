@@ -5,7 +5,7 @@ import { caches, hidden, permissions } from "./sandbox.ts";
 import { guidance } from "./tools.ts";
 import { fileURLToPath } from "node:url";
 import { mkdir } from "node:fs/promises";
-import { measure, type Config, type Place, type Result, type Task } from "./lib.ts";
+import { makeResult, measure, type Config, type Place, type Result, type Task } from "./lib.ts";
 
 // 質問は引数やログに出さず標準入力で渡し、最終回答だけを返す。
 async function invoke(t: Task, workspace: string, options: string): Promise<Result> {
@@ -36,11 +36,11 @@ async function invoke(t: Task, workspace: string, options: string): Promise<Resu
     const text = (await readFile(file, "utf8")).trim();
     if (!text) throw new Error("empty");
     const summary = text.length <= 4000 ? text : text.slice(0, 3999).toWellFormed() + "…";
-    return { requestId, result: "done", summary, finishedAt: new Date().toISOString() };
+    return makeResult({ requestId, result: "done", summary });
   } catch (e) {
     const timeout = (e as { killed?: boolean }).killed;
-    return { requestId, result: "failed", reason: timeout ? "timeout" : "error",
-      summary: timeout ? "3時間でタイムアウト" : "Codex の回答を取得できませんでした。", finishedAt: new Date().toISOString() };
+    return makeResult({ requestId, result: "failed", reason: timeout ? "timeout" : "error",
+      summary: timeout ? "3時間でタイムアウト" : "Codex の回答を取得できませんでした。" });
   } finally {
     if (dir) await rm(dir, { recursive: true, force: true }).catch(() => {});
   }
@@ -66,7 +66,7 @@ export async function answer(t: Task, cfg: Config): Promise<Result> {
     opened = JSON.parse(data);
     await rm(record);
   } catch {
-    return { ...base, result: "failed", reason: "error", summary: "作業場所を確認できませんでした", finishedAt: new Date().toISOString() };
+    return makeResult({ ...base, result: "failed", reason: "error", summary: "作業場所を確認できませんでした" });
   }
   return record(t, result, opened);
 }
@@ -97,7 +97,7 @@ export async function record(t: Task, result: Result, opened: { repo: string; pl
     : changes.flatMap((c) => c.note ?? []);
   const one = opened.length === 1 ? { repo: opened[0]!.repo, ...(changes[0] ? { branch: changes[0].branch } : {}) } : {};
   const diffstat = opened.length === 1 ? changes[0]?.diffstat : undefined;
-  return { ...result, ...base, ...one, ...(broken && opened.length === 1 ? { result: "failed" as const, reason: "error" as const } : {}),
+  return makeResult({ ...result, ...base, ...one, ...(broken && opened.length === 1 ? { result: "failed" as const, reason: "error" as const } : {}),
     commits: changes.reduce((n, c) => n + c.commits, 0), ...(diffstat ? { diffstat } : {}),
-    summary: [...lines, result.summary].join("\n").slice(0, 4000).toWellFormed(), finishedAt: new Date().toISOString() };
+    summary: [...lines, result.summary].join("\n").slice(0, 4000).toWellFormed() });
 }

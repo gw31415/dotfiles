@@ -29,9 +29,6 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 const run = promisify(execFile);
 
-const target = process.env.GPT_HUB === "1" ? "gpt" : "glm";
-export const EVENT = target + ".task.requested";
-export const RESULT = target + ".task.finished";
 const TASK_TIMEOUT_MS = 3 * 3_600_000;
 /** ハブが切れたと見なさないよう、この間隔で ping を送る (ハブの HEARTBEAT_MS と同じ)。 */
 export const HEARTBEAT_MS = 20_000;
@@ -39,6 +36,7 @@ const MAX_LINE = 256 << 10;
 const KEEP_DONE_MS = 30 * 24 * 3_600_000;
 
 export interface Config {
+  target: "glm" | "gpt";
   host: string; port: number;
   repos: string; // <根>/<owner>/<name>
   provider: string; model: string; // pi の provider と model (zai / glm-5.4)
@@ -46,6 +44,13 @@ export interface Config {
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const target = env.GPT_HUB === "1" ? "gpt" : "glm";
+  if (target === "gpt") return {
+    target, host: "127.0.0.1", port: 8831, provider: "codex", model: "default",
+    stateDir: env.HOME + "/.local/state/gpt-hub",
+    repos: env.HOME + "/ghq/github.com", workDir: env.HOME + "/work/gpt-hub", secretsFile: "",
+  };
+  const home = os.homedir();
   const need = (k: string) => {
     const v = env[k];
     if (!v) throw new Error(`${k} が要る`);
@@ -53,13 +58,22 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   };
   const [host, port] = need("GLM_HUB_LISTEN").split(":");
   const [provider, ...rest] = need("GLM_HUB_MODEL").split("/");
-  const home = os.homedir();
   return {
-    host: host!, port: Number(port),
+    target, host: host!, port: Number(port),
     repos: need("GLM_HUB_REPOS"), provider: provider!, model: rest.join("/"),
     stateDir: env.GLM_HUB_STATE ?? path.join(home, ".local/state/glm-hub"),
     workDir: env.GLM_HUB_WORK ?? path.join(home, "work/glm-hub"),
     secretsFile: env.GLM_HUB_SECRETS ?? path.join(home, ".config/glm-hub/secrets.json"),
+  };
+}
+
+export function receiver({ target, provider, model }: Config) {
+  return {
+    EVENT: target + ".task.requested",
+    RESULT: target + ".task.finished",
+    branchPrefix: target + "/",
+    model: provider + "/" + model,
+    capabilities: ["general", "oci-git", target],
   };
 }
 
@@ -71,6 +85,10 @@ export interface Task { requestId: string; title: string; body: string; repo?: s
 export interface Result {
   requestId: string; result: "done" | "failed"; reason?: "limit" | "timeout" | "error"; resetAt?: string;
   summary: string; repo?: string; branch?: string; commits?: number; diffstat?: string; finishedAt: string;
+}
+
+export function makeResult(fields: Omit<Result, "finishedAt">, now = new Date()): Result {
+  return { ...fields, finishedAt: now.toISOString() };
 }
 
 const REQ = /^req_[0-9a-f]{8,64}$/;
@@ -215,7 +233,7 @@ export async function recentRepos(hours: number, now = Date.now()): Promise<(Pus
   }));
 }
 
-export const branchOf = (cfg: Config, requestId: string) => `${cfg.provider === "codex" ? "gpt" : "glm"}/${requestId.slice(4, 12)}`;
+export const branchOf = (cfg: Config, requestId: string) => receiver(cfg).branchPrefix + requestId.slice(4, 12);
 
 export async function prepare(cfg: Config, t: Task): Promise<Place> {
   const dir = path.join(cfg.workDir, t.requestId, ...(t.repo ? t.repo.split("/") : []));
@@ -321,7 +339,7 @@ export async function work(cfg: Config, sec: Secrets, t: Task, now = () => new D
   try {
     p = await prepare(cfg, t);
   } catch (e) {
-    return { ...base, result: "failed", reason: "error", summary: clip(`作業場所を作れなかった: ${(e as Error).message}`, 1000), finishedAt: now().toISOString() };
+    return makeResult({ ...base, result: "failed", reason: "error", summary: clip(`作業場所を作れなかった: ${(e as Error).message}`, 1000) }, now());
   }
   let out: Awaited<ReturnType<typeof runPi>>;
   try {
@@ -336,11 +354,11 @@ export async function work(cfg: Config, sec: Secrets, t: Task, now = () => new D
   const limit = limitOf(out.error);
   if (limit) {
     const summary = `Z.AI の上限で止まった${limit.at ? ` (${jst(limit.at)} JST に戻る)` : ""}。${out.text ? `途中まで: ${out.text}` : ""} ${tail}`;
-    return { ...where, result: "failed", reason: "limit", ...(limit.at ? { resetAt: limit.at.toISOString() } : {}), summary: clip(summary.trim(), 1000), finishedAt: now().toISOString() };
+    return makeResult({ ...where, result: "failed", reason: "limit", ...(limit.at ? { resetAt: limit.at.toISOString() } : {}), summary: clip(summary.trim(), 1000) }, now());
   }
-  if (out.timedOut) return { ...where, result: "failed", reason: "timeout", summary: clip(`3 時間で終わらず止めた。${out.text ?? ""} ${tail}`.trim(), 1000), finishedAt: now().toISOString() };
-  if (out.error) return { ...where, result: "failed", reason: "error", summary: clip(`止まった: ${out.error}。${out.text ?? ""} ${tail}`.trim(), 1000), finishedAt: now().toISOString() };
-  return { ...where, result: "done", summary: clip(`${out.text || "(返事なし)"} ${tail}`.trim(), 1000), finishedAt: now().toISOString() };
+  if (out.timedOut) return makeResult({ ...where, result: "failed", reason: "timeout", summary: clip(`3 時間で終わらず止めた。${out.text ?? ""} ${tail}`.trim(), 1000) }, now());
+  if (out.error) return makeResult({ ...where, result: "failed", reason: "error", summary: clip(`止まった: ${out.error}。${out.text ?? ""} ${tail}`.trim(), 1000) }, now());
+  return makeResult({ ...where, result: "done", summary: clip(`${out.text || "(返事なし)"} ${tail}`.trim(), 1000) }, now());
 }
 
 // ---- 常駐 ----
@@ -359,15 +377,20 @@ export class Daemon {
   private again = false;
   readonly store: Store;
   readonly deps: Deps;
-  constructor(store: Store, deps: Deps) { this.store = store; this.deps = deps; }
+  readonly receiver: ReturnType<typeof receiver>;
+  constructor(store: Store, deps: Deps, cfg: Config) {
+    this.store = store;
+    this.deps = deps;
+    this.receiver = receiver(cfg);
+  }
 
   /** ハブの依頼を 1 件受ける。初めてなら置いて動かす。終えた依頼の送り直しには返事を返し直す。 */
   async take(name: unknown, data: unknown): Promise<Reply[]> {
-    if (name !== EVENT && name !== "tasks.claimed") return [];
+    if (name !== this.receiver.EVENT && name !== "tasks.claimed") return [];
     const t = toTask(data, this.deps.now());
     if (!t) return [];
     const done = await this.store.done(t.requestId);
-    if (done?.result) return [{ type: "accepted", requestId: t.requestId }, { type: "result", name: RESULT, data: done.result }];
+    if (done?.result) return [{ type: "accepted", requestId: t.requestId }, { type: "result", name: this.receiver.RESULT, data: done.result }];
     if (await this.store.add(t)) {
       console.log(`受けた ${t.requestId} (${t.repo ?? "フォルダのみ"})`);
       void this.pump();
@@ -391,8 +414,8 @@ export class Daemon {
   async recover() {
     for (const t of await this.store.queued()) {
       if (t.started && !t.result) {
-        t.result = { requestId: t.requestId, result: "failed", reason: "error", ...(t.repo ? { repo: t.repo } : {}),
-          summary: "受け手が作業の途中で止まった (走らせ直していない)。", finishedAt: this.deps.now().toISOString() };
+        t.result = makeResult({ requestId: t.requestId, result: "failed", reason: "error", ...(t.repo ? { repo: t.repo } : {}),
+          summary: "受け手が作業の途中で止まった (走らせ直していない)。" }, this.deps.now());
         await this.store.save(t);
       }
     }
@@ -434,7 +457,7 @@ export class Daemon {
 }
 
 /** ハブとの 1 本の接続。1 行 1 つの JSON を読み、ping を送り続ける。 */
-export function serveConnection(sock: Socket, daemon: Daemon, conns: Set<(m: unknown) => void>, model?:string) {
+export function serveConnection(sock: Socket, daemon: Daemon, conns: Set<(m: unknown) => void>) {
   const write = (m: unknown) => { if (!sock.destroyed) sock.write(JSON.stringify(m) + "\n"); };
   conns.add(write);
   const beat = setInterval(() => {
@@ -445,7 +468,7 @@ export function serveConnection(sock: Socket, daemon: Daemon, conns: Set<(m: unk
   sock.on("error", (e) => { console.error(`接続のエラー: ${e.message}`); });
   sock.setNoDelay(true);
   write({ type: "ping" });
-  void daemon.unacked().then((rs) => { for (const r of rs) write({ type: "result", name: RESULT, data: r }); });
+  void daemon.unacked().then((rs) => { for (const r of rs) write({ type: "result", name: daemon.receiver.RESULT, data: r }); });
   let buf = "";
   let chain = Promise.resolve();
   sock.setEncoding("utf8");
@@ -462,7 +485,8 @@ export function serveConnection(sock: Socket, daemon: Daemon, conns: Set<(m: unk
         try { msg = JSON.parse(line) as typeof msg; } catch { return; }
         if(msg.type==="offer"){
           const busy=(await daemon.store.queued()).some(t=>!t.result)
-          write({type:"pull",model,capabilities:busy?[]:["general","oci-git",target]})
+          const { model, capabilities } = daemon.receiver;
+          write({ type: "pull", model, capabilities: busy ? [] : capabilities });
         }
         else if (msg.type === "task") for (const r of await daemon.take(msg.name, msg.data)) write(r);
         else if (msg.type === "ack") await daemon.ack(msg.requestId);
@@ -472,23 +496,29 @@ export function serveConnection(sock: Socket, daemon: Daemon, conns: Set<(m: unk
 }
 
 export async function start(cfg: Config) {
-  const sec = target === "gpt" ? null : JSON.parse(await fs.readFile(cfg.secretsFile, "utf8")) as Secrets;
-  if (sec && !sec.zaiApiKey) throw new Error(`${cfg.secretsFile} に zaiApiKey が要る`);
+  let runTask: Deps["work"];
+  if (cfg.target === "gpt") {
+    runTask = async t => (await import("./gpt.ts")).answer(t, cfg);
+  } else {
+    const sec = JSON.parse(await fs.readFile(cfg.secretsFile, "utf8")) as Secrets;
+    if (!sec?.zaiApiKey) throw new Error(`${cfg.secretsFile} に zaiApiKey が要る`);
+    runTask = t => work(cfg, sec, t);
+  }
   const store = new Store(cfg.stateDir);
   await store.init();
   const conns = new Set<(m: unknown) => void>();
   const daemon = new Daemon(store, {
-    work: async t => sec ? work(cfg, sec, t) : (await import("./gpt.ts")).answer(t, cfg),
+    work: runTask,
     deliver: (r) => {
       if (!conns.size) console.log(`返事 ${r.requestId} はハブがつないできたら送る`);
-      for (const w of conns) w({ type: "result", name: RESULT, data: r });
+      for (const w of conns) w({ type: "result", name: daemon.receiver.RESULT, data: r });
     },
     now: () => new Date(),
-  });
+  }, cfg);
   await daemon.recover();
-  const server = createServer((sock) => serveConnection(sock, daemon, conns, cfg.provider+"/"+cfg.model));
+  const server = createServer((sock) => serveConnection(sock, daemon, conns));
   await new Promise<void>((ok) => server.listen(cfg.port, cfg.host, ok));
-  console.log(`待ち受け ${cfg.host}:${cfg.port}、モデル ${cfg.provider}/${cfg.model}`);
+  console.log(`待ち受け ${cfg.host}:${cfg.port}、モデル ${daemon.receiver.model}`);
   setInterval(() => { void store.prune(Date.now()); }, 3_600_000);
   void daemon.pump();
 }

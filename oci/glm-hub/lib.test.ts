@@ -5,9 +5,48 @@ import os from "node:os";
 import path from "node:path";
 import net from "node:net";
 import { execFileSync } from "node:child_process";
-import { Daemon, limitOf, outside, prepare, pushedSince, recentRepos, serveConnection, shellBlock, Store, toTask, type Result, type Task } from "./lib.ts";
+import { Daemon, branchOf, loadConfig, receiver, makeResult, limitOf, outside, prepare, pushedSince, recentRepos, serveConnection, shellBlock, Store, toTask, type Result, type Task } from "./lib.ts";
 
 const NOW = Date.parse("2026-12-16T14:00:00Z");
+
+function config(target: "glm" | "gpt") {
+  return loadConfig({
+    HOME: "/home/test", GPT_HUB: target === "gpt" ? "1" : undefined,
+    GLM_HUB_LISTEN: "127.0.0.1:8830", GLM_HUB_MODEL: "zai/glm-5.4", GLM_HUB_REPOS: "/repos",
+  });
+}
+
+test("GLM keeps its events, branch prefix, endpoint and state", () => {
+  const cfg = config("glm");
+  assert.equal(cfg.host, "127.0.0.1");
+  assert.equal(cfg.port, 8830);
+  assert.equal(cfg.stateDir, path.join(os.homedir(), ".local/state/glm-hub"));
+  assert.deepEqual(receiver(cfg), {
+    EVENT: "glm.task.requested", RESULT: "glm.task.finished", branchPrefix: "glm/",
+    model: "zai/glm-5.4", capabilities: ["general", "oci-git", "glm"],
+  });
+  assert.equal(branchOf({ ...cfg, provider: "codex" }, RID), "glm/01234567");
+});
+
+test("GPT keeps its own defaults even with GLM settings", () => {
+  const cfg = config("gpt");
+  assert.equal(cfg.host, "127.0.0.1");
+  assert.equal(cfg.port, 8831);
+  assert.equal(branchOf(cfg, RID), "gpt/01234567");
+  assert.equal(cfg.stateDir, "/home/test/.local/state/gpt-hub");
+  assert.equal(cfg.workDir, "/home/test/work/gpt-hub");
+  assert.equal(cfg.repos, "/home/test/ghq/github.com");
+  assert.equal(cfg.secretsFile, "");
+  assert.deepEqual(receiver(cfg), {
+    EVENT: "gpt.task.requested", RESULT: "gpt.task.finished", branchPrefix: "gpt/",
+    model: "codex/default", capabilities: ["general", "oci-git", "gpt"],
+  });
+});
+
+test("makeResult preserves the summary and sets the completion time", () => {
+  const fields = { requestId: RID, result: "done" as const, summary: "a".repeat(3998) + "😀" };
+  assert.deepEqual(makeResult(fields, new Date(NOW)), { ...fields, finishedAt: new Date(NOW).toISOString() });
+});
 
 test("toTask checks the request", () => {
   const now = new Date(NOW);
@@ -41,7 +80,7 @@ test("the guard stops risky shell commands and writes outside the folder", () =>
 const RID = "req_0123456789abcdef01234567";
 const DATA = { requestId: RID, requestedAt: "2026-12-16T13:59:59Z", title: "t", body: "b" };
 
-async function setup() {
+async function setup(cfg = config("glm")) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "glm-hub-"));
   const store = new Store(dir);
   await store.init();
@@ -51,9 +90,25 @@ async function setup() {
     work: async (t: Task) => { ran.push(t.requestId); return { requestId: t.requestId, result: "done", summary: "ok", commits: 1, finishedAt: "2026-12-16T14:00:05Z" }; },
     deliver: (r) => { sent.push(r); },
     now: () => new Date(NOW),
-  });
+  }, cfg);
   return { dir, store, d, ran, sent };
 }
+
+test("GPT accepts claimed tasks and replies with its own result event", async () => {
+  const { dir, d, ran } = await setup(config("gpt"));
+  try {
+    assert.deepEqual(await d.take("glm.task.requested", DATA), []);
+    assert.deepEqual(await d.take("tasks.claimed", DATA), [{ type: "accepted", requestId: RID }]);
+    await d.pump();
+    await d.ack(RID);
+    const reply = (await d.take("gpt.task.requested", DATA))[1];
+    assert.ok(reply?.type === "result");
+    assert.equal(reply.name, "gpt.task.finished");
+    assert.deepEqual(ran, [RID]);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
 
 test("a task is queued once, run once, kept until acked, and never rerun after a crash", async () => {
   const { dir, store, d, ran, sent } = await setup();
@@ -110,6 +165,8 @@ test("over TCP: ping on connect, accepted for a task, unacked results resent on 
   };
   const a = await client();
   assert.equal((await a.next("ping")).type, "ping");
+  a.send({ type: "offer" });
+  assert.deepEqual(await a.next("pull"), { type: "pull", model: "zai/glm-5.4", capabilities: ["general", "oci-git", "glm"] });
   a.send({ type: "task", name: "glm.task.requested", data: DATA });
   assert.deepEqual(await a.next("accepted"), { type: "accepted", requestId: RID });
   await d.pump();
@@ -199,7 +256,7 @@ test("every opened repository gets its own branch; untouched ones are cleaned up
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "gpt-record-"));
   const git = (cwd: string, ...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...a], { cwd, encoding: "utf8" }).trim();
   const id = "req_0123456789abcdef01234567";
-  const cfg = { repos: path.join(root, "repos"), workDir: path.join(root, "work"), provider: "codex" } as never;
+  const cfg = { ...config("gpt"), repos: path.join(root, "repos"), workDir: path.join(root, "work") };
   const env = { ...process.env };
   Object.assign(process.env, { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" });
   try {
