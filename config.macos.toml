@@ -77,6 +77,7 @@ MOS_NO_UPDATE_CHECK = "1"
 
 [dotfiles]
 "~/.config/audiorouter" = { source = "config/audiorouter", mode = "symlink" }
+"~/.config/koe" = { source = "config/koe", mode = "symlink" }
 # ログインシェルは Homebrew の fish。ng.app の ng-launcher は `/bin/zsh -lc` で nvim を起動するため、
 # その PATH (mise shims 等) を ~/.zshenv で渡す。OCI には zsh が無い。
 "~/.zshenv" = { source = "files/zshenv", mode = "symlink" }
