@@ -9,3 +9,12 @@ _reset_terminal_modes() {
 }
 autoload -Uz add-zsh-hook
 add-zsh-hook precmd _reset_terminal_modes
+
+# Nix の compinit 後に Homebrew Cask の補完を登録する。
+if [[ -r /opt/homebrew/share/zsh/site-functions/_audiorouter ]]; then
+  if (( ! $+functions[compdef] )); then
+    autoload -Uz compinit
+    compinit
+  fi
+  source /opt/homebrew/share/zsh/site-functions/_audiorouter
+fi
