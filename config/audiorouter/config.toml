@@ -22,7 +22,6 @@ buffer_size = 15
 
 [[devices]]
 device = "Razer Kraken X USB"
-limiter = true
 
 [[routes]]
 from = "Razer Kraken X USB"
