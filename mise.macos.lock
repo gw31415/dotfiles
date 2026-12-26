@@ -61,21 +61,6 @@ checksum_source = "mise-versions"
 url = "https://github.com/egoist/motionscript/releases/download/v0.1.2/mos_darwin_arm64.tar.gz"
 url_api = "https://api.github.com/repos/egoist/motionscript/releases/assets/854912736"
 
-[[tools."github:gw31415/audiorouter"]]
-version = "0.3.0"
-backend = "github:gw31415/audiorouter"
-specifiers = ["latest"]
-
-[tools."github:gw31415/audiorouter"."platforms.linux-arm64"]
-checksum = "sha256:53349561b6015f0453af2504b67a960adf66bb9fbc211cbb9a7834bae1f64caa"
-url = "https://github.com/gw31415/audiorouter/releases/download/v0.3.0/audiorouter-aarch64-unknown-linux-gnu.tar.gz"
-url_api = "https://api.github.com/repos/gw31415/audiorouter/releases/assets/945042151"
-
-[tools."github:gw31415/audiorouter"."platforms.macos-arm64"]
-checksum = "sha256:22eb944a4d800acc502f1ea1719a04c1c8bef4b7adc2b2971a350e44ed2b3e19"
-url = "https://github.com/gw31415/audiorouter/releases/download/v0.3.0/audiorouter-aarch64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/gw31415/audiorouter/releases/assets/945042148"
-
 [[tools."github:gw31415/wakepi"]]
 version = "0.7.1"
 backend = "github:gw31415/wakepi"

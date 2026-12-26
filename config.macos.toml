@@ -8,7 +8,6 @@
 dotnet = "10"
 "dotnet:git-credential-manager" = "latest"
 # Kraken のマイクを Koe に送り、変換後の音を Kraken のヘッドフォンに戻す。
-"github:gw31415/audiorouter" = "latest"
 # wakepi の Mac 側常駐アプリ (WakepiScreenlock.app。下の launchd agent wakepi-screenlock が起動する)。
 # リリースの zip は WakepiScreenlock.app を 1 つだけ含むので、strip_components = 0 で .app の形のまま展開させる。
 # 版を上げるとアプリの署名 (cdhash) が変わり、初回だけキーチェーンが保存済みパスワードの使用許可を求める。
@@ -130,7 +129,6 @@ MOS_NO_UPDATE_CHECK = "1"
 "brew:xcode-build-server" = "latest"
 "brew:jorgelbg/tap/pinentry-touchid" = "latest"
 # "brew-cask:anki" = "latest"
-"brew-cask:blackhole-2ch" = "latest"
 # ChatGPT のデスクトップアプリ (OpenAI 公式。Codex のアプリも兼ねる)。ログインは手で。
 "brew-cask:chatgpt" = "latest"
 "brew-cask:claude" = "latest"
@@ -207,6 +205,14 @@ login_shell = "/opt/homebrew/bin/fish"
 run = [
     "mise exec -- mise bootstrap packages apply --manager mas",
     "brew list --cask gw31415/tap/amacskk >/dev/null 2>&1 || brew install --cask gw31415/tap/amacskk",
+    # CLI・補完・仮想オーディオドライバーをまとめて管理する。HAL の所有権設定には brew が必要。
+    """
+  if brew list --cask gw31415/tap/audiorouter >/dev/null 2>&1; then
+    brew upgrade --cask gw31415/tap/audiorouter
+  else
+    brew install --cask gw31415/tap/audiorouter
+  fi
+    """,
     # Koe.app・CLI・仮想マイクをまとめて入れる。ドライバーの set_ownership は mise の brew-cask で扱えない。
     # 録音時の反復を修正した 0.4.3 以降に更新する。導入・更新時は Core Audio が再起動する。
     """
