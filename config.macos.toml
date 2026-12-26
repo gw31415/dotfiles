@@ -7,7 +7,7 @@
 # OCI は gh の認証を使う (oci/git/gitconfig が helper を外す) ので Mac だけ。現行 GCM は .NET SDK 10 必須。
 dotnet = "10"
 "dotnet:git-credential-manager" = "latest"
-# CoreAudio のルーティング (BlackHole 2ch と組み合わせて使う)。
+# Kraken のマイクを Koe に送り、変換後の音を Kraken のヘッドフォンに戻す。
 "github:gw31415/audiorouter" = "latest"
 # wakepi の Mac 側常駐アプリ (WakepiScreenlock.app。下の launchd agent wakepi-screenlock が起動する)。
 # リリースの zip は WakepiScreenlock.app を 1 つだけ含むので、strip_components = 0 で .app の形のまま展開させる。
@@ -207,6 +207,9 @@ login_shell = "/opt/homebrew/bin/fish"
 run = [
     "mise exec -- mise bootstrap packages apply --manager mas",
     "brew list --cask gw31415/tap/amacskk >/dev/null 2>&1 || brew install --cask gw31415/tap/amacskk",
+    # Koe.app・CLI・仮想マイクをまとめて入れる。ドライバーの set_ownership は mise の brew-cask で扱えない。
+    # 導入・更新時は Core Audio が再起動する。更新は brew upgrade --cask gw31415/tap/koe。
+    "brew list --cask gw31415/tap/koe >/dev/null 2>&1 || brew install --cask gw31415/tap/koe",
     """
   if [ -x /opt/homebrew/bin/pinentry-touchid ]; then
     PATH=/opt/homebrew/bin:$PATH /opt/homebrew/bin/pinentry-touchid -fix </dev/null >/dev/null 2>&1 &
