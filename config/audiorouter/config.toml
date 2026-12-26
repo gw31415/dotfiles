@@ -1,3 +1,8 @@
+# Kraken → Koe → Kraken。48 kHz・15 フレームで直接モニターする。
+[engine]
+sample_rate = 48000
+buffer_size = 15
+
 # [[devices]]
 # device = "BlackHole 2ch"
 # limiter = true
@@ -12,8 +17,8 @@
 # gain_db = 4.0
 # to = "BlackHole 2ch"
 # to_channels = [1, 2]
-[[devices]]
-device = "VT-4"
+# [[devices]]
+# device = "VT-4"
 
 [[devices]]
 device = "Razer Kraken X USB"
