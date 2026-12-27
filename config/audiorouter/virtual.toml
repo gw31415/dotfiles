@@ -4,5 +4,6 @@ buffer_size = 15
 
 [[virtual_devices]]
 id = "AU WET"
+limiter = true
 name = "AU WET"
 channels = 2

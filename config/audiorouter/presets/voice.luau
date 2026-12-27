@@ -1,7 +1,7 @@
 local kraken = "coreaudio:AppleUSBAudioEngine:Razer:Razer Kraken X USB:00000000:"
 local micID = kraken .. "1"
--- 表示名とチャンネル数は virtual.toml で管理する。
-local mixID = "AU WET"
+-- 表示名、チャンネル数、LIMは virtual.toml で管理する。
+local defaultMix = "AU WET"
 
 local function physical(ctx, id)
     local d = ctx:device(id)
@@ -24,11 +24,11 @@ local function safe(d)
     return selectable(d) and d.safeMonitor == true and (d.maxOutputChannels or 0) >= 1
 end
 
-local function monitor(ctx)
-    local phones = physical(ctx, ctx.system.output)
+local function monitor(ctx, p)
+    local phones = physical(ctx, p.output_device)
     if not phones then return nil, "headphones_missing" end
     if not safe(phones) then return nil, phones.monitorReason or "headphones_unconfirmed" end
-    return ctx:device(ctx.system.output)
+    return ctx:device(p.output_device)
 end
 
 local function micReady(ctx, p)
@@ -49,6 +49,18 @@ return {
             input_device = {
                 type = "device", label = "マイク", direction = "input", order = -2,
                 default = micID, accept = function(d) return d.id ~= ctx.system.input and source(d) end,
+            },
+            output_device = {
+                type = "device", label = "モニター出力", direction = "output", order = -1,
+                default = ctx.system.output,
+                accept = function(d) return d.id == ctx.system.output or safe(d) end,
+            },
+            monitor_mode = {
+                type = "enum", label = "Koe のモニター方式", default = "auto",
+                options = {{id="auto",label="自動"},{id="shared",label="共有モニター"}},
+            },
+            mix_id = {
+                type = "enum", label = "通話のミックス先", default = defaultMix, order = -3,
             },
             apps = {
                 label = "音声を共有するアプリ", type = "multiselect", default = {},
@@ -73,21 +85,22 @@ return {
                 min = -60, max = 20, step = 0.5, default = 0,
             },
         }
-        local function mix(id, gain)
+        local function mix(id, name, gain)
             fields[id .. "_db"] = {
-                label = "ゲイン", visible = false, type = "number", unit = "dB",
+                label = name .. "のゲイン", visible = false, type = "number", unit = "dB",
                 min = -60, max = 20, step = 0.5, default = gain,
             }
-            fields[id .. "_mute"] = { label = "ミュート", type = "boolean", default = false, visible = false }
+            fields[id .. "_mute"] = { label = name .. "をミュート", type = "boolean", default = false, visible = false }
         end
-        mix("pc_mix", 0)
-        mix("voice_mix", 0)
+        mix("pc_mix", "共有アプリ", 0)
+        mix("voice_mix", "自分の声", 0)
         fields.voice_solo_db = table.clone(fields.voice_mix_db)
-        fields.voice_solo_db.default = 0
+        fields.voice_solo_db.label = "通話のみの自分の声のゲイン"
+        fields.voice_mix_db.label = "アプリ共有時の自分の声のゲイン"
         return fields
     end,
     form = function(ctx, p)
-        local output, reason = monitor(ctx)
+        local output, reason = monitor(ctx, p)
         local inputMessage
         if not micReady(ctx, p) then
             inputMessage = physical(ctx, p.input_device) and "入力にはマイクを選択してください" or "マイクが未接続です"
@@ -96,7 +109,17 @@ return {
                 or "自分の声を聞くには、Macの出力にイヤホンかヘッドホンを選択してください"
         end
         local hint
-        local mixName = ctx:virtualName(mixID) or mixID
+        local choices, available = {}, false
+        for _, d in ipairs(ctx.virtualDevices) do
+            if d.channels >= 2 then
+                table.insert(choices, {id=d.id, label=d.name})
+                if d.id == p.mix_id then available = true end
+            end
+        end
+        if not available then
+            table.insert(choices, {id=p.mix_id, label=p.mix_id .. "（利用不可）"})
+        end
+        local mixName = ctx:virtualName(p.mix_id) or p.mix_id
         local current = physical(ctx, ctx.system.input)
         if not koeReady(ctx) then
             hint = "Koe が見つかりません"
@@ -104,6 +127,11 @@ return {
             hint = "Macの「サウンド」＞「入力」で「" .. mixName .. "」を選択"
         end
         return {
+            mix_id = {
+                options = choices, enabled = #p.apps == 0,
+                reason = #p.apps > 0 and "送出先を変える前に共有アプリの選択をすべて解除してください" or nil,
+            },
+            monitor_mode = { enabled = output ~= nil, reason = reason },
             input_device = { reason = inputMessage },
             apps = { reason = hint },
             return_mute = { enabled = output ~= nil, reason = reason },
@@ -112,10 +140,14 @@ return {
     end,
     build = function(ctx, p)
         local g = ctx:graph({ sample_rate = 48000, buffer = 15 })
-        local mix = g:virtual(mixID)
-        g.devices = {{ name = mix, device = mix, limiter = true }}
+        g:app_group(p.mix_id)
+        local mix = g:virtual(p.mix_id)
+        local stereoMix = false
+        for _, d in ipairs(ctx.virtualDevices) do
+            if d.id == mix and d.channels >= 2 then stereoMix = true end
+        end
         local centered, stereo = {{1, 1}, {1, 2}}, {{1, 1}, {2, 2}}
-        if #p.apps > 0 then
+        if stereoMix and #p.apps > 0 then
             local apps = g:bind("apps")
             local source = g:source("dev.amas.appcapture/selected", apps)
             g:route("pc_mix", source, mix, {
@@ -126,28 +158,32 @@ return {
             g:inactive("send","input_missing")
             return g
         end
-        local output, reason = monitor(ctx)
+        local output, reason = monitor(ctx, p)
         if not koeReady(ctx) then
             g:inactive("send", "processor_missing")
             return g
         end
         local fx = g:processor("voice_fx", {
             device = "Koe", uid = "Koe_UID",
-            monitor = output and "auto" or "off",
+            monitor = output and p.monitor_mode or "off",
             params = { pitch = g:bind("pitch"), formant = g:bind("formant") },
         })
         g:route("send", ctx:input("headset_mic", p.input_device), fx.playback, {
             channels = {{1, 1}}, gain_db = g:bind("send_db"), mute = g:bind("send_mute"),
         })
-        g:route("voice_mix", fx.capture, mix, {
-            channels = centered, gain_db = g:bind(#p.apps > 0 and "voice_mix_db" or "voice_solo_db"),
-            mute = g:bind("voice_mix_mute"),
-        })
+        if stereoMix then
+            g:route("voice_mix", fx.capture, mix, {
+                channels = centered, gain_db = g:bind(#p.apps > 0 and "voice_mix_db" or "voice_solo_db"),
+                mute = g:bind("voice_mix_mute"),
+            })
+        else
+            g:inactive("voice_mix","stereo_mix_unavailable")
+        end
         if not output then
             g:inactive("return", reason)
             return g
         end
-        g:route("return", fx.capture, ctx.system.output, {
+        g:route("return", fx.capture, ctx:output("headset_out", p.output_device), {
             channels = output.maxOutputChannels >= 2 and centered or {{1, 1}},
             gain_db = g:bind("monitor_db"), mute = g:bind("return_mute"),
         })
