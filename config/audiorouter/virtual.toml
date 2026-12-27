@@ -1,0 +1,5 @@
+virtual_devices = []
+
+[engine]
+sample_rate = 48000
+buffer_size = 15
