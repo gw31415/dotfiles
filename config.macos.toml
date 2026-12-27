@@ -75,6 +75,7 @@ RCLONE_VFS_READ_AHEAD = "1M"
 MOS_NO_UPDATE_CHECK = "1"
 
 [dotfiles]
+"~/.config/appcapture" = { source = "config/appcapture", mode = "symlink" }
 "~/.config/audiorouter" = { source = "config/audiorouter", mode = "symlink" }
 "~/.config/koe" = { source = "config/koe", mode = "symlink" }
 # ログインシェルは Homebrew の fish。ng.app の ng-launcher は `/bin/zsh -lc` で nvim を起動するため、
