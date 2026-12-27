@@ -1,11 +1,7 @@
 local kraken = "coreaudio:AppleUSBAudioEngine:Razer:Razer Kraken X USB:00000000:"
 local micID = kraken .. "1"
--- 通話プリセットで公開する仮想デバイス。virtual.toml と名前を重複させない。
--- mix は音声の送り先。追加時は別のキーで name と channels (1〜16) を指定する。
-local virtualDevices = {
-    mix = { name = "AU WET", channels = 2 },
-}
-local mixName = virtualDevices.mix.name
+-- 表示名とチャンネル数は virtual.toml で管理する。
+local mixID = "AU WET"
 
 local function physical(ctx, id)
     local d = ctx:device(id)
@@ -100,6 +96,7 @@ return {
                 or "自分の声を聞くには、Macの出力にイヤホンかヘッドホンを選択してください"
         end
         local hint
+        local mixName = ctx:virtualName(mixID) or mixID
         local current = physical(ctx, ctx.system.input)
         if not koeReady(ctx) then
             hint = "Koe が見つかりません"
@@ -115,18 +112,12 @@ return {
     end,
     build = function(ctx, p)
         local g = ctx:graph({ sample_rate = 48000, buffer = 15 })
-        -- ドライバーやマイクの検出前でも、公開予定の一覧をグラフに残す。
-        local endpoints = {}
-        for key, spec in pairs(virtualDevices) do
-            endpoints[key] = g:virtual(spec.name, spec.channels)
-        end
-        local mix = endpoints.mix
+        local mix = g:virtual(mixID)
         g.devices = {{ name = mix, device = mix, limiter = true }}
         local centered, stereo = {{1, 1}, {1, 2}}, {{1, 1}, {2, 2}}
         if #p.apps > 0 then
             local apps = g:bind("apps")
-            -- AudioRouter 0.6.0 では従来のアプリ選択を使う。
-            local source = g.source and g:source("dev.amas.appcapture/selected", apps) or g:application(apps)
+            local source = g:source("dev.amas.appcapture/selected", apps)
             g:route("pc_mix", source, mix, {
                 channels = stereo, gain_db = g:bind("pc_mix_db"), mute = g:bind("pc_mix_mute"),
             })

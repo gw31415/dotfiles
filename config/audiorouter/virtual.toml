@@ -1,5 +1,8 @@
-virtual_devices = []
-
 [engine]
 sample_rate = 48000
 buffer_size = 15
+
+[[virtual_devices]]
+id = "AU WET"
+name = "AU WET"
+channels = 2
