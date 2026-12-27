@@ -2,8 +2,14 @@ preset = "voice"
 version = 1
 
 [params]
-pitch = 0.0
-formant = 1.5
-monitor_db = 0
-send_mute = false
+pitch = 0
+monitor_db = 6.5
+send_db = 0
+pc_mix_mute = false
+input_device = "coreaudio:AppleUSBAudioEngine:TEAC Corporation:TASCAM DR Series:100000:2,1"
 return_mute = false
+formant = 1.5
+voice_solo_db = 0
+send_mute = false
+voice_mix_mute = false
+pc_mix_db = 0
