@@ -206,13 +206,15 @@ login_shell = "/opt/homebrew/bin/fish"
 run = [
     "mise exec -- mise bootstrap packages apply --manager mas",
     "brew list --cask gw31415/tap/amacskk >/dev/null 2>&1 || brew install --cask gw31415/tap/amacskk",
-    # CLI・補完・仮想オーディオドライバーをまとめて管理する。HAL の所有権設定には brew が必要。
+    # HAL ドライバーの所有権設定には brew が必要。導入・更新時に Core Audio が再起動する。
     """
-  if brew list --cask gw31415/tap/audiorouter >/dev/null 2>&1; then
-    brew upgrade --cask gw31415/tap/audiorouter
-  else
-    brew install --cask gw31415/tap/audiorouter
-  fi
+  for cask in appcapture koe audiorouter; do
+    if brew list --cask "gw31415/tap/$cask" >/dev/null 2>&1; then
+      brew upgrade --cask "gw31415/tap/$cask" || exit 1
+    else
+      brew install --cask "gw31415/tap/$cask" || exit 1
+    fi
+  done
     """,
     # 管理外の Bash 設定を残し、対話時だけ Cask の補完を読み込む。
     '''
@@ -223,15 +225,6 @@ run = [
     fi
   done
     ''',
-    # Koe.app・CLI・仮想マイクをまとめて入れる。ドライバーの set_ownership は mise の brew-cask で扱えない。
-    # 録音時の反復を修正した 0.4.3 以降に更新する。導入・更新時は Core Audio が再起動する。
-    """
-  if brew list --cask gw31415/tap/koe >/dev/null 2>&1; then
-    brew upgrade --cask gw31415/tap/koe
-  else
-    brew install --cask gw31415/tap/koe
-  fi
-    """,
     """
   if [ -x /opt/homebrew/bin/pinentry-touchid ]; then
     PATH=/opt/homebrew/bin:$PATH /opt/homebrew/bin/pinentry-touchid -fix </dev/null >/dev/null 2>&1 &
