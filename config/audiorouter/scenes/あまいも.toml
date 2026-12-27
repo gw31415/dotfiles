@@ -13,3 +13,72 @@ voice_solo_db = 0
 send_mute = false
 voice_mix_mute = false
 pc_mix_db = 0
+
+[overlay]
+base = "sha256:8bb31b1efa80ba5a8a94ed6593a24ddbe9d02fe1778cfdabf915375494f7c331"
+
+[overlay.engine]
+sample_rate = 48000
+buffer_size = 15
+
+[[overlay.routes]]
+from = "input:app_audio"
+to = "AU WET"
+from_channels = [
+    1,
+    2,
+]
+to_channels = [
+    1,
+    2,
+]
+gain_db = 0.0
+mute = false
+
+[[overlay.routes]]
+from = "input:headset_mic"
+to = "coreaudio:Koe_UID"
+from_channels = [
+    1,
+    2,
+]
+to_channels = [
+    1,
+    1,
+]
+gain_db = 0.0
+mute = false
+
+[[overlay.routes]]
+from = "coreaudio:Koe_UID"
+to = "AU WET"
+from_channels = [
+    1,
+    1,
+]
+to_channels = [
+    1,
+    2,
+]
+gain_db = 0.0
+mute = false
+
+[[overlay.routes]]
+from = "coreaudio:Koe_UID"
+to = "system:output"
+from_channels = [
+    1,
+    1,
+]
+to_channels = [
+    1,
+    2,
+]
+gain_db = 6.5
+mute = false
+
+[overlay.limiters]
+"coreaudio:Koe_UID" = false
+"input:app_audio" = false
+"input:headset_mic" = false
+"system:output" = false
