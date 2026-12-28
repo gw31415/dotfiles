@@ -207,15 +207,46 @@ run = [
     "mise exec -- mise bootstrap packages apply --manager mas",
     "brew list --cask gw31415/tap/amacskk >/dev/null 2>&1 || brew install --cask gw31415/tap/amacskk",
     # HAL ドライバーの所有権設定には brew が必要。導入・更新時に Core Audio が再起動する。
-    """
-  for cask in appcapture virtualmix koe audiorouter; do
+    '''
+  old_hal=/Library/Audio/Plug-Ins/HAL/AudioRouter.driver
+  if [ -d "$old_hal" ]; then
+    # 旧 HAL は AudioRouter の Cask が所有する。保存前の UID を消さず、二重登録も避ける。
+    python3 - <<'PYTHON' || exit 1
+import json
+import os
+from pathlib import Path
+import subprocess
+
+if os.getenv("AUDIOROUTER_HOME"):
+    raise SystemExit("通常の AudioRouter 環境で実行してください")
+state = Path.home() / "Library/Application Support/AudioRouter"
+registry = state / "virtual-registry.json"
+saved = state / "preserved-mix-uids.json"
+if registry.exists():
+    entries = json.loads(registry.read_bytes())["entries"]
+    uids = {"dev.amas.audiorouter." + bytes(row["uuid"]).hex() for row in entries.values()}
+    if not uids.issubset(json.loads(saved.read_bytes()) if saved.exists() else []):
+        raise SystemExit("旧 AudioRouter の稼働中に scripts/preserve-mix-uids.py で UID を保存してください")
+status = json.loads(subprocess.check_output(["audiorouter", "service", "status", "--json"]))
+if status["data"]["running"]:
+    raise SystemExit("旧 AudioRouter のダッシュボードとサービスを停止してから再実行してください")
+PYTHON
+    set -- audiorouter virtualmix appcapture koe
+  else
+    set -- appcapture virtualmix koe audiorouter
+  fi
+  for cask do
     if brew list --cask "gw31415/tap/$cask" >/dev/null 2>&1; then
       brew upgrade --cask "gw31415/tap/$cask" || exit 1
     else
       brew install --cask "gw31415/tap/$cask" || exit 1
     fi
+    if [ "$cask" = audiorouter ] && [ -d "$old_hal" ]; then
+      echo '旧 AudioRouter.driver が残っているため VirtualMix を導入できません' >&2
+      exit 1
+    fi
   done
-    """,
+    ''',
     # 管理外の Bash 設定を残し、対話時だけ Cask の補完を読み込む。
     '''
   completion='if [[ $- == *i* && -r /opt/homebrew/etc/bash_completion.d/audiorouter ]]; then source /opt/homebrew/etc/bash_completion.d/audiorouter; fi'
