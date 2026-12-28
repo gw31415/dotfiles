@@ -1,5 +1,3 @@
-local kraken = "coreaudio:AppleUSBAudioEngine:Razer:Razer Kraken X USB:00000000:"
-local micID = kraken .. "1"
 -- 表示名とチャンネル数は virtual.toml で管理する。
 local mixID = "AU WET"
 -- AppCapture の groups.json と同じ入力機器を参照する。
@@ -47,12 +45,14 @@ end
 
 return {
     version = 1,
-    title = "通話",
+    title = "あまいも",
+    scene_only = true,
     params = function(ctx)
         local fields = {
             input_device = {
                 type = "device", label = "マイク", direction = "input", order = -2,
-                default = micID, accept = function(d) return d.id ~= ctx.system.input and source(d) end,
+                choices = {{ id = "@none", label = "入力なし" }},
+                default = "@none", disconnected = "@none", accept = function(d) return d.id ~= ctx.system.input and source(d) end,
             },
             pitch = {
                 label = "Pitch", group = "声質", order = 1, widget = "knob", visible = false,
@@ -67,6 +67,9 @@ return {
                 min = -60, max = 20, step = 0.5, default = 0,
             },
             pc_mix_mute = { label = "アプリ音声をミュート", type = "boolean", default = false, visible = false },
+            stereo_mic = {
+                label = "マイクの左右を合成", type = "boolean", default = false, visible = false,
+            },
             send_db = {
                 label = "入力ゲイン", visible = false, type = "number", unit = "dB",
                 min = -60, max = 20, step = 0.5, default = 0,
@@ -74,7 +77,7 @@ return {
             send_mute = { label = "入力をミュート", type = "boolean", default = false, visible = false },
             return_mute = { label = "出力をミュート", type = "boolean", default = false, visible = false },
             monitor_db = {
-                label = "出力ゲイン", visible = false, type = "number", unit = "dB",
+                label = "出力ゲイン", widget = "gain", visible = false, type = "number", unit = "dB",
                 min = -60, max = 20, step = 0.5, default = 0,
             },
         }
@@ -88,7 +91,9 @@ return {
     form = function(ctx, p)
         local output, reason = monitor(ctx)
         local inputMessage
-        if not micReady(ctx, p) then
+        if p.input_device == "@none" then
+            output, reason = nil, nil
+        elseif not micReady(ctx, p) then
             inputMessage = physical(ctx, p.input_device) and "入力にはマイクを選択してください" or "マイクが未接続です"
         elseif not output then
             inputMessage = reason
@@ -113,6 +118,15 @@ return {
         else
             g:inactive("pc_mix", "AU WET のステレオ出力が使えません")
         end
+        if p.input_device == "@none" then return g end
+        if not micReady(ctx, p) then
+            g:inactive("send", "選択したマイクが未接続のためミュート中")
+            return g
+        end
+        if not koeReady(ctx) then
+            g:inactive("send", "Koe が見つかりません")
+            return g
+        end
         local centered = {{1, 1}, {1, 2}}
         local output, reason = monitor(ctx)
         local fx = g:processor("voice_fx", {
@@ -120,16 +134,10 @@ return {
             monitor = output and "auto" or "off",
             params = { pitch = g:bind("pitch"), formant = g:bind("formant") },
         })
-        if not micReady(ctx, p) then
-            g:inactive("send","マイクが未接続です")
-            return g
-        end
-        if not koeReady(ctx) then
-            g:inactive("send", "Koe が見つかりません")
-            return g
-        end
+        local stereo = p.stereo_mic and physical(ctx, p.input_device).maxInputChannels >= 2
         g:route("send", ctx:input("headset_mic", p.input_device), fx.playback, {
-            channels = {{1, 1}}, gain_db = g:bind("send_db"), mute = g:bind("send_mute"),
+            channels = stereo and {{1, 1}, {2, 1}} or {{1, 1}},
+            gain_db = g:bind("send_db"), mute = g:bind("send_mute"),
         })
         if stereoMix then
             g:route("voice_mix", fx.capture, mix, {

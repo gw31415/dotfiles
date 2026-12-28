@@ -1,5 +1,5 @@
-preset = "voice"
-version = 1
+preset = "あまいも"
+version = 3
 
 [params]
 pitch = 0
@@ -13,9 +13,10 @@ voice_solo_db = 0
 send_mute = false
 voice_mix_mute = false
 pc_mix_db = 0
+stereo_mic = true
 
 [overlay]
-base = "sha256:8bb31b1efa80ba5a8a94ed6593a24ddbe9d02fe1778cfdabf915375494f7c331"
+base = "sha256:b4b425c54e40b497c32d9b8153abba99cbabbd3d1acdd831d42d43e070261889"
 
 [overlay.engine]
 sample_rate = 48000
@@ -82,3 +83,89 @@ mute = false
 "input:app_audio" = false
 "input:headset_mic" = false
 "system:output" = false
+
+[[overlay.node_patch.inputs]]
+from = "input:app_audio"
+to = "AU WET"
+
+[overlay.node_patch.inputs.fx]
+mode = "dry"
+
+[[overlay.node_patch.inputs]]
+from = "input:headset_mic"
+to = "coreaudio:Koe_UID"
+
+[overlay.node_patch.inputs.fx]
+mode = "dry"
+
+[[overlay.node_patch.inputs]]
+from = "coreaudio:Koe_UID"
+to = "AU WET"
+
+[overlay.node_patch.inputs.fx]
+mode = "dry"
+
+[[overlay.node_patch.inputs]]
+from = "coreaudio:Koe_UID"
+to = "system:output"
+
+[overlay.node_patch.inputs.fx]
+mode = "dry"
+
+[overlay.node_patch.output_fx."AU WET"]
+mode = "dry"
+
+[overlay.node_patch.output_fx."coreaudio:Koe_UID"]
+mode = "embedded"
+
+[overlay.node_patch.output_fx."coreaudio:Koe_UID".instance]
+id = "mic_denoise"
+
+[overlay.node_patch.output_fx."coreaudio:Koe_UID".instance.definition]
+controls = []
+id = "mic_noise"
+rate = 48000
+revision = 1
+schema = 1
+
+[[overlay.node_patch.output_fx."coreaudio:Koe_UID".instance.definition.edges]]
+from = [
+    "$in",
+    "mic",
+]
+id = "wire1"
+to = [
+    "denoise1",
+    "in",
+]
+
+[[overlay.node_patch.output_fx."coreaudio:Koe_UID".instance.definition.edges]]
+from = [
+    "denoise1",
+    "out",
+]
+id = "wire2"
+to = [
+    "$out",
+    "send",
+]
+
+[[overlay.node_patch.output_fx."coreaudio:Koe_UID".instance.definition.inputs]]
+channels = 1
+id = "mic"
+
+[[overlay.node_patch.output_fx."coreaudio:Koe_UID".instance.definition.nodes]]
+builtin = "denoise"
+id = "denoise1"
+
+[overlay.node_patch.output_fx."coreaudio:Koe_UID".instance.definition.nodes.parameters]
+1 = 6.0
+
+[[overlay.node_patch.output_fx."coreaudio:Koe_UID".instance.definition.outputs]]
+channels = 1
+id = "send"
+
+[overlay.node_patch.output_fx."coreaudio:Koe_UID".instance.values]
+
+[overlay.node_patch.output_fx."system:output"]
+mode = "dry"
