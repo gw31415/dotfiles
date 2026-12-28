@@ -208,7 +208,7 @@ run = [
     "brew list --cask gw31415/tap/amacskk >/dev/null 2>&1 || brew install --cask gw31415/tap/amacskk",
     # HAL ドライバーの所有権設定には brew が必要。導入・更新時に Core Audio が再起動する。
     """
-  for cask in appcapture koe audiorouter; do
+  for cask in appcapture virtualmix koe audiorouter; do
     if brew list --cask "gw31415/tap/$cask" >/dev/null 2>&1; then
       brew upgrade --cask "gw31415/tap/$cask" || exit 1
     else
