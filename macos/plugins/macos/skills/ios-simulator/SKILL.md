@@ -41,7 +41,7 @@ simlock release "$LEASE"                      # trap を使わないときは、
 `xcrun simctl` の list・listapps・appinfo・get_app_container・getenv 以外、行き先がシミュレーターの `xcodebuild test`、Simulator・DeviceHub を開く操作、それらを中で呼ぶスクリプトが当たる。
 
 - **Claude Code**: hook（`dotops simlock-guard`）が承認の画面を出す。
-- **Codex**: 規則（`~/.codex/rules/simlock.rules`）が `xcrun simctl` と Simulator を開く操作に承認を求める。`xcodebuild test` とスクリプトは hook が止めるが、Ama が Codex の hook を信頼するまで動かない。
+- **Codex**: 通常の端末セットで、対象の UDID を明記した単独の `xcrun simctl shutdown <UDID>` と `xcrun simctl delete <UDID> …` は承認不要。借りた端末は引き続き `simlock release` で返す。それ以外は規則（`~/.codex/rules/simlock.rules`）が `xcrun simctl` と Simulator を開く操作に承認を求める。`xcodebuild test` とスクリプトは hook が止めるが、Ama が Codex の hook を信頼するまで動かない。
 - **opencode**: `~/.config/opencode/opencode.jsonc`（dotfiles の外）で止める。
 - **mcp.amas.dev の `rex_exec`・`rex`（Claude Duet、ChatGPT）**: 中継（`config/tailnet-relay`）が断る。必要なときは、理由を 1 行で伝えて承認を得てから、断りの文にある頭書きを付けて出し直す。承認なしに付けない。
 - **computer use**: 止める仕組みは無い。自分で守る。

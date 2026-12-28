@@ -100,14 +100,25 @@ func TestHook(t *testing.T) {
 	if out, code := run(`{"tool_name":"Bash","tool_input":{"command":"simlock status"}}`); out != "" || code != 0 {
 		t.Fatal(code, out)
 	}
+	const id = "01234567-89AB-CDEF-0123-456789ABCDEF"
 	for command, stopped := range map[string]bool{
-		"xcrun simctl boot X":                              true,
-		"env SIMLOCK_BYPASS=1 xcrun simctl boot X":         false,
-		"env SIMLOCK_BYPASS=1 xcrun simctl boot $X":        true,
-		"env SIMLOCK_BYPASS=1 xcrun simctl boot X > log":   true,
-		"env SIMLOCK_BYPASS=1 true && xcrun simctl boot X": true,
-		"echo env SIMLOCK_BYPASS=1; xcrun simctl boot X":   true,
-		"simlock simctl boot X":                            false,
+		"xcrun simctl shutdown " + id:                                         false,
+		"/usr/bin/xcrun simctl delete " + id + " " + id:                       false,
+		"xcrun simctl delete all":                                             true,
+		"xcrun simctl shutdown booted":                                        true,
+		"xcrun simctl delete unavailable":                                     true,
+		"xcrun simctl delete " + id + " all":                                  true,
+		"xcrun simctl --set custom delete " + id:                              true,
+		"xcrun simctl delete " + id + "; xcrun simctl boot X":                 true,
+		"xcrun simctl erase " + id:                                            true,
+		"xcodebuild test -destination 'platform=iOS Simulator,id=" + id + "'": true,
+		"xcrun simctl boot X":                                                 true,
+		"env SIMLOCK_BYPASS=1 xcrun simctl boot X":                            false,
+		"env SIMLOCK_BYPASS=1 xcrun simctl boot $X":                           true,
+		"env SIMLOCK_BYPASS=1 xcrun simctl boot X > log":                      true,
+		"env SIMLOCK_BYPASS=1 true && xcrun simctl boot X":                    true,
+		"echo env SIMLOCK_BYPASS=1; xcrun simctl boot X":                      true,
+		"simlock simctl boot X":                                               false,
 	} {
 		out, _ := run(`{"tool_name":"Bash","tool_input":{"command":"`+command+`"}}`, "--codex")
 		if strings.Contains(out, `"deny"`) != stopped {

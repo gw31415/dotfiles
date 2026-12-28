@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"strings"
 )
 
@@ -23,6 +24,12 @@ const howto = "simlock lease --platform ios --device \"iPhone 17\" --detach で�
 // Codex の hook は ask を返せない (0.180 で未対応)。止めて、承認を求める規則 (config/codex/simlock.rules) が
 // ある書き方で出し直させる。
 const bypass = "env SIMLOCK_BYPASS=1 "
+
+// Codex で通常の端末セットを片付ける単独コマンドだけを許す。
+// 置換や後続のコマンドを含む場合は、通常の検査を続ける。
+const udid = `[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}`
+
+var codexCleanup = regexp.MustCompile(`^[ \t]*(/usr/bin/)?xcrun[ \t]+simctl[ \t]+(shutdown|delete)([ \t]+` + udid + `)+[ \t]*$`)
 
 // asksInCodex は、その規則が確実に当たる 1 つだけのコマンドか。Codex は置換やリダイレクトを含む文を分けずに
 // 1 つの bash として見るので、規則が当たらない。そういう書き方は通さない。
@@ -77,6 +84,9 @@ func Hook(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		// Xcode の MCP の画面操作。Xcode がシミュレーターを直接起こす。
 		found = "Xcode の " + in.Tool[strings.LastIndex(in.Tool, "__")+2:]
 	} else {
+		if codex && codexCleanup.MatchString(in.Input.Command) {
+			return 0
+		}
 		found = Check(in.Input.Command, in.Cwd)
 	}
 	if found == "" || codex && asksInCodex(in.Input.Command) {

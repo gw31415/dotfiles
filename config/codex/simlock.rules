@@ -22,14 +22,27 @@ prefix_rule(
     not_match = ["simlock config get capacity"],
 )
 
+# 直接の後片付けは通常の端末セットだけ。UDID の検証は Codex hook が行う。
+prefix_rule(
+    pattern = [["xcrun", "/usr/bin/xcrun"], "simctl", ["shutdown", "delete"]],
+    decision = "allow",
+    justification = "端末を起動せずに停止・削除する",
+)
+
+prefix_rule(
+    pattern = [["xcrun", "/usr/bin/xcrun"], "simctl", ["shutdown", "delete"], ["all", "unavailable", "booted"]],
+    decision = "prompt",
+    justification = "対象を個別に指定しない操作は他の作業にも影響する",
+)
+
 prefix_rule(
     pattern = [
         ["xcrun", "/usr/bin/xcrun"],
         "simctl",
         [
-            "--set", "addmedia", "boot", "clone", "create", "delete", "diagnose", "erase", "icloud_sync", "install",
+            "--set", "addmedia", "boot", "clone", "create", "diagnose", "erase", "icloud_sync", "install",
             "install_app_data", "io", "keychain", "launch", "location", "logverbose", "openurl", "pair", "pair_activate",
-            "pbcopy", "pbpaste", "pbsync", "personalization", "privacy", "push", "reboot", "rename", "shutdown", "spawn",
+            "pbcopy", "pbpaste", "pbsync", "personalization", "privacy", "push", "reboot", "rename", "spawn",
             "status_bar", "terminate", "ui", "uninstall", "unpair", "upgrade",
         ],
     ],
