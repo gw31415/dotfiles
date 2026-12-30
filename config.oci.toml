@@ -157,9 +157,9 @@
 #    取得経路ごとの死活は `xkit status` で見る。
 #
 # 15. audiveris-native (楽譜の画像 → MusicXML。score-transcription スキルが ~/.cargo/bin のものを呼ぶ):
-#      mise exec -- cargo install --locked --git https://github.com/gw31415/audiveris-native
-#    更新も同じコマンドで行う (main が進んでいるときだけビルドする)。crates.io には無いので、mekiki の hook は
-#    未確認の導入元 (unverified_remote_install) として止める。流す前に Ama に確認する。
+#      mise exec -- cargo install --locked --git https://github.com/gw31415/audiveris-native --rev 42c8b3682583df28fd33b8f09559b4194d82c61e
+#    検証した版を再現するため、更新時は差分を確認して --rev のコミットを指定し直す。
+#    crates.io 未登録で mekiki の hook が止める (unverified_remote_install)。実行前に必ず Ama に確認する。
 #
 # ─── 置かないもの ─────────────────────────────────────────────────────
 # 秘密の値と、非公開ソフトウェアの入手方法
