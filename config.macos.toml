@@ -55,7 +55,7 @@ postinstall = "mkdir -p ~/.simlock && chmod 700 ~/.simlock"
 # Host packages do not create mise shims. The ARM Homebrew prefix keeps the
 # `mas` command available to bootstrap's Mac App Store package manager.
 [env]
-GIT_PAGER = { default = "biro --color=always -l diff | ov -F" }
+GIT_PAGER = { default = "biro --color=always -l diff | ov -F -m diff --sidebar-mode sections" }
 _.path = ["/opt/homebrew/bin"]
 # Secure Enclave の SSH 鍵 (sc_auth create-ctk-identity -k p-256-ne) を sk 鍵として使う。
 # OpenSSH は ~/.ssh/config の SecurityKeyProvider でも読むが、tssh はこの環境変数しか見ない。

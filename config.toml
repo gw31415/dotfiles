@@ -216,6 +216,7 @@ ssh = "tssh"
 description = "Generate the Neovim configuration with rsplug"
 dir = "{{ env.HOME }}/.config/mise"
 run = 'sh files/rsplug-gh -i "$PWD/config/nvim_rsplug/*.toml"'
+"~/.config/ov/config.yaml" = { source = "config/ov/config.yaml", mode = "symlink" }
 
 # 常駐する自前の Go のサーバーを ~/.local/libexec/dotfiles/ にビルドする。launchd・systemd は起動のたびに
 # ビルドせず、ここで作ったものを動かす (版は git の go.mod で決まる)。bootstrap の post-tools と `mise run update` で動く。

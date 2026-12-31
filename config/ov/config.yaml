@@ -1,0 +1,22 @@
+SidebarWidth: "34%"
+
+KeyBind:
+  top: [Home, g]
+  bottom: [End, G]
+  left: [Left, h]
+  down: [Enter, Down, ctrl+n, j]
+  up: [Up, ctrl+p, k]
+  right: [Right, l]
+  page_down: [PageDown, ctrl+v, ctrl+f]
+  follow_mode: [alt+z]
+  goto: [alt+g]
+  jump_target: [alt+j]
+  line_number_mode: [alt+n]
+  help: [ctrl+F1, ctrl+alt+c]
+  close_all_filter: [alt+k]
+  next_section: [space, J]
+  previous_section: ["^", K]
+
+Mode:
+  diff:
+    SectionDelimiter: '^diff --(git|cc|combined) '
