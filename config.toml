@@ -282,6 +282,7 @@ run = [
 # [tools] を導入した後だけ必要な pez 操作は native bootstrap hook に置く。
 [bootstrap.hooks.post-tools]
 run = [
+    'if mise tasks ls --name-only | grep -qx "oci:rust-profile"; then mise run oci:rust-profile; fi',
     "mise exec -- pez install",
     "mise exec -- pez doctor",
     # GOPATH は [env] にもあるが、mise の env が渡らないプロセス (非対話 fish の shims モード、GUI や

@@ -49,6 +49,10 @@
 #    iOS 端末を足したら sudo systemctl restart sidestore-reflect。
 # 5. discord-secretary-bot (rustxng, wasm-compiler を含む): gw31415/discord-secretary-bot の
 #    README「本番と開発」と deploy/ (botctl install, rustxng-install, unit, AppArmor) に従う。
+#    Nim と MicroPython の展開済み WASI SDK は別の隔離環境で同じファイルを読む。
+#    両方が root 所有・書き換え不可で、更新時はディレクトリごと置換する場合のみ、
+#    導入後に同名・同内容・同メタデータのファイルを共有する (先に -n で確認)。
+#    sudo hardlink -f -X -s 65536 /opt/wasm-compiler/toolchains/nim-*/wasi-sdk /opt/wasm-compiler/toolchains/micropython-*/wasi-sdk
 #    置き場所はホーム直下を避ける: clone は ~/.local/share/discord-secretary-bot/{prod,dev}、
 #    DB・backups・prod-history は ~/.local/state/discord-secretary-bot/、.env は
 #    /etc/discord-secretary-bot/{prod,dev}.env (root 600、DB_PATH は書かない。unit が渡す)。
@@ -166,6 +170,11 @@
 # (配布 URL・apt ソース・鍵・インストール手順)。設定だけは置いてよい。
 # ─────────────────────────────────────────────────────────────────────
 
+# go.mod の go 行は最低版。共通の Go を使い、より新しい版は Go 自身の
+# GOTOOLCHAIN=auto に任せる。明示的な mise.toml の指定は有効。
+[settings]
+idiomatic_version_file_enable_tools = ["python", "node"]
+
 [env]
 ANTHROPIC_DEFAULT_SONNET_MODEL = "claude-sonnet-5-6"
 ANTHROPIC_DEFAULT_OPUS_MODEL = "claude-opus-5-6"
@@ -176,6 +185,15 @@ _.path = ["/home/linuxbrew/.linuxbrew/bin"]
 GNCARDS_DATA = "{{ env.HOME }}/.local/share/goodnotes-cards/data"
 
 [dotfiles]
+# 休眠中もコマンド名で起動できるようにする。
+"~/.local/bin/vhs" = { source = "oci/disk-tidy/tool.py", mode = "symlink" }
+"~/.local/bin/freeze" = { source = "oci/disk-tidy/tool.py", mode = "symlink" }
+"~/.local/bin/yt-dlp" = { source = "oci/disk-tidy/tool.py", mode = "symlink" }
+"~/.local/bin/litecli" = { source = "oci/disk-tidy/tool.py", mode = "symlink" }
+"~/.local/bin/asciinema" = { source = "oci/disk-tidy/tool.py", mode = "symlink" }
+"~/.local/bin/ffmpeg" = { source = "oci/disk-tidy/tool.py", mode = "symlink" }
+"~/.local/bin/ffplay" = { source = "oci/disk-tidy/tool.py", mode = "symlink" }
+"~/.local/bin/ffprobe" = { source = "oci/disk-tidy/tool.py", mode = "symlink" }
 "~/.agents/skills/rex" = { source = "oci/plugins/oci/skills/rex", mode = "symlink" }
 # GitHub の認証を gh に任せる (版に依存しない shim を呼ぶ)。gh auth setup-git は実行しない。
 "~/.gitconfig" = { source = "oci/git/gitconfig", mode = "symlink" }
@@ -257,7 +275,7 @@ unit = "rex-reap"
 # automation/internal/disktidy の先頭)。2026-12-10 に一杯になり relay が止まった。
 [bootstrap.linux.systemd.units.disk-tidy]
 description = "Tidy the disk and report when it fills up"
-exec_start = "{{ env.HOME }}/.local/libexec/dotfiles/dotops disk-tidy"
+exec_start = "{{ env.HOME }}/.config/mise/oci/disk-tidy/tool.py --timer"
 environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
 working_directory = "{{ env.HOME }}"
 start = false
@@ -518,3 +536,15 @@ wanted_by = []
 description = "Check agent storage every hour"
 on_calendar = "*-*-* *:17:00"
 unit = "agent-space"
+
+# OCI の Rust はコンパイラ・開発用コンポーネントを維持し、オフラインの文書は都度取得する。
+[tasks."oci:rust-profile"]
+description = "OCI で Rust の開発環境を文書なしで維持する"
+run = """
+set -eu
+rustup set profile minimal
+rustup component add --toolchain stable rust-src rustfmt clippy rust-analyzer
+if rustup component list --toolchain stable --installed | grep -q '^rust-docs-'; then
+  rustup component remove --toolchain stable rust-docs
+fi
+"""
