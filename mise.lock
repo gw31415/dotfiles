@@ -2459,6 +2459,23 @@ version = "0.24.0"
 backend = "go:golang.org/x/tools/gopls"
 specifiers = ["latest"]
 
+[[tools."http:tree-sitter-blood"]]
+version = "53868306130cb4039580b2d12bf9d57684f93ab8"
+backend = "http:tree-sitter-blood"
+specifiers = ["latest"]
+
+[tools."http:tree-sitter-blood".options]
+format = "tar.gz"
+strip_components = "1"
+
+[tools."http:tree-sitter-blood"."platforms.linux-arm64"]
+checksum = "sha256:6b87f10fb14913ffa7ce0edc35b77444bf665a8f2635b11a9b4f91e182f51faa"
+url = "https://codeload.github.com/anomalyco/tree-sitter-blood/tar.gz/53868306130cb4039580b2d12bf9d57684f93ab8"
+
+[tools."http:tree-sitter-blood"."platforms.macos-arm64"]
+checksum = "sha256:6b87f10fb14913ffa7ce0edc35b77444bf665a8f2635b11a9b4f91e182f51faa"
+url = "https://codeload.github.com/anomalyco/tree-sitter-blood/tar.gz/53868306130cb4039580b2d12bf9d57684f93ab8"
+
 [[tools.imagemagick]]
 version = "7.1.2_31"
 backend = "conda:imagemagick"
