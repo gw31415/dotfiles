@@ -47,6 +47,7 @@ export function permissions(deny: string[]): string[] {
 /** 依存を入れるときの置き場。共有のものは書けないので、1 回ごとの一時フォルダに向ける。 */
 export function caches(dir: string): Record<string, string> {
   return {
+    TMPDIR: dir, TEMP: dir, TMP: dir, AGENT_SCRATCH: dir,
     npm_config_cache: dir + "/npm", UV_CACHE_DIR: dir + "/uv", PIP_CACHE_DIR: dir + "/pip", XDG_CACHE_HOME: dir + "/xdg",
     CARGO_HOME: dir + "/cargo", GOCACHE: dir + "/go-build", GOMODCACHE: dir + "/go-mod", GOFLAGS: "-modcacherw",
   };

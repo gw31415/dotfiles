@@ -21,3 +21,10 @@ typeset -U path
 export PATH
 # The password of the encrypted rclone.conf, from the Keychain (same as RCLONE_PASSWORD_COMMAND in config.macos.toml).
 export RCLONE_PASSWORD_COMMAND="security find-generic-password -s rclone-config -w"
+
+if [[ -z ${AGENT_SCRATCH:-} && -n ${CODEX_THREAD_ID:-}${CODEX_SHELL:-}${CLAUDECODE:-}${OPENCODE:-}${REX_SESSION_ID:-} ]]; then
+  if _space=$("$HOME/.config/mise/files/agent-space" lease "$$"); then
+    export TMPDIR="$_space" TMP="$_space" TEMP="$_space" AGENT_SCRATCH="$_space"
+  fi
+  unset _space
+fi

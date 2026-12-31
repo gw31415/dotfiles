@@ -17,3 +17,15 @@ set -l orb_completions /Applications/OrbStack.app/Contents/Resources/completions
 if test -d $orb_completions
     set -a fish_complete_path $orb_completions
 end
+
+if not set -q AGENT_SCRATCH
+    if set -q CODEX_THREAD_ID; or set -q CODEX_SHELL; or set -q CLAUDECODE; or set -q OPENCODE; or set -q REX_SESSION_ID
+        set -l scratch ("$HOME/.config/mise/files/agent-space" lease $fish_pid)
+        if test -d "$scratch"
+            set -gx TMPDIR "$scratch"
+            set -gx TMP "$scratch"
+            set -gx TEMP "$scratch"
+            set -gx AGENT_SCRATCH "$scratch"
+        end
+    end
+end

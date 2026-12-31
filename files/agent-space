@@ -26,6 +26,23 @@ def lock(path):
     return fd
 
 
+def identity(pid):
+    env = dict(os.environ, LC_ALL='C')
+    result = subprocess.run(['/bin/ps' if mac else '/usr/bin/ps', '-p', str(pid),
+                             '-o', 'lstart='], env=env, capture_output=True)
+    if result.returncode == 1 and not result.stderr:
+        return ''
+    result.check_returncode()
+    return re.sub(r'[^a-zA-Z0-9]', '', result.stdout.decode())
+
+
+def lease(pid):
+    born = identity(pid)
+    if not born or pid <= 1:
+        sys.exit('no live owner')
+    return tempfile.mkdtemp(prefix=f'auto-{pid}-{born}-', dir=root)
+
+
 def reclaim(path, age):
     if path.is_symlink() or path.resolve() != path or not path.is_dir():
         return
@@ -37,6 +54,10 @@ def reclaim(path, age):
         info = os.fstat(fd)
         if info.st_uid != os.getuid() or time.time() - info.st_mtime < age:
             return
+        if path.name.startswith('auto-'):
+            _, pid, born, _ = path.name.split('-')
+            if identity(int(pid)) == born:
+                return
         if path.parent != root:
             entries = list(path.iterdir())
             if any(p.is_symlink() or not p.is_file() or
@@ -68,18 +89,99 @@ def open_names():
     return names
 
 
+def retire(work, key):
+    # Only linked, registered task worktrees. Never force-remove or drop branches.
+    if not (work / '.git').is_file() or work.resolve() != work:
+        return
+    def git(*args):
+        return subprocess.check_output(['git', '-C', str(work), *args], timeout=90).strip()
+    common = Path(os.fsdecode(git('rev-parse', '--path-format=absolute', '--git-common-dir')))
+    if not common.is_relative_to(home / 'ghq') or common.name != '.git':
+        return
+    if key.startswith(('gpt-hub/', 'glm-hub/')):
+        name, req, owner, repo = key.split('/')
+        if common.parent != home / 'ghq/github.com' / owner / repo:
+            return
+        if git('branch', '--show-current') != (name[:3] + '/' + req[4:12]).encode():
+            return
+    if git('rev-parse', '--show-toplevel') != bytes(work):
+        return
+    if (Path(os.fsdecode(git('rev-parse', '--absolute-git-dir'))) / 'locked').exists():
+        return
+    if git('ls-files', '-u') or git('ls-files', '--others', '--ignored', '--exclude-standard'):
+        return
+    if any(bytes(work) in line for line in open_names()):
+        return
+    if git('status', '--porcelain', '-uall'):
+        ref = 'refs/agent-recovery/' + key
+        if git('for-each-ref', ref):
+            return
+        head = git('rev-parse', 'HEAD')
+        git('stash', 'push', '--include-untracked', '-m', key)
+        saved = git('rev-parse', 'refs/stash')
+        if git('rev-parse', saved + b'^1') != head or key.encode() not in git('log', '-1', '--format=%s', saved):
+            return
+        git('update-ref', ref, saved, '')
+        if git('rev-parse', ref) != saved:
+            return
+        print('recovered', common.parent.name, ref)
+    if not git('status', '--porcelain', '--ignored') and git('branch', '--show-current'):
+        subprocess.run(['git', '-C', str(common.parent), 'worktree', 'remove', str(work)],
+                       check=True, timeout=90)
+
+
+def finished():
+    import json
+    for hub in ['gpt-hub', 'glm-hub']:
+        state = home / '.local/state' / hub
+        for folder in (home / 'work' / hub).glob('req_*'):
+            key = folder.name
+            done = state / 'done' / (key + '.json')
+            if not re.fullmatch('req_[a-f0-9]{16,64}', key) or not done.is_file():
+                continue
+            if time.time() - done.stat().st_mtime < 3600 or (state / 'queue' / done.name).exists():
+                continue
+            record = json.loads(done.read_bytes())
+            if record.get('requestId') != key or not record.get('result'):
+                continue
+            if folder.resolve() != folder or any(bytes(folder) in line for line in open_names()):
+                continue
+            for dot in folder.glob('*/*/.git'):
+                work = dot.parent
+                if work.is_symlink() or not dot.is_file():
+                    continue
+                try:
+                    retire(work, hub + '/' + key + '/' + work.parent.name + '/' + work.name)
+                except (OSError, subprocess.SubprocessError) as err:
+                    print('retained', work, err, file=sys.stderr)
+            for path in [*folder.glob('*'), folder]:
+                if path.is_dir() and not path.is_symlink():
+                    try:
+                        path.rmdir()
+                    except OSError:
+                        pass
+
+
 names = None
 mask = os.umask(0o077)
 root.mkdir(parents=True, exist_ok=True, mode=0o700)
 if root.resolve() != root or root.stat().st_uid != os.getuid() or root.stat().st_mode & 0o077:
     sys.exit('unsafe scratch directory')
-if sys.argv[1:] == ['sweep']:
+if len(sys.argv) == 3 and sys.argv[1] == 'lease':
+    print(lease(int(sys.argv[2])))
+elif len(sys.argv) > 2 and sys.argv[1] == 'exec':
+    os.umask(mask)
+    path = lease(os.getpid())
+    os.environ.update(TMPDIR=path, TEMP=path, TMP=path, AGENT_SCRATCH=path)
+    os.execvp(sys.argv[2], sys.argv[2:])
+elif sys.argv[1:] == ['sweep']:
     try:
         guard = lock(root)
     except BlockingIOError:
         sys.exit(0)
     before = shutil.disk_usage(home).free
-    for base, pattern, age in [(root, r'job-[a-z0-9_]{8}', 3600),
+    for base, pattern, age in [(root, r'auto-[0-9]+-[a-zA-Z0-9]+-[a-z0-9_]{8}', 3600),
+                               (root, r'job-[a-z0-9_]{8}', 3600),
                                (home / '.cache/pkg', r'tmp-[a-zA-Z0-9]{6}', 86400)]:
         if base.is_dir() and base.resolve() == base:
             for p in base.iterdir():
@@ -88,6 +190,7 @@ if sys.argv[1:] == ['sweep']:
                         reclaim(p, age)
                     except FileNotFoundError:
                         pass
+    finished()
     stamp = root / '.prune'
     if shutil.disk_usage(home).free < threshold and (
             not stamp.exists() or time.time() - stamp.stat().st_mtime > 86400):

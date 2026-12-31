@@ -436,6 +436,13 @@ if command -v pmset >/dev/null 2>&1; then
 fi
 # PTY があっても、対話しない依頼を既定の pager で止めない。
 printf '▶ 実行中　%s\n' "$2"
+if [ -x "$HOME/.config/mise/files/agent-space" ] && grep -q "^def lease(" "$HOME/.config/mise/files/agent-space"; then
+  if d=$("$HOME/.config/mise/files/agent-space" lease "$$"); then
+    export TMPDIR="$d" TMP="$d" TEMP="$d" AGENT_SCRATCH="$d"
+  else
+    printf "\n[relay: temporary directory unavailable]\n" >&2
+  fi
+fi
 GIT_PAGER=cat PAGER=cat sh -c "$1"; s=$?
 f=$(mktemp "${TMPDIR:-/tmp}/relay-left.XXXXXX")
 left() {
