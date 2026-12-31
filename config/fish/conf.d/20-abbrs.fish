@@ -1,3 +1,4 @@
+abbr cat "biro"
 abbr dcd "cd $DOTFILES"
 abbr gll "lazygit"
 abbr rp "rsplug"
