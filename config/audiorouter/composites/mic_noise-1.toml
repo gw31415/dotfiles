@@ -1,0 +1,18 @@
+schema = 1
+id = "mic_noise"
+revision = 1
+rate = 48000
+controls = []
+inputs = [{ id = "mic", channels = 1 }]
+outputs = [{ id = "send", channels = 1 }]
+edges = [
+    { id = "wire1", from = ["$in", "mic"], to = ["denoise1", "in"] },
+    { id = "wire2", from = ["denoise1", "out"], to = ["$out", "send"] },
+]
+
+[[nodes]]
+id = "denoise1"
+builtin = "denoise"
+
+[nodes.parameters]
+1 = 6.0

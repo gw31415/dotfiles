@@ -14,7 +14,7 @@ end
 
 local function selectable(d)
     local uid = d.uid or d.id:gsub("^coreaudio:", "")
-    return uid ~= "Koe_UID" and not uid:match("^dev%.amas%.audiorouter%.")
+    return uid ~= "Koe_UID" and not uid:match("^dev%.amas%.virtualmix%.")
         and not uid:match("^dev%.amas%.appcapture%.")
 end
 
@@ -62,28 +62,16 @@ return {
                 label = "Formant", group = "声質", order = 2, widget = "knob", visible = false,
                 type = "number", unit = "st", min = -12, max = 12, step = 0.1, default = 0,
             },
-            pc_mix_db = {
-                label = "アプリ音声のゲイン", visible = false, type = "number", unit = "dB",
-                min = -60, max = 20, step = 0.5, default = 0,
-            },
             pc_mix_mute = { label = "アプリ音声をミュート", type = "boolean", default = false, visible = false },
             stereo_mic = {
                 label = "マイクの左右を合成", type = "boolean", default = false, visible = false,
             },
-            send_db = {
-                label = "入力ゲイン", visible = false, type = "number", unit = "dB",
-                min = -60, max = 20, step = 0.5, default = 0,
-            },
             send_mute = { label = "入力をミュート", type = "boolean", default = false, visible = false },
             return_mute = { label = "出力をミュート", type = "boolean", default = false, visible = false },
             monitor_db = {
-                label = "出力ゲイン", widget = "gain", visible = false, type = "number", unit = "dB",
+                label = "出力ゲイン", visible = false, type = "number", unit = "dB",
                 min = -60, max = 20, step = 0.5, default = 0,
             },
-        }
-        fields.voice_solo_db = {
-            label = "Koe → AU WET のゲイン", visible = false, type = "number", unit = "dB",
-            min = -60, max = 20, step = 0.5, default = 0,
         }
         fields.voice_mix_mute = { label = "Koe → AU WET をミュート", type = "boolean", default = false, visible = false }
         return fields
@@ -111,9 +99,11 @@ return {
         for _, d in ipairs(ctx.virtualDevices) do
             if d.id == mix and d.channels >= 2 then stereoMix = true end
         end
-        if stereoMix then
+        if not ctx:available(appID, "input") or ctx:channels(appID,"input") < 2 then
+            g:inactive("pc_mix", "アプリ音声の入力がありません")
+        elseif stereoMix then
             g:route("pc_mix", ctx:input("app_audio", appID), mix, {
-                channels = {{1, 1}, {2, 2}}, gain_db = g:bind("pc_mix_db"), mute = g:bind("pc_mix_mute"),
+                channels = {{1, 1}, {2, 2}}, mute = g:bind("pc_mix_mute"),
             })
         else
             g:inactive("pc_mix", "AU WET のステレオ出力が使えません")
@@ -137,11 +127,16 @@ return {
         local stereo = p.stereo_mic and physical(ctx, p.input_device).maxInputChannels >= 2
         g:route("send", ctx:input("headset_mic", p.input_device), fx.playback, {
             channels = stereo and {{1, 1}, {2, 1}} or {{1, 1}},
-            gain_db = g:bind("send_db"), mute = g:bind("send_mute"),
+            mute = g:bind("send_mute"),
         })
+        -- 左右を合成した後、Koeに渡す前にノイズを低減する。
+        g:output_fx(fx.playback, g:composite("mic_denoise", {
+            id = "mic_noise", revision = 1,
+            digest = "sha256:68b4430b2dde89cd40a3a41b4e5149851275dd158b0a20e412c81a08fbbb8f97",
+        }, {}))
         if stereoMix then
             g:route("voice_mix", fx.capture, mix, {
-                channels = centered, gain_db = g:bind("voice_solo_db"),
+                channels = centered,
                 mute = g:bind("voice_mix_mute"),
             })
         else
@@ -153,7 +148,7 @@ return {
         end
         g:route("return", fx.capture, ctx.system.output, {
             channels = output.maxOutputChannels >= 2 and centered or {{1, 1}},
-            gain_db = g:bind("monitor_db"), mute = g:bind("return_mute"),
+            nodes = {g:gain("gain_return", g:bind("monitor_db"))}, mute = g:bind("return_mute"),
         })
         return g
     end,
