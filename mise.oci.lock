@@ -56,11 +56,14 @@ version = "0.1.0"
 backend = "github:gw31415/biro"
 specifiers = ["0.1.0"]
 
-[tools."github:gw31415/biro".options]
-matching = "linux-arm64.tar.gz"
-
 [tools."github:gw31415/biro"."platforms.linux-arm64"]
 checksum = "sha256:b5d6c3c890e306add2179655ae46dd88bd29c3e5e92ee7473e2225c9f87dc3de"
 checksum_source = "mise-versions"
 url = "https://github.com/gw31415/biro/releases/download/v0.1.0/biro-0.1.0-linux-arm64.tar.gz"
 url_api = "https://api.github.com/repos/gw31415/biro/releases/assets/978346000"
+
+[tools."github:gw31415/biro"."platforms.macos-arm64"]
+checksum = "sha256:d6d0b116e63f1a4f2ae9eaf616a73dfb4ff08f0ae68aae3ddc0a7fa8fdb31a94"
+checksum_source = "mise-versions"
+url = "https://github.com/gw31415/biro/releases/download/v0.1.0/biro-0.1.0-aarch64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/gw31415/biro/releases/assets/978369671"

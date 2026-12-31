@@ -129,7 +129,7 @@ mise bootstrap status
 必要なツールは名前で、[dotfiles](https://mise.jdx.dev/cli/dotfiles/apply.html) は配置先で指定する。以下の例では Go のビルドや Git フックの導入を省く。Python は復元の前提ではない。
 
 ```sh
-mise install --locked fd fzf ripgrep jq bat
+mise install --locked fd fzf ripgrep jq
 mise --no-hooks dot apply --dry-run ~/.config/fd/ignore ~/.config/freeze
 mise --no-hooks dot apply ~/.config/fd/ignore ~/.config/freeze
 mise --no-hooks dot status --missing ~/.config/fd/ignore ~/.config/freeze

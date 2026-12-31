@@ -116,7 +116,6 @@ opencode = { version = "latest", os = ["linux"] }
 
 # --- 日常 CLI ---
 # aria2 = "latest" # バイナリインストールできる手段が存在しない
-bat = "latest"
 eza = "latest"
 ripgrep = "latest"
 tmux = "latest"

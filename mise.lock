@@ -1668,22 +1668,6 @@ url = "https://github.com/aubepkg/aube/releases/download/v2.11.3/aube-v2.11.3-aa
 signer = "sigstore-oidc:https://github.com/aubepkg/aube/.github/workflows/release.yml"
 repository_ids = { repository = "1214542327" }
 
-[[tools.bat]]
-version = "0.27.0"
-backend = "aqua:sharkdp/bat"
-specifiers = ["latest"]
-
-[tools.bat."platforms.linux-arm64"]
-checksum = "sha256:42227d776ba1ee48f7f66d666264e36fbfcb826104bea565b740a6240727635e"
-checksum_source = "mise-versions"
-url = "https://github.com/sharkdp/bat/releases/download/v0.27.0/bat-v0.27.0-aarch64-unknown-linux-gnu.tar.gz"
-url_api = "https://api.github.com/repos/sharkdp/bat/releases/assets/803661087"
-
-[tools.bat."platforms.macos-arm64"]
-checksum = "sha256:3bd50d70e1a2c52c57b4ffaaee3113595ec970604bf1b4e2e0992e3e1752c23b"
-url = "https://github.com/sharkdp/bat/releases/download/v0.27.0/bat-v0.27.0-aarch64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/sharkdp/bat/releases/assets/803663887"
-
 [[tools.cargo-binstall]]
 version = "1.29.0"
 backend = "aqua:cargo-bins/cargo-binstall"
