@@ -81,7 +81,7 @@ def tidy(apply):
             spec = tool + "@" + row["version"]
             print("休眠対象", spec, flush=True)
             if apply:
-                subprocess.run(MISE + ["uninstall", spec], check=True)
+                subprocess.run(MISE + ["uninstall", "-y", spec], check=True)
 
 
 def main():
@@ -93,7 +93,7 @@ def main():
             # インストールは信頼するグローバル設定で行い、実行時の作業場所は変えない。
             if subprocess.run(MISE + ["which", name], stdout=subprocess.DEVNULL,
                               stderr=subprocess.DEVNULL).returncode:
-                subprocess.run(MISE + ["install", tool], check=True, stdout=sys.stderr)
+                subprocess.run(MISE + ["install", "-y", tool], check=True, stdout=sys.stderr)
             target = which(name)
             if not target.resolve().is_relative_to(INSTALLS) or target.samefile(__file__):
                 raise RuntimeError("mise の実行先を確認できません")
