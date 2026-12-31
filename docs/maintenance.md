@@ -84,3 +84,5 @@ mise run update                   # パッケージ・ツール・pez・dotops�
 - ログイン・導入基盤、systemd・定期処理、mise の depends、追跡中のプロジェクトの明示指定、シェル初期化、エディタ、実行スクリプトの処理系などの参照を検査する。動作中、版や名前の衝突、実行先や復元方法が不明な場合も残す。文字列から組み立てるコマンドなど、静的な調査で分からない依存は mise の depends で明示する。
 - 休眠前に ~/.local/state/mise/oci-commands.json と ~/.local/bin の復元用リンクを用意する。通常のコマンド名で呼ぶと、初回だけネットワークから再取得し、mise の shim で引数と作業場所を保って実行する。mise ls --missing には休眠中も表示される。依存先になった場合は次回の整理時に復元する。設定から外した場合は専用リンクのみ片付ける。
 - 判定は ~/.config/mise/oci/disk-tidy/tool.py --report、変更候補だけなら --dry-run。テストは /usr/bin/python3 -B oci/disk-tidy/test_tool.py で実行する。
+- --report は導入済みの版ごとにディスク使用量（MiB）と保護理由を表示する。共有ファイルや rustup など別管理の領域があるため、解放量は df で確認する。
+- systemd・cron のコマンド、起動用シェル、fish の初期化、Git の実行設定を検査する。説明文・引数だけの一致や言語別の LSP は常駐扱いにしない。間接起動する基盤は tool.py の BASE に根拠とともに記載する。同名コマンドは保護済みの別ツールに shim が解決される場合のみ、その別ツールに任せる。

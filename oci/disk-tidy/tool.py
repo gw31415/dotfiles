@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -19,7 +20,17 @@ STATE = HOME / ".local/state/mise/oci-commands.json"
 SELF = Path(__file__).resolve()
 # コマンドの取得・認証、ログインと自動化を支える基盤。依存する CLI の
 # 実行履歴だけからは、次に必要な処理系・インストーラを推定できない。
-BASE = set("fish gh jq ssh tssh go node python python3 ruby rust cargo rustup uv pnpm aube cargo-binstall mbx usage".split())
+BASE = {
+    "fish": "ログインシェル", "fd": "fishのFZF_DEFAULT_COMMAND",
+    "nvim": "既定エディタ",
+    "kakehashi": "Neovim起動",
+    "gh": "Git認証・定期監視", "jq": "CIリリース", "go": "dotops・ビルド",
+    "node": "常駐JS実行", "python": "サービス実行", "ruby": "gem実行",
+    "rust": "cargo処理系", "uv": "pipx導入", "pnpm": "agent-space",
+    "aube": "npm導入", "cargo-binstall": "cargo.binstall_only", "mbx": "cargoラッパー",
+    "codex": "障害対応・glm-hub", "npm:cf": "イベントハブ定期監視",
+    "rsplug": "rsplug-watch", "rclone": "WebDAVサービス",
+}
 MISE = ["/usr/local/bin/mise", "-C", str(CONFIG)]
 
 
@@ -67,20 +78,86 @@ def which(name):
     return Path(subprocess.check_output(MISE + ["which", name], text=True).strip())
 
 
+def commands_in(line):
+    # 説明・コメント・通常の引数をコマンドと取り違えない。
+    try:
+        lexer = shlex.shlex(line, posix=True, punctuation_chars=";&|()")
+        lexer.whitespace_split = True
+        words = list(lexer)
+    except ValueError:
+        words = line.split()
+    start = True
+    for i, word in enumerate(words):
+        if word and not word.strip(";&|()"):
+            start = True
+        elif start and word:
+            if re.match(r"^\w+=", word) or word.startswith("-"):
+                continue
+            name = Path(word).name
+            if name in {"env", "exec", "sudo", "command", "then", "if", "do", "nice", "nohup"}:
+                continue
+            start = False
+            if name in {"sh", "bash", "fish", "dash", "zsh"}:
+                if i+2 < len(words) and re.fullmatch("-[a-z]*c", words[i+1]):
+                    yield from commands_in(words[i+2])
+            if "/" not in word or "/.local/bin/" in word or "/mise/shims/" in word or "/mise/installs/" in word:
+                yield name
+            if name == "mise" and words[i+1:i+2] == ["run"] and i+2 < len(words):
+                yield "task:" + words[i+2]
+
+
 def sources():
-    # 値は照合するだけ。環境変数の値、起動引数等を記録しない。
-    refs = set(BASE)
-    text = []
-    for file in (CONFIG / "config.toml", CONFIG / "config.oci.toml"):
-        cfg = tomllib.loads(file.read_text())
-        for key in ("wrappers", "tasks", "bootstrap", "env"):
-            text.append(json.dumps(cfg.get(key, {})))
+    refs = dict(BASE)
+    tasks = {}
+    seen = set()
+
+    def record(line, why):
+        for name in commands_in(line):
+            if name.startswith("task:"):
+                if name in seen:
+                    continue
+                seen.add(name)
+                task = tasks.get(name[5:], {})
+                run = task.get("run", []) if isinstance(task, dict) else task
+                for step in run if isinstance(run, list) else [run]:
+                    if isinstance(step, str):
+                        for part in step.splitlines():
+                            record(part, why)
+            else:
+                refs.setdefault(name, why)
+
+    def dependencies(cfg):
         for spec in cfg.get("tools", {}).values():
             for item in spec if isinstance(spec, list) else [spec]:
                 if isinstance(item, dict):
                     needs = item.get("depends", [])
-                    refs.update([needs] if isinstance(needs, str) else needs)
-    # 別のプロジェクトで明示的に固定されたツールと依存はそちらの管理を優先。
+                    for need in [needs] if isinstance(needs, str) else needs:
+                        refs.setdefault(need, "mise依存")
+
+    for file in (CONFIG / "config.toml", CONFIG / "config.oci.toml"):
+        cfg = tomllib.loads(file.read_text())
+        tasks.update(cfg.get("tasks", {}))
+        dependencies(cfg)
+        for cmd in cfg.get("wrappers", {}).values():
+            if isinstance(cmd, str):
+                record(cmd, "miseラッパー")
+        units = cfg.get("bootstrap", {}).get("linux", {}).get("systemd", {}).get("units", {})
+        for unit in units.values():
+            for key, cmd in unit.items():
+                if key.startswith("exec_") and isinstance(cmd, str):
+                    record(cmd.replace("{{ env.HOME }}", str(HOME)), "常駐宣言")
+
+    for file in (CONFIG / "config/fish/conf.d").glob("*.fish"):
+        for line in file.read_text().splitlines():
+            if line.lstrip().startswith("#"):
+                continue
+            match = re.search(r"(?:^|;\s*and\s+)__dotfiles_source_init\s+\S+\s+(.+)", line.strip())
+            if match:
+                record(match[1], "fish起動")
+    for line in (CONFIG / "config/git/config").read_text().splitlines():
+        if re.match(r"\s*(pager|driver|editor)\s*=", line):
+            record(line.partition("=")[2], "Git設定")
+
     tracked = subprocess.check_output(MISE + ["config", "ls", "--tracked-configs"], text=True)
     for filename in tracked.splitlines():
         file = Path(filename).expanduser()
@@ -88,40 +165,52 @@ def sources():
                 or not file.is_file() or file.stat().st_size > 1048576):
             continue
         if file.name == ".tool-versions":
-            refs.update(line.split()[0] for line in file.read_text().splitlines() if line.strip())
+            for line in file.read_text().splitlines():
+                if line.partition("#")[0].strip():
+                    refs.setdefault(line.split()[0], "プロジェクト指定")
         elif file.suffix == ".toml" and "mise" in file.name:
             data = tomllib.loads(file.read_text())
-            refs.update(data.get("tools", {}))
-            text.append(json.dumps(data.get("tasks", {})))
-    for path in (CONFIG / "config/fish/conf.d").glob("*.fish"):
-        text.extend(line for line in path.read_text().splitlines() if not line.lstrip().startswith(("#","abbr ")))
-    for path in (CONFIG / "config/kakehashi/kakehashi.toml", CONFIG / "config/git/config",
-                 CONFIG / "files/agent-space", CONFIG / "files/rsplug-gh",
-                 CONFIG / "oci/glm-hub/run", CONFIG / "oci/openusage/run"):
-        if path.is_file():
-            text.append(path.read_text())
+            dependencies(data)
+            for key in data.get("tools", {}):
+                refs.setdefault(key, "プロジェクト指定")
+
     for folder in (HOME / ".config/systemd/user", Path("/etc/systemd/system"),
                    Path("/etc/systemd/user"), Path("/etc/cron.d")):
         if not folder.is_dir():
             continue
         for path in folder.rglob("*"):
-            if path.is_file() and (path.suffix in (".service", ".conf") or folder.name == "cron.d"):
-                try:
-                    text.append(path.read_text(errors="replace"))
-                except PermissionError:
-                    if folder.is_relative_to(HOME):
-                        raise
-    # systemd から間接実行するスクリプトも対象に含める。
-    for unit in list(text):
-        for arg in re.findall(r"(?<!\S)/[^\s\"']+", unit):
-            script = Path(arg)
-            if (script.is_relative_to(HOME) and ".." not in script.parts and script.is_file()
-                    and script.stat().st_size <= 256000 and os.access(script, os.X_OK)
-                    and not script.is_relative_to(INSTALLS) and not script.is_symlink()):
-                with script.open("rb") as f:
-                    if f.read(2) == b"#!":
-                        text.append(f.read().decode(errors="replace"))
-    refs.update(re.findall(r"[A-Za-z0-9_][A-Za-z0-9_.+-]*", "\n".join(text)))
+            cron = folder.name == "cron.d"
+            if not path.is_file() or not (cron or path.suffix in (".service", ".conf")):
+                continue
+            try:
+                lines = path.read_text(errors="replace").replace("\\\n", " ").splitlines()
+            except PermissionError:
+                if folder.is_relative_to(HOME):
+                    raise
+                continue
+            for line in lines:
+                if cron:
+                    fields = line.split(None, 2 if line.lstrip().startswith("@") else 6)
+                    if line.lstrip().startswith("#") or len(fields) < 3:
+                        continue
+                    cmd = fields[-1]
+                elif re.match(r"^\s*Exec(Start(Pre|Post)?|Condition|Reload|Stop(Post)?)\s*=", line):
+                    cmd = line.partition("=")[2].strip().lstrip("-+!:@")
+                else:
+                    continue
+                record(cmd, "定期実行" if cron else "systemd")
+                for arg in re.findall(r"""(?<!\S)/[^\s"']+""", cmd):
+                    script = Path(arg)
+                    if (script.is_relative_to(HOME) and ".." not in script.parts
+                            and not script.is_relative_to(INSTALLS) and not script.is_symlink()
+                            and script.is_file() and script.stat().st_size <= 256000):
+                        with script.open("rb") as f:
+                            head = f.readline(256)
+                            if head.startswith(b"#!"):
+                                record(head[2:].decode(errors="replace"), "サービス処理系")
+                                if re.search(rb"\b(?:ba|da|fi|z)?sh\b", head):
+                                    for part in f.read().decode(errors="replace").splitlines():
+                                        record(part, "起動スクリプト")
     return refs
 
 
@@ -144,7 +233,7 @@ def interpreters(paths):
             continue
         if head.startswith(b"#!"):
             line = head.split(b"\n", 1)[0].decode(errors="replace")
-            refs.update(re.findall(r"[A-Za-z0-9_][A-Za-z0-9_.+-]*", line))
+            refs.update(commands_in(line[2:]))
     return refs
 
 
@@ -189,7 +278,20 @@ def restorable(path):
 
 
 def protect(key, names, refs):
-    return bool({key, key.split(":")[-1], *names} & refs)
+    return bool({key, key.split(":")[-1], *names} & set(refs))
+
+
+def shadowed(path, key, owners, entries, refs):
+    # 別の保護済みツールが提供する同名コマンドは、その所有者に任せる。
+    others = owners[path.name] - {key}
+    if len(others) != 1:
+        return False
+    other = next(iter(others))
+    if other not in entries:
+        return False
+    _, bins = entries[other]
+    return (protect(other, [p.name for p in bins], refs)
+            and any(p.name == path.name and restorable(p) for p in bins))
 
 
 def inventory():
@@ -211,7 +313,8 @@ def tidy(apply, report=False):
         root = Path(rows[0]["install_path"])
         paths = bins(root, dirs)
         entries[key] = root, paths
-        refs.update(interpreters(paths))
+        for interpreter in interpreters(paths):
+            refs.setdefault(interpreter, "実行ファイルの処理系")
         for path in paths:
             owners.setdefault(path.name, set()).add(key)
     for name, key in commands.items():
@@ -228,7 +331,10 @@ def tidy(apply, report=False):
                     install(key)
             continue
         row = rows[0]
-        root, paths = entries[key]
+        root, all_paths = entries[key]
+        paths = all_paths
+        if not protect(key, [p.name for p in paths], refs):
+            paths = [p for p in paths if not shadowed(p, key, owners, entries, refs)]
         names = [p.name for p in paths]
         cutoff = time.time() - (30 if key == "ffmpeg" else 14) * 86400
         if protect(key, names, refs):
@@ -239,12 +345,17 @@ def tidy(apply, report=False):
             reason = "専用の実行先なし"
         elif any(len(owners[n]) > 1 or not available(n) or n == SELF.name for n in names):
             reason = "名前の競合"
-        elif not idle(root, paths, cutoff):
+        elif not idle(root, all_paths, cutoff):
             reason = "使用中・猶予中・判定保留"
         else:
             reason = "休眠対象"
         if report or reason == "休眠対象":
-            print(reason, key, flush=True)
+            details = []
+            if report:
+                kib = subprocess.check_output(["du", "-sk", "--", root.resolve()], text=True)
+                details.append(f"{int(kib.split()[0])/1024:.1f}MiB")
+                details.extend(sorted({refs[n] for n in [key, key.split(":")[-1], *names] if n in refs}))
+            print(reason, key, *details, flush=True)
         if not apply or reason != "休眠対象":
             continue
         if any(not restorable(p) for p in paths):
@@ -257,7 +368,7 @@ def tidy(apply, report=False):
             if not os.path.lexists(BIN / name):
                 (BIN / name).symlink_to(SELF)
         if (all(available(n) and (BIN / n).exists() for n in names)
-                and inventory().get(key) == rows and idle(root, paths, cutoff)):
+                and inventory().get(key) == rows and idle(root, all_paths, cutoff)):
             subprocess.run(MISE + ["uninstall", "-y", key + "@" + row["version"]], check=True)
 
 
