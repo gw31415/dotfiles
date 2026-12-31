@@ -3,7 +3,7 @@
 # root 権限の設定・フォント・Tailscale は nix-darwin (nix/darwin.nix)。
 
 [tools]
-"github:gw31415/biro" = { version = "0.1.1", bin = "biro" }
+"github:gw31415/biro" = { version = "0.1.2", bin = "biro" }
 # Git Credential Manager (.NET tool。git 側の helper=manager が shim を解決し、configure は要らない)。
 # OCI は gh の認証を使う (oci/git/gitconfig が helper を外す) ので Mac だけ。現行 GCM は .NET SDK 10 必須。
 dotnet = "10"
