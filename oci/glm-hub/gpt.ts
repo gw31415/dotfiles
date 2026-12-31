@@ -1,3 +1,4 @@
+import { config } from "../../cloudflare/event-hub/src/config.ts";
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
@@ -74,6 +75,9 @@ export async function answer(t: Task, cfg: Config): Promise<Result> {
 /** 開いたリポジトリごとに変更を専用の枝へコミットし、数えて返事に付ける。1 つの失敗でほかを止めない。 */
 export async function record(t: Task, result: Result, opened: { repo: string; place: Place }[]): Promise<Result> {
   const base = { requestId: t.requestId };
+  const watch = config.schedules!.find(s => s.id === "mcp-code-mode")!.task;
+  const publish = t.title === watch.title && t.body === watch.body;
+  let applied = "";
   const changes: { repo: string; branch: string; commits: number; diffstat?: string; note?: string }[] = [];
   for (const { repo, place } of opened) {
     const branch = place.branch!;
@@ -84,11 +88,28 @@ export async function record(t: Task, result: Result, opened: { repo: string; pl
       if (result.result === "done" && await git("status", "--porcelain")) {
         await git("add", "-A");
         await git("commit", "-m", t.title);
+        if (publish) {
+          // 対象外の変更や古い基点を含む枝は手元に残す。
+          const sha = await git("rev-parse", "HEAD");
+          const base = await git("rev-parse", "origin/main");
+          const files = await git("diff", "--no-renames", "--name-only", base, sha);
+          if (opened.length !== 1 || repo !== "gw31415/dotfiles" ||
+              await git("remote", "get-url", "origin") !== "https://github.com/gw31415/dotfiles.git" ||
+              await git("show", "-s", "--format=%P", sha) !== base ||
+              !/^(claude\/plugins\/dotfiles\/skills\/(reach|rex-cleanup)|oci\/plugins\/oci\/skills\/(host-cli-first-run|mcp-portal)|pi\/plugins\/home\/skills\/home)\/SKILL\.md$/.test(files) ||
+              !(await git("diff", "--raw", base, sha)).startsWith(":100644 100644 ") ||
+              await git("diff", "--name-status", base, sha) !== "M\t" + files) throw new Error("unexpected skill change");
+          await git("diff", "--check", base, sha);
+          await run("sh", ["claude/skills-check.sh"], { cwd: place.dir, timeout: 90000 });
+          await git("push", "origin", sha + ":refs/heads/main");
+          applied = "main に自動反映 " + sha;
+        }
       }
-      const m = await measure(place);
+      const m = applied ? { commits: 1, diffstat: await git("diff", "--shortstat", "HEAD^", "HEAD") } : await measure(place);
+      if (applied) await git("worktree", "remove", place.dir);
       if (m.commits || m.note) changes.push({ repo, branch, ...m });
     } catch {
-      changes.push({ repo, branch, commits: 0, note: "変更の記録または集計に失敗。作業場所を確認してください。" });
+      changes.push({ repo, branch, commits: 0, note: "変更の記録・検査・反映または集計に失敗。作業場所を確認してください。" });
     }
   }
   const broken = changes.some((c) => c.note && !c.commits);
@@ -99,5 +120,5 @@ export async function record(t: Task, result: Result, opened: { repo: string; pl
   const diffstat = opened.length === 1 ? changes[0]?.diffstat : undefined;
   return makeResult({ ...result, ...base, ...one, ...(broken && opened.length === 1 ? { result: "failed" as const, reason: "error" as const } : {}),
     commits: changes.reduce((n, c) => n + c.commits, 0), ...(diffstat ? { diffstat } : {}),
-    summary: [...lines, result.summary].join("\n").slice(0, 4000).toWellFormed() });
+    summary: [...lines, ...(applied ? [applied] : []), result.summary].join("\n").slice(0, 4000).toWellFormed() });
 }

@@ -307,3 +307,35 @@ test("GPT cannot read logins, even ones added later", async () => {
     await fs.rm(home, { recursive: true, force: true });
   }
 });
+
+test("週次の対象スキルだけを検査後に main へ反映する", async () => {
+  const { record } = await import("./gpt.ts");
+  const { config } = await import("../../cloudflare/event-hub/src/config.ts");
+  const watch = config.schedules!.find(s => s.id === "mcp-code-mode")!.task;
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "watch-"));
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+  try {
+    const file = "claude/plugins/dotfiles/skills/reach/SKILL.md";
+    await fs.mkdir(path.dirname(path.join(root, file)), { recursive: true });
+    await fs.writeFile(path.join(root, file), "old\n");
+    await fs.writeFile(path.join(root, "claude/skills-check.sh"), "grep -q new " + file + "\n");
+    git("init", "-q", "-b", "main");
+    git("config", "user.name", "test"); git("config", "user.email", "test@example.org");
+    git("add", "claude"); git("commit", "-qm", "base");
+    git("clone", "-q", "--bare", ".", "target.git");
+    git("remote", "add", "origin", "https://github.com/gw31415/dotfiles.git");
+    git("remote", "set-url", "--push", "origin", path.join(root, "target.git"));
+    git("update-ref", "refs/remotes/origin/main", "HEAD");
+    for (const [i, name] of ["other", file, file].entries()) {
+      const branch = "gpt/test" + i, dir = path.join(root, String(i));
+      git("worktree", "add", "-q", "-b", branch, dir);
+      await fs.writeFile(path.join(dir, name), i === 1 ? "invalid\n" : "new\n");
+      const requestId = "req_0123456789abcdef01234567";
+      const r = await record({ ...watch, requestId, receivedAt: "" },
+        { requestId, result: "done", summary: "ok", finishedAt: "" },
+        [{ repo: "gw31415/dotfiles", place: { branch, dir, repoDir: root } }]);
+      assert.equal(r.result, i === 2 ? "done" : "failed", r.summary);
+      assert.equal(git("--git-dir=target.git", "rev-parse", "main"), git("rev-parse", i === 2 ? branch : "main"));
+    }
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});

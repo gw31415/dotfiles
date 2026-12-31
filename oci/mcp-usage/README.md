@@ -18,7 +18,7 @@ mise run mcp:review でも再集計できる。結果は ~/.local/state/mcp-usag
 イベントハブの定期実行 mcp-code-mode（cloudflare/event-hub/src/config.ts、毎週水曜 14:47 JST）が GPT の受け手に作業を出し、受け手の道具 mcp_usage_watch が usage.mjs watch を動かす。判定の目安と文面は watch.mjs。
 
 - 目立つ（並行の直接呼び出しが 10 組を超える、または 1 回だけの Code Mode が execute の 3 割を超える）、収集が止まっている、番号と経路の対応が分からない、4 週続けて目立たない（止めてよい）のどれかなら、dotfiles に job-failure のイシュー「定期ジョブの失敗: mcp-usage / Code Mode の使い分け」を開くか書き足す。何も無い週は知らせず、開いていれば閉じる。
-- 目立つ週は GPT がスキルの直しの案を作り、受け手が OCI の枝 gpt/<受付番号の先頭8桁> にコミットする。main に入れるかは Ama が決める。
+- 目立つ週は GPT がスキルの直しの案を作り、受け手が OCI の枝 gpt/<受付番号の先頭8桁> にコミットする。指定した SKILL.md 1 件の変更は検査後に受け手が main に自動反映する。
 - 知らせずに見る: OCI の dotfiles で node oci/mcp-usage/usage.mjs watch --dry 。
 - 止める: config.ts の schedules から mcp-code-mode を消してデプロイし、イシューが開いていれば閉じる。
 

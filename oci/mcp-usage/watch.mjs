@@ -47,7 +47,7 @@ export function notify(lines,{branch,notable,today=jst(new Date().toISOString())
   }
   const stamp=`(usage.mjs watch、${today})`
   const text=['- '+lines.join('\n- '),
-    ...(notable && branch ? [`スキルの直しの案があれば OCI の ~/ghq/github.com/${REPO} の枝 \`${branch}\` にある。main に入れるかは Ama が決める。`] : []),
+    ...(notable && branch ? [`スキルの直しの案があれば OCI の ~/ghq/github.com/${REPO} の枝 \`${branch}\` にある。指定した SKILL.md 1 件の変更は検査後に受け手が main に自動反映する。`] : []),
     stamp].join('\n\n')
   if(!open) return '開いた '+gh('issue','create','-R',REPO,'--label','job-failure','--title',TITLE,'--body',
     'Amas MCP の呼び出しが「1 回だけなら直接、2 回以上なら Code Mode の execute 1 回」になっているかの週 1 回の見張り (oci/mcp-usage)。\n\n'+text).trim()
