@@ -3,5 +3,5 @@ gui:
 git:
     overrideGpg: true
     diffRenderers:
-        - colorArg: always
-          command: hunk pager
+        - colorArg: never
+          command: biro --color=always -l diff

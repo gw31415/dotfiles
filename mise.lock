@@ -1585,6 +1585,23 @@ checksum = "sha256:465d836c7a5bf950f026c4f2debc4764f5699a26e56f431da098bcbbfeab2
 url = "https://github.com/neovim/neovim/releases/download/v0.12.7/nvim-macos-arm64.tar.gz"
 url_api = "https://api.github.com/repos/neovim/neovim/releases/assets/817551864"
 
+[[tools."aqua:noborus/ov"]]
+version = "0.55.0"
+backend = "aqua:noborus/ov"
+specifiers = ["latest"]
+
+[tools."aqua:noborus/ov"."platforms.linux-arm64"]
+checksum = "sha256:0e5912383ae65af84be274f26fc920d0f493b237d1256123c1d1384a2e5e542f"
+checksum_source = "mise-versions"
+url = "https://github.com/noborus/ov/releases/download/v0.55.0/ov_0.55.0_linux_arm64.zip"
+url_api = "https://api.github.com/repos/noborus/ov/releases/assets/597204833"
+
+[tools."aqua:noborus/ov"."platforms.macos-arm64"]
+checksum = "sha256:2e75f70004d55ba1957a0db5040009ef7d1fb6fa60f4423418ea8355d0bb02c9"
+checksum_source = "mise-versions"
+url = "https://github.com/noborus/ov/releases/download/v0.55.0/ov_0.55.0_darwin_arm64.zip"
+url_api = "https://api.github.com/repos/noborus/ov/releases/assets/597204770"
+
 [[tools."aqua:pnpm"]]
 version = "12.28.0"
 backend = "aqua:pnpm"
@@ -2457,21 +2474,6 @@ specifiers = ["latest"]
 version = "0.24.0"
 backend = "go:golang.org/x/tools/gopls"
 specifiers = ["latest"]
-
-[[tools.hunkdiff]]
-version = "0.25.0"
-backend = "aqua:modem-dev/hunk"
-specifiers = ["latest"]
-
-[tools.hunkdiff."platforms.linux-arm64"]
-checksum = "sha256:12cf4a38ae1df282dee29fffe539134dd6943d667253a11c23b1d9ec249f1d88"
-url = "https://github.com/modem-dev/hunk/releases/download/v0.25.0/hunkdiff-linux-arm64.tar.gz"
-url_api = "https://api.github.com/repos/modem-dev/hunk/releases/assets/736456196"
-
-[tools.hunkdiff."platforms.macos-arm64"]
-checksum = "sha256:2a577909b478242bc75982be30bc2c5ebf9a0044fc38aad94b111ab7e9a992e0"
-url = "https://github.com/modem-dev/hunk/releases/download/v0.25.0/hunkdiff-darwin-arm64.tar.gz"
-url_api = "https://api.github.com/repos/modem-dev/hunk/releases/assets/736456199"
 
 [[tools.imagemagick]]
 version = "7.1.2_31"

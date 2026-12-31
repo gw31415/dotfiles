@@ -55,6 +55,7 @@ postinstall = "mkdir -p ~/.simlock && chmod 700 ~/.simlock"
 # Host packages do not create mise shims. The ARM Homebrew prefix keeps the
 # `mas` command available to bootstrap's Mac App Store package manager.
 [env]
+GIT_PAGER = { default = "biro --color=always -l diff | ov -F" }
 _.path = ["/opt/homebrew/bin"]
 # Secure Enclave の SSH 鍵 (sc_auth create-ctk-identity -k p-256-ne) を sk 鍵として使う。
 # OpenSSH は ~/.ssh/config の SecurityKeyProvider でも読むが、tssh はこの環境変数しか見ない。
@@ -101,6 +102,7 @@ MOS_NO_UPDATE_CHECK = "1"
 # Arto は third-party tap の cask で mise が安全に評価できないため、
 # 必要な Mac で `brew install --cask arto-app/tap/arto` を手動実行する。
 [bootstrap.packages]
+"brew:gw31415/tap/biro" = "latest"
 # nix: は nix-darwin が登録する nixpkgs を使い、
 # ユーザーの Nix プロファイルに導入する (mise の shim は作らない)。
 "nix:nil" = "latest"

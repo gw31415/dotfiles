@@ -92,7 +92,7 @@ lazygit = "latest"
 jq = "latest"
 # jnv = "latest"
 "pipx:litecli" = "latest"
-hunkdiff = "latest"
+"aqua:noborus/ov" = "latest"
 "github:gw31415/rsplug.nvim" = { version = "latest", bin = "rsplug" }
 usage = "latest"
 "go:github.com/rhysd/vim-startuptime" = "latest"

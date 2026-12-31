@@ -8,8 +8,8 @@
 	gpgSign = false
 [gpg]
 	format = openpgp
-[core]
-	pager = hunk pager
+[color]
+	pager = false
 [init]
 	defaultBranch = main
 [merge]
