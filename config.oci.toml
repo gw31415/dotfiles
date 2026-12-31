@@ -196,7 +196,7 @@ GNCARDS_DATA = "{{ env.HOME }}/.local/share/goodnotes-cards/data"
 "apt:beets" = "latest"
 
 [tools]
-"github:gw31415/biro" = { version = "0.1.0", bin = "biro" }
+"github:gw31415/biro" = { version = "0.1.1", bin = "biro" }
 # ynotes の検索 (手順 13)。trigram の索引で grep を速くする (microsoft/tgrep)。
 "aqua:microsoft/tgrep" = "1.3.0"
 # OpenAI の Codex CLI (レジストリの codex = aqua:openai/codex)。コーダーの比較用。

@@ -2,6 +2,21 @@
 
 lockfile_version = 4
 
+[[tools."github:gw31415/biro"]]
+version = "0.1.1"
+backend = "github:gw31415/biro"
+specifiers = ["0.1.1"]
+
+[tools."github:gw31415/biro"."platforms.linux-arm64"]
+checksum = "sha256:f1c0da0ef11a337a386d02d280f4b1af66f4c4dca4848a641b65f408fe7da7f1"
+url = "https://github.com/gw31415/biro/releases/download/v0.1.1/biro-0.1.1-linux-arm64.tar.gz"
+url_api = "https://api.github.com/repos/gw31415/biro/releases/assets/979312068"
+
+[tools."github:gw31415/biro"."platforms.macos-arm64"]
+checksum = "sha256:be9ddcc1f9125641d715587f5a6fc992340fee1f23384d42430c5e8115965121"
+url = "https://github.com/gw31415/biro/releases/download/v0.1.1/biro-0.1.1-aarch64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/gw31415/biro/releases/assets/979303000"
+
 [[tools.cloudflared]]
 version = "2026.12.0"
 backend = "aqua:cloudflare/cloudflared"

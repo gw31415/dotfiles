@@ -52,18 +52,16 @@ url = "https://github.com/superfly/flyctl/releases/download/v0.5.35/flyctl_0.5.3
 url_api = "https://api.github.com/repos/superfly/flyctl/releases/assets/886722971"
 
 [[tools."github:gw31415/biro"]]
-version = "0.1.0"
+version = "0.1.1"
 backend = "github:gw31415/biro"
-specifiers = ["0.1.0"]
+specifiers = ["0.1.1"]
 
 [tools."github:gw31415/biro"."platforms.linux-arm64"]
-checksum = "sha256:b5d6c3c890e306add2179655ae46dd88bd29c3e5e92ee7473e2225c9f87dc3de"
-checksum_source = "mise-versions"
-url = "https://github.com/gw31415/biro/releases/download/v0.1.0/biro-0.1.0-linux-arm64.tar.gz"
-url_api = "https://api.github.com/repos/gw31415/biro/releases/assets/978346000"
+checksum = "sha256:f1c0da0ef11a337a386d02d280f4b1af66f4c4dca4848a641b65f408fe7da7f1"
+url = "https://github.com/gw31415/biro/releases/download/v0.1.1/biro-0.1.1-linux-arm64.tar.gz"
+url_api = "https://api.github.com/repos/gw31415/biro/releases/assets/979312068"
 
 [tools."github:gw31415/biro"."platforms.macos-arm64"]
-checksum = "sha256:d6d0b116e63f1a4f2ae9eaf616a73dfb4ff08f0ae68aae3ddc0a7fa8fdb31a94"
-checksum_source = "mise-versions"
-url = "https://github.com/gw31415/biro/releases/download/v0.1.0/biro-0.1.0-aarch64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/gw31415/biro/releases/assets/978369671"
+checksum = "sha256:be9ddcc1f9125641d715587f5a6fc992340fee1f23384d42430c5e8115965121"
+url = "https://github.com/gw31415/biro/releases/download/v0.1.1/biro-0.1.1-aarch64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/gw31415/biro/releases/assets/979303000"
