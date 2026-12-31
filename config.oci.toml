@@ -243,11 +243,12 @@ restart = "on-failure"
 
 # 管理対象の Rex セッション (claude-・レイ用 rei-・自動名 rex-exec-、条件は rexlabel) の取りこぼしを 5 分ごとに消す (dotops rex-reap)。
 # コマンドが終わったものは 2 分、プロンプトのまま変わらないものは 60 分で消し、動いているものと管理対象外のラベルには触らない。
+# OCI では名前を問わず、ウィンドウもブロックもない状態が続くセッションも回収する。
 # rex_exec の後始末は tailnet-relay の中の見張りなので、relay の再起動や Mac のスリープで抜けたものをここで拾う。
 # Mac は config.macos.toml の同じ名前の agent。記録は journalctl --user -u dev.mise.rex-reap。
 [bootstrap.linux.systemd.units.rex-reap]
 description = "Remove Rex sessions that Claude left behind"
-exec_start = "{{ env.HOME }}/.local/libexec/dotfiles/dotops rex-reap"
+exec_start = "{{ env.HOME }}/.local/libexec/dotfiles/dotops rex-reap --empty"
 environment = { PATH = "/usr/local/bin:/usr/bin:/bin" }
 working_directory = "{{ env.HOME }}"
 start = false

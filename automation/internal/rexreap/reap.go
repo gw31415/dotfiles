@@ -304,7 +304,7 @@ func saveState(path string, state map[string]record) error {
 	return writePrivate(root, filepath.Base(path), string(body))
 }
 
-func (r reaper) run(dry bool, stdout, stderr io.Writer) int {
+func (r reaper) run(dry, empty bool, stdout, stderr io.Writer) int {
 	_, sessions, ok := r.inventory()
 	if !ok {
 		fmt.Fprintln(stdout, "rex-reap: Rex サーバーに届かない。何もしない")
@@ -318,7 +318,26 @@ func (r reaper) run(dry bool, stdout, stderr io.Writer) int {
 	next := make(map[string]record)
 	getTable := syncSnapshot(snapshot)
 	for _, s := range sessions {
-		if !sessionID.MatchString(s.ID) || !rexlabel.Managed(s.Label) {
+		if !sessionID.MatchString(s.ID) {
+			continue
+		}
+		if empty {
+			if fp := r.emptyFingerprint(s); fp != "" {
+				kill, rec := decide([]string{"ended"}, fp, old[s.ID], r.now)
+				if !kill {
+					next[s.ID] = rec
+				} else if r.hasLabel(s.ID, s.Label) && r.emptyFingerprint(s) == fp {
+					if dry {
+						fmt.Fprintf(stdout, "rex-reap: (dry-run) empty %s\n", s.ID)
+					} else {
+						code, _ := r.rex("kill", s.ID)
+						fmt.Fprintf(stdout, "rex-reap: empty %s kill exit %d\n", s.ID, code)
+					}
+				}
+				continue
+			}
+		}
+		if !rexlabel.Managed(s.Label) {
 			continue
 		}
 		// ラベルは所有権の証明ではなく、触ってよい範囲を絞る規約。
@@ -413,5 +432,23 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	r := reaper{path, statePath, float64(time.Now().UnixNano()) / 1e9, c}
-	return r.run(slices.Contains(args, "--dry-run"), stdout, stderr)
+	return r.run(slices.Contains(args, "--dry-run"), slices.Contains(args, "--empty"), stdout, stderr)
+}
+
+// Rex は最後のウィンドウが消えてもセッションを残すことがある。
+// 欠落・null は空配列とは区別し、同名で作り直された場合も観測をやり直す。
+func (r reaper) emptyFingerprint(s session) string {
+	w, ok := readJSON[struct {
+		session
+		Revision int
+		Windows  []json.RawMessage
+	}](r, "window", "ls", "-s", s.ID, "--json")
+	if !ok || w.session != s || w.Revision <= 0 || w.Windows == nil || len(w.Windows) != 0 {
+		return ""
+	}
+	b, ok := readJSON[paneList](r, "block", "ls", "-s", s.ID, "--json")
+	if !ok || b.Blocks == nil || len(b.Blocks) != 0 {
+		return ""
+	}
+	return fmt.Sprintf("empty:%d:%s", w.Revision, s.Label)
 }
