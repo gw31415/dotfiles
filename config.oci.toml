@@ -181,15 +181,6 @@ _.path = ["/home/linuxbrew/.linuxbrew/bin"]
 GNCARDS_DATA = "{{ env.HOME }}/.local/share/goodnotes-cards/data"
 
 [dotfiles]
-# 休眠中もコマンド名で起動できるようにする。
-"~/.local/bin/vhs" = { source = "oci/disk-tidy/tool.py", mode = "symlink" }
-"~/.local/bin/freeze" = { source = "oci/disk-tidy/tool.py", mode = "symlink" }
-"~/.local/bin/yt-dlp" = { source = "oci/disk-tidy/tool.py", mode = "symlink" }
-"~/.local/bin/litecli" = { source = "oci/disk-tidy/tool.py", mode = "symlink" }
-"~/.local/bin/asciinema" = { source = "oci/disk-tidy/tool.py", mode = "symlink" }
-"~/.local/bin/ffmpeg" = { source = "oci/disk-tidy/tool.py", mode = "symlink" }
-"~/.local/bin/ffplay" = { source = "oci/disk-tidy/tool.py", mode = "symlink" }
-"~/.local/bin/ffprobe" = { source = "oci/disk-tidy/tool.py", mode = "symlink" }
 "~/.agents/skills/rex" = { source = "oci/plugins/oci/skills/rex", mode = "symlink" }
 # GitHub の認証を gh に任せる (版に依存しない shim を呼ぶ)。gh auth setup-git は実行しない。
 "~/.gitconfig" = { source = "oci/git/gitconfig", mode = "symlink" }

@@ -80,5 +80,7 @@ mise run update                   # パッケージ・ツール・pez・dotops�
 
 - Go は go.mod / go.work ごとに最低版を常設しない。共通の Go と標準の GOTOOLCHAIN=auto でビルドする。明示指定した mise の版、Node の engines、myemail CI の専用環境はそのまま使う。
 - Git は gh を使う。Mac 用の GCM と専用 .NET SDK を OCI には入れない。Rust は最小プロファイルに rust-src、rustfmt、Clippy、rust-analyzer を足す。ローカル文書が必要なときは rustup component add rust-docs で取得できる。
-- 毎時の disk-tidy で mise prune に加え、vhs、freeze、yt-dlp、litecli、asciinema は14日、ffmpeg 一式は30日間使わなければアンインストールする。導入直後、起動中、同一ツールに複数の版がある場合、再導入用リンクが欠けた場合は保留する。OCI の ext4 の relatime を前提に、実行ファイルのアクセス時刻と変更時刻を確認する。
-- ~/.local/bin の同名コマンドが通常の作業ディレクトリを保って mise の設定から復元する。初回にはネットワークが必要。対象の確認は ~/.config/mise/oci/disk-tidy/tool.py --dry-run で行う。対象を増やすときは TOOLS と config.oci.toml のリンクを同時に変更し、全コマンドを確認する。
+- OCI の disk-tidy は毎時43分に mise prune を実行し、続けてグローバル設定の全ツールと各ツールの実行ファイルを mise から取得する。追加時の対象登録は不要。全コマンドの最終アクセス、変更、導入から14日（FFmpeg 一式は30日）経過したものを休眠させる。ext4 の relatime を前提とする。
+- ログイン・導入基盤、systemd・定期処理、mise の depends、追跡中のプロジェクトの明示指定、シェル初期化、エディタ、実行スクリプトの処理系などの参照を検査する。動作中、版や名前の衝突、実行先や復元方法が不明な場合も残す。文字列から組み立てるコマンドなど、静的な調査で分からない依存は mise の depends で明示する。
+- 休眠前に ~/.local/state/mise/oci-commands.json と ~/.local/bin の復元用リンクを用意する。通常のコマンド名で呼ぶと、初回だけネットワークから再取得し、mise の shim で引数と作業場所を保って実行する。mise ls --missing には休眠中も表示される。依存先になった場合は次回の整理時に復元する。設定から外した場合は専用リンクのみ片付ける。
+- 判定は ~/.config/mise/oci/disk-tidy/tool.py --report、変更候補だけなら --dry-run。テストは /usr/bin/python3 -B oci/disk-tidy/test_tool.py で実行する。
