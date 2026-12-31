@@ -162,12 +162,10 @@
   },
   {
     "kind": "declared",
-    "source": "config.oci.toml: bot と Pomerado の復元手順・サービス状態",
+    "source": "config.oci.toml: bot の復元手順・サービス状態",
     "paths": [
       ".local/share/discord-secretary-bot",
-      ".local/state/discord-secretary-bot",
-      ".local/share/pomerado",
-      ".local/state/pomerado"
+      ".local/state/discord-secretary-bot"
     ]
   },
   {
