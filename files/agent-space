@@ -67,6 +67,17 @@ def reclaim(path, age):
         # Detached children may have closed inherited descriptors.
         if any(str(path).encode() in line for line in open_names()):
             return
+        # Never sweep a repository as anonymous scratch. Go module caches
+        # can contain read-only directories even after the owner exits.
+        if path.parent == root:
+            for folder, dirs, files in os.walk(path):
+                if '.git' in dirs or '.git' in files or 'HEAD' in files and 'objects' in dirs:
+                    print('retained repository', folder, file=sys.stderr)
+                    return
+            for _, _, _, directory in os.fwalk(path):
+                st = os.fstat(directory)
+                if st.st_uid == os.getuid() and not st.st_mode & 0o200:
+                    os.fchmod(directory, st.st_mode | 0o700)
         if os.path.samestat(info, path.lstat()):
             shutil.rmtree(path)
     finally:
@@ -192,6 +203,8 @@ elif sys.argv[1:] == ['sweep']:
                         reclaim(p, age)
                     except FileNotFoundError:
                         pass
+                    except (OSError, subprocess.SubprocessError) as err:
+                        print('retained', p, err, file=sys.stderr)
     finished()
     stamp = root / '.prune'
     if shutil.disk_usage(home).free < threshold and (

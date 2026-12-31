@@ -56,3 +56,16 @@ with tempfile.TemporaryDirectory() as d:
     assert not work.exists()
     assert git(repo,'show',f'refs/agent-recovery/gpt-hub/{req}/example/test^3:unique') == b'recover me'
     print('lease and recovery PASS')
+    cold = root / 'job-readonly'
+    cold.mkdir()
+    (cold/'mod').mkdir()
+    (cold/'mod/data').write_text('generated')
+    (cold/'mod').chmod(0o555)
+    os.utime(cold,(1,1))
+    source = root / 'job-xxxxxxxx'
+    (source/'.git').mkdir(parents=True)
+    (source/'edit').write_text('unique')
+    os.utime(source,(1,1))
+    sweep()
+    assert not cold.exists() and (source/'edit').read_text() == 'unique'
+    print('read-only cache and repo protection PASS')
