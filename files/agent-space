@@ -1,0 +1,113 @@
+#!/usr/bin/python3
+"""Run a foreground job with disposable scratch, or reclaim abandoned scratch."""
+import fcntl
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+home = Path.home().resolve()
+root = home / '.cache/agent-scratch'
+mac = sys.platform == 'darwin'
+threshold = (16 if mac else 5) << 30
+
+
+def lock(path):
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BaseException:
+        os.close(fd)
+        raise
+    return fd
+
+
+def reclaim(path, age):
+    if path.is_symlink() or path.resolve() != path or not path.is_dir():
+        return
+    try:
+        fd = lock(path)
+    except (BlockingIOError, FileNotFoundError):
+        return
+    try:
+        info = os.fstat(fd)
+        if info.st_uid != os.getuid() or time.time() - info.st_mtime < age:
+            return
+        if path.parent != root:
+            entries = list(path.iterdir())
+            if any(p.is_symlink() or not p.is_file() or
+                   not re.fullmatch('[0-9a-f]{64}', p.name) or
+                   time.time() - p.stat().st_mtime < age for p in entries):
+                return
+        # Detached children may have closed inherited descriptors.
+        if any(str(path).encode() in line for line in open_names()):
+            return
+        if os.path.samestat(info, path.lstat()):
+            shutil.rmtree(path)
+    finally:
+        os.close(fd)
+
+
+def open_names():
+    global names
+    if names is None:
+        lines = subprocess.check_output(['/usr/sbin/lsof' if mac else '/usr/bin/lsof',
+                                         '-nP', '-u', str(os.getuid()), '-Fn'],
+                                        timeout=40).splitlines()
+        names = []
+        own = False
+        for line in lines:
+            if line.startswith(b'p'):
+                own = line == ('p%d' % os.getpid()).encode()
+            elif not own and line.startswith(b'n'):
+                names.append(line)
+    return names
+
+
+names = None
+mask = os.umask(0o077)
+root.mkdir(parents=True, exist_ok=True, mode=0o700)
+if root.resolve() != root or root.stat().st_uid != os.getuid() or root.stat().st_mode & 0o077:
+    sys.exit('unsafe scratch directory')
+if sys.argv[1:] == ['sweep']:
+    try:
+        guard = lock(root)
+    except BlockingIOError:
+        sys.exit(0)
+    before = shutil.disk_usage(home).free
+    for base, pattern, age in [(root, r'job-[a-z0-9_]{8}', 3600),
+                               (home / '.cache/pkg', r'tmp-[a-zA-Z0-9]{6}', 86400)]:
+        if base.is_dir() and base.resolve() == base:
+            for p in base.iterdir():
+                if re.fullmatch(pattern, p.name):
+                    try:
+                        reclaim(p, age)
+                    except FileNotFoundError:
+                        pass
+    stamp = root / '.prune'
+    if shutil.disk_usage(home).free < threshold and (
+            not stamp.exists() or time.time() - stamp.stat().st_mtime > 86400):
+        tool = home / '.local/share/mise/shims/pnpm'
+        if tool.exists() and subprocess.run(['/usr/bin/pgrep', '-f', '[p]npm( |$|[.])'],
+                                            stdout=subprocess.DEVNULL).returncode == 1:
+            subprocess.run([tool, 'store', 'prune'], cwd=home, check=True, timeout=300)
+            stamp.touch()
+    print('free bytes', before, '->', shutil.disk_usage(home).free)
+elif len(sys.argv) > 2 and sys.argv[1] == 'run':
+    os.umask(mask)
+    path = Path(tempfile.mkdtemp(prefix='job-', dir=root))
+    fd = lock(path)
+    try:
+        status = subprocess.call(sys.argv[2:], pass_fds=(fd,),
+                                 env=dict(os.environ, TMPDIR=str(path), TMP=str(path),
+                                          TEMP=str(path), AGENT_SCRATCH=str(path)))
+    finally:
+        os.close(fd)
+    reclaim(path, 0)
+    sys.exit(status if status >= 0 else 128 - status)
+else:
+    sys.exit('agent-space sweep | run COMMAND ...')

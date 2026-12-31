@@ -704,3 +704,11 @@ set -eu
 cd "$HOME/ghq/github.com/gw31415/iPhotoArchive"
 .venv/bin/python -m iphoto.rolling "$HOME/.config/iphotoarchive/config.json"
 """
+
+[bootstrap.macos.launchd.agents.agent-space]
+program = "{{ env.HOME }}/.config/mise/files/agent-space"
+args = ["sweep"]
+environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/bin:/bin" }
+working_directory = "~"
+run_at_load = true
+start_interval = 3600

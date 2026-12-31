@@ -505,3 +505,16 @@ umask 077
 mkdir -p "$HOME/.local/share/iphotoarchive" "$HOME/.config/iphotoarchive"
 python3 -m iphoto.catalog init
 """
+
+[bootstrap.linux.systemd.units.agent-space]
+description = "Reclaim idle agent scratch"
+exec_start = "{{ env.HOME }}/.config/mise/files/agent-space sweep"
+environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
+working_directory = "{{ env.HOME }}"
+start = false
+wanted_by = []
+
+[bootstrap.linux.systemd.units.agent-space-timer]
+description = "Check agent storage every hour"
+on_calendar = "*-*-* *:17:00"
+unit = "agent-space"
