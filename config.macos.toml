@@ -569,7 +569,7 @@ args = ["-c", 'pgrep -qx mycast || exec open -g "$HOME/Applications/mycast.app" 
 run_at_load = true
 
 # 管理対象の Rex セッション (claude-・レイ用 rei-・自動名 rex-exec-、条件は rexlabel) の取りこぼしを 5 分ごとに消す (dotops rex-reap)。
-# OCI は config.oci.toml の同じ名前の unit。寝ている間は動かず、起きたときに取り戻す。記録は ~/Library/Logs/rex-reap.log。
+# OCI には設定しない。寝ている間は動かず、起きたときに取り戻す。記録は ~/Library/Logs/rex-reap.log。
 [bootstrap.macos.launchd.agents.rex-reap]
 program = "{{ env.HOME }}/.local/libexec/dotfiles/dotops"
 args = ["rex-reap"]

@@ -122,6 +122,7 @@ b=$(printf '%s' "$c" | jq -r '.block_ids[0]')
 - 終了コードだけ要るなら、作業のセッションで `~/.config/mise/files/mac-rex run -s "$s" --wait --focus=false -- <コマンド>`。rex の終了コードがそのコマンドの終了コードになる。
 - コマンドはログインシェルの環境で動く（mac なら Homebrew・mise に PATH が通り、キーチェーンの認証も使える）。
 - 出力は端末の画面を読み取ったもの。標準出力と標準エラーは分かれず、長い行は折り返される。大きな出力・正確さが要る出力・バイナリは、相手側でファイルに書いて `rex cp mac:<ファイル> .` で持ってくる。送るときは `rex cp <ファイル> mac:<フォルダ>/`。
+- Mac から OCI への転送は SSH 経由の rsync を使う。転送用に rex new -- sleep を使わない。
 - 自分で作ったセッションだけを消す。Ama が使っているセッションには触らない。
 - `rex forward ssh-agent`（手元の ssh 鍵を相手に貸す）は使わない。
 - ラベルが見つからないと言われたら `rex hosts` で確かめる。無ければ `rex hosts add <ラベル> https://<相手の Rex のノード名>.<tailnet の名前>` で足す。ノード名は `tailscale status` に出る（mac は `amacbook-rex`、oci は `oci-ama-private-work`）。tailnet の名前は `tailscale status --json | jq -r .MagicDNSSuffix`。短い名前だけでは証明書が合わず失敗する。

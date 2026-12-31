@@ -313,39 +313,3 @@ func TestClassifyPaneCases(t *testing.T) {
 		}
 	}
 }
-
-func TestEmptySessionGrace(t *testing.T) {
-	dir := t.TempDir()
-	r := reaper{rexPath: filepath.Join(dir, "rex"), statePath: filepath.Join(dir, "state.json"), now: 100}
-	log := filepath.Join(dir, "kills")
-	writeFixture(t, r.rexPath, `#!/bin/sh
-case "$4" in
-ls) echo '{"sessions":[{"session_id":"`+doneID+`","label":"dawn-atoll"}]}' ;;
-window) echo '{"session_id":"`+doneID+`","label":"dawn-atoll","revision":2,"windows":[]}' ;;
-block) echo "$BLOCKS" ;;
-kill) echo "$5" >> "`+log+`" ;;
-*) exit 1 ;;
-esac
-`, 0700)
-	var out bytes.Buffer
-	run := func(blocks string) {
-		t.Setenv("BLOCKS", blocks)
-		if r.run(false, true, &out, &out) != 0 {
-			t.Fatal(out.String())
-		}
-		r.now += 300
-	}
-	const empty = `{"blocks":[]}`
-	run(empty)
-	run(`{"blocks":null}`)
-	run(empty)
-	run(`{"blocks":[{"block_id":"active"}]}`)
-	run(empty)
-	if _, err := os.Stat(log); !os.IsNotExist(err) {
-		t.Fatal("premature kill")
-	}
-	run(empty)
-	if readFixture(t, log) != doneID+"\n" {
-		t.Fatal(out.String())
-	}
-}

@@ -17,7 +17,7 @@
 | --- | --- | --- |
 | `home` | OCI | 在宅判定 (OwnTracks・Pi の Wi-Fi) と、それに合わせたエアコン・照明のルール。`dotops home` |
 | `disk-tidy` | OCI | 1 時間ごと。一時ファイルと mise の古い版を消し、90% 以上ならキャッシュも消して GitHub に issue。`dotops disk-tidy` |
-| `rex-reap` | Mac・OCI | Rex の終わったセッションを回収。`dotops rex-reap` |
+| `rex-reap` | Mac | Rex の終わったセッションを回収。`dotops rex-reap` |
 | `rex-dopa-monitor` | Mac | Claude の作業中はスリープさせない。`dotops awake-monitor` |
 | `neoskkd` | Mac・OCI | SKK サーバー (myhugejisyo)。`mise run services:build` で作ったものを起動 |
 | `tailnet-relay` | OCI | MCP ポータルから tailnet の各マシンへの橋渡し (同上) |
