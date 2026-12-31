@@ -439,6 +439,7 @@ printf '▶ 実行中　%s\n' "$2"
 if [ -x "$HOME/.config/mise/files/agent-space" ] && grep -q "^def lease(" "$HOME/.config/mise/files/agent-space"; then
   if d=$("$HOME/.config/mise/files/agent-space" lease "$$"); then
     export TMPDIR="$d" TMP="$d" TEMP="$d" AGENT_SCRATCH="$d"
+    if [ -x "$HOME/.config/mise/files/agent-bin/mktemp" ] && [ "$(uname)" = Darwin ]; then export PATH="$HOME/.config/mise/files/agent-bin:$PATH"; fi
   else
     printf "\n[relay: temporary directory unavailable]\n" >&2
   fi

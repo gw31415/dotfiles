@@ -343,7 +343,21 @@ export async function work(cfg: Config, sec: Secrets, t: Task, now = () => new D
   }
   let out: Awaited<ReturnType<typeof runPi>>;
   try {
-    out = await runPi(cfg, sec, t, p);
+    // Daemon.drain runs one task at a time. Restore the daemon environment before the next task.
+    const tool = path.join(os.homedir(), ".config/mise/files/agent-space");
+    const dir = (await run(tool, ["lease", String(process.pid)])).stdout.trim();
+    const keys = ["TMPDIR", "TMP", "TEMP", "AGENT_SCRATCH"];
+    const prev = keys.map(k => process.env[k]);
+    try {
+      for (const key of keys) process.env[key] = dir;
+      out = await runPi(cfg, sec, t, p);
+    } finally {
+      keys.forEach((key, i) => {
+        if (prev[i] === undefined) delete process.env[key];
+        else process.env[key] = prev[i];
+      });
+      await fs.rename(dir, path.join(path.dirname(dir), "job-" + dir.slice(-8))).catch(console.error);
+    }
   } catch (e) {
     out = { error: (e as Error).message, timedOut: false };
   }

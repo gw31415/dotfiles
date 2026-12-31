@@ -346,7 +346,7 @@ unit = "openusage"
 # gh と Codex のログインを使う (作り直すときは `codex login` もし直す)。
 [bootstrap.linux.systemd.units.job-failure-dispatch]
 description = "Have Codex look into new job-failure issues"
-exec_start = "{{ env.HOME }}/.local/libexec/dotfiles/dotops job-failure-dispatch"
+exec_start = "{{ env.HOME }}/.config/mise/files/agent-space exec {{ env.HOME }}/.local/libexec/dotfiles/dotops job-failure-dispatch"
 environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
 working_directory = "{{ env.HOME }}"
 start = false

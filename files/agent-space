@@ -173,6 +173,8 @@ elif len(sys.argv) > 2 and sys.argv[1] == 'exec':
     os.umask(mask)
     path = lease(os.getpid())
     os.environ.update(TMPDIR=path, TEMP=path, TMP=path, AGENT_SCRATCH=path)
+    if mac:
+        os.environ["PATH"] = str(home / ".config/mise/files/agent-bin") + ":" + os.environ["PATH"]
     os.execvp(sys.argv[2], sys.argv[2:])
 elif sys.argv[1:] == ['sweep']:
     try:

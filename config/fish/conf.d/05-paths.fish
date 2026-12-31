@@ -26,6 +26,7 @@ if not set -q AGENT_SCRATCH
             set -gx TMP "$scratch"
             set -gx TEMP "$scratch"
             set -gx AGENT_SCRATCH "$scratch"
+            test (uname) != Darwin; or set -gx PATH "$HOME/.config/mise/files/agent-bin" $PATH
         end
     end
 end

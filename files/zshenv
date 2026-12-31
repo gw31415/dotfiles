@@ -25,6 +25,7 @@ export RCLONE_PASSWORD_COMMAND="security find-generic-password -s rclone-config 
 if [[ -z ${AGENT_SCRATCH:-} && -n ${CODEX_THREAD_ID:-}${CODEX_SHELL:-}${CLAUDECODE:-}${OPENCODE:-}${REX_SESSION_ID:-} ]]; then
   if _space=$("$HOME/.config/mise/files/agent-space" lease "$$"); then
     export TMPDIR="$_space" TMP="$_space" TEMP="$_space" AGENT_SCRATCH="$_space"
+    export PATH="$HOME/.config/mise/files/agent-bin:$PATH"
   fi
   unset _space
 fi

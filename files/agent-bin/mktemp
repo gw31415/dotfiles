@@ -1,0 +1,15 @@
+#!/bin/sh
+# Darwin mktemp defaults to the per-user system directory even with TMPDIR set.
+if [ -n "${AGENT_SCRATCH:-}" ] && [ "${TMPDIR:-}" = "$AGENT_SCRATCH" ]; then
+  case "$#:$1" in
+    0:) exec /usr/bin/mktemp "$TMPDIR/tmp.XXXXXXXXXX" ;;
+    1:-d) exec /usr/bin/mktemp -d "$TMPDIR/tmp.XXXXXXXXXX" ;;
+    2:-t|3:-d)
+      if [ "$1" = -d ] && [ "$2" = -t ]; then
+        case "$3" in */*) ;; *) exec /usr/bin/mktemp -d "$TMPDIR/$3.XXXXXXXXXX";; esac
+      elif [ "$1" = -t ]; then
+        case "$2" in */*) ;; *) exec /usr/bin/mktemp "$TMPDIR/$2.XXXXXXXXXX";; esac
+      fi ;;
+  esac
+fi
+exec /usr/bin/mktemp "$@"
