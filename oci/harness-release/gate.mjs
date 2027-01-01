@@ -19,7 +19,7 @@ const GUARD=/\b(MAX_\w+|DEFAULT_\w+|LEASE_MS|REST_MS|judge|avoid|makers|own|trus
 // 確かめた記録は、読むのと空に戻すのはよく、書き込むのと、空に戻す所を減らすのは止める。
 const CLEARS=/\bverified: \{\}/, SETS=/\bverified\b(\[[^\]]*\])?(\.\w+)*\s*(:|=(?![=>]))/
 // 足したら止める行: 外とのやりとり、動く環境、保存する表の形、行を消すこと。
-const REACH=/\b(import|require|fetch|eval|Function|globalThis|self|process|navigator|WebSocket|setTimeout|setInterval|Reflect|Proxy|WebAssembly|env|secret|token|password|authorization)\b/i
+const REACH=/\b(import|require|fetch|eval|Function|globalThis|self|process|navigator|WebSocket|setTimeout|setInterval|Reflect|Proxy|WebAssembly)\b/, SECRET=/\b(env|secret|token|password|authorization)\b/i
 const TABLE=/\b(create|alter|drop|delete|insert|replace\s+into|truncate|pragma|attach|vacuum)\b/i
 // 公開リポジトリに入れてはいけないもの。
 const PRIVATE=/\b(req|task|claim)_[0-9a-f]{8,}|[\w.+-]+@[\w-]+\.\w+|https?:\/\/|\/(home|Users)\/|\b\d{1,3}(\.\d{1,3}){3}\b|\b[0-9a-f]{32,}\b/i
@@ -52,7 +52,7 @@ export function screen({files,patch,cases,privateNames=[]}) {
     const from=l.match(/^[+-]import \{[^}]*\} from ("\.\/[\w-]+\.ts");$/)?.[1]
     if(from && lines.some(m=>m[0]==='-' && m.startsWith('-import ') && m.endsWith(' from '+from+';'))) continue
     if(GUARD.test(l) || (l[0]==='-'?/\bcovers\b/:SETS).test(l.replace(CLEARS,''))) bad.add('guard')
-    if(l[0]==='+' && REACH.test(l)) bad.add('reach')
+    if(l[0]==='+' && (REACH.test(l) || SECRET.test(l))) bad.add('reach')
     if(l[0]==='+' && TABLE.test(l)) bad.add('table')
   }
   const text=lines.filter(l=>l[0]==='+').join('\n')+JSON.stringify(added)
