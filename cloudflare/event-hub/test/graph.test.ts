@@ -1,4 +1,4 @@
-// 自律グラフ (hub/walker.ts) と仕事の地図 (hub/graph.ts)。誰も頼まないのに仕事が進み、上限と持ち主の一言が守られることを、時計だけ進めて見る。
+// 自律グラフ (hub/walker.ts) と仕事のグラフ (hub/graph.ts)。誰も頼まないのに仕事が進み、上限と持ち主の一言が守られることを、時計だけ進めて見る。
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Hub } from "../hub/core.ts";
@@ -155,8 +155,8 @@ test("グラフの悪い直し方は、何も変えずに理由を全部返す",
   const x = setup(), edit = (a: object) => () => x.hub.walker.edit(a as never);
   assert.throws(edit({ add: [{ key: "w", kind: "work", title: "t" }, { key: "l", kind: "lesson", title: "t", after: [{ key: "w", pass: "場所" }] }] }), /w: 何のための仕事か \(for\) が無い .* w: body が無い .* w: 合格条件 \(checks\) が無い .* l: after・again・checks/);
   assert.throws(edit({ add: [x.work("p", { after: [{ key: "q", pass: "場所" }] }), x.work("q", { after: [{ key: "p", pass: "場所" }] })] }), /after が輪/);
-  assert.throws(edit({ add: [x.work("p", { for: ["nowhere"] })] }), /for の nowhere が地図に無い/);
-  assert.throws(edit({ set: [{ key: "nowhere", state: "done" }] }), /nowhere が地図に無い/);
+  assert.throws(edit({ add: [x.work("p", { for: ["nowhere"] })] }), /for の nowhere がグラフに無い/);
+  assert.throws(edit({ set: [{ key: "nowhere", state: "done" }] }), /nowhere がグラフに無い/);
   assert.throws(edit({ by: "agent", add: [{ key: "me", kind: "steer", title: "t" }], set: [{ key: "harness", state: "dropped" }] }), /me: 目標と一言は持ち主だけ.*harness: 目標と一言/);
   assert.throws(edit({ by: "agent", paused: true }), /持ち主だけ/);
   assert.equal(x.hub.walker.graph.get("p"), undefined);
