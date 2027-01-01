@@ -1711,6 +1711,23 @@ checksum_source = "mise-versions"
 url = "https://github.com/anthropics/claude-code/releases/download/v2.1.353/claude-darwin-arm64.tar.gz"
 url_api = "https://api.github.com/repos/anthropics/claude-code/releases/assets/902170763"
 
+[[tools.cmake]]
+version = "4.5.2"
+backend = "aqua:Kitware/CMake"
+specifiers = ["latest"]
+
+[tools.cmake."platforms.linux-arm64"]
+checksum = "sha256:293b43e1be5c99147cdbe5eac3b217991df9da70657f45f04bf017d809faf553"
+checksum_source = "mise-versions"
+url = "https://github.com/Kitware/CMake/releases/download/v4.5.2/cmake-4.5.2-linux-aarch64.tar.gz"
+url_api = "https://api.github.com/repos/Kitware/CMake/releases/assets/902422456"
+
+[tools.cmake."platforms.macos-arm64"]
+checksum = "sha256:55d0cc30ab949dfa074a84cce5b90b45554ed035e032cd6470bc8dae09e86778"
+checksum_source = "mise-versions"
+url = "https://github.com/Kitware/CMake/releases/download/v4.5.2/cmake-4.5.2-macos-universal.tar.gz"
+url_api = "https://api.github.com/repos/Kitware/CMake/releases/assets/902427045"
+
 [[tools."conda:librsvg"]]
 version = "2.62.4"
 backend = "conda:librsvg"

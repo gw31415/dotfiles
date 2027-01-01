@@ -90,6 +90,8 @@ rumdl = "latest"
 gh = "latest"
 lazygit = "latest"
 jq = "latest"
+# C/C++ のライブラリのビルド (iOS アプリに組み込む mGBA など)。
+cmake = "latest"
 # jnv = "latest"
 "pipx:litecli" = "latest"
 "aqua:noborus/ov" = "latest"
