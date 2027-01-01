@@ -106,7 +106,7 @@ export async function wipe(dir: string) {
 export async function tidy(cfg: Config, t: Task, places: Place[]) {
   const root = folderOf(cfg, t);
   if (places.length && places.every((p) => !existsSync(p.dir))) await wipe(root);
-  else await ok(fs.rmdir(root));
+  else await ok(run("find", [root, "-depth", "-type", "d", "-empty", "-delete"])); // 制限付きの実行が残す空のフォルダ (.aws など) も消す
 }
 
 export const artifactsOf = (changes: Change[]): Artifact[] =>
