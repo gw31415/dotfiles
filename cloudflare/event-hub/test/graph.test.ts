@@ -55,7 +55,7 @@ test("頼まれなくても、考えて、仕事を出し、別の担当が確�
   assert.deepEqual([x.state("two"), x.state("three")], ["done", "running"]);
   assert.deepEqual(x.map().forOwner.map((n: any) => [n.key, n.artifacts.length]), [["two", 1]]); // できた枝は、持ち主が決めるものに出る
   x.hub.walker.edit({ set: [{ key: "two", state: "used" }, { key: "three", state: "dropped" }, { key: "one", state: "dropped" }] });
-  assert.deepEqual(x.map().forOwner, []);
+  assert.deepEqual([x.map().forOwner, x.map().recurring.map((n: any) => n.key)], [[], ["think"]]);
   assert.equal(x.claim("b"), null); // 止めた仕事は担当に渡らない
   await x.pass(12);
   assert.equal(x.claim("b")!.title, "考える");

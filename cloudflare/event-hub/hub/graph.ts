@@ -223,7 +223,7 @@ export class Graph {
       steers: list("kind='steer' AND state='open' ORDER BY weight DESC, created DESC", 30),
       goals: list("kind='goal' AND state='open' ORDER BY weight DESC, created, rowid", 12),
       running: list("state='running' ORDER BY updated", 10),
-      everying: list("kind='work' AND state='open' AND json_extract(plan,'$.every') IS NOT NULL ORDER BY key", 10),
+      recurring: list("kind='work' AND state='open' AND json_extract(plan,'$.every') IS NOT NULL ORDER BY key", 10),
       programs: list("json_extract(plan,'$.program') IS NOT NULL ORDER BY key", 10),
       next: list("kind='work' AND state='open' AND json_extract(plan,'$.every') IS NULL AND json_extract(plan,'$.program') IS NULL ORDER BY weight DESC, created, rowid", 20),
       // 持ち主が決めるもの: 聞いていることと、できあがってまだ取り込んでいない枝。
