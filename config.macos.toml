@@ -147,7 +147,6 @@ MOS_NO_UPDATE_CHECK = "1"
 "brew-cask:claude" = "latest"
 "brew-cask:dimble" = "latest"
 "brew-cask:discord" = "latest"
-"brew-cask:gnucash" = "latest"
 "brew-cask:google-chrome" = "latest"
 "brew-cask:gw31415/tap/dopa" = "latest"
 # ng の cask は version が nightly のコミットハッシュで、ng の nightly が更新するたびに変わる。
@@ -161,7 +160,6 @@ MOS_NO_UPDATE_CHECK = "1"
 "brew-cask:musescore" = "latest"
 # ad-hoc 署名のため、初回は `xattr -dr com.apple.quarantine /Applications/Sonora.app` が必要。
 "brew-cask:nolight132/tap/sonora" = "latest"
-"brew-cask:orbstack" = "latest"
 "brew-cask:tnayuki/dockless/dockless" = "latest"
 "brew-cask:puremac" = "latest"
 # Rex (端末)。Superlogical 公式の Homebrew cask (stable。ほかに rex-app@snapshot があり、互いに conflicts)。
@@ -178,10 +176,7 @@ MOS_NO_UPDATE_CHECK = "1"
 "brew-cask:soundcraft" = "latest"
 # CLI (codexbar) も cask の app に同梱。tap の formula は mise の brew バックエンドでソースビルドが通らない。
 "brew-cask:steipete/tap/codexbar" = "latest"
-# https://formulae.brew.sh/cask/vectorcraft
-"brew-cask:vectorcraft" = "latest"
 "brew-cask:vorssaint" = "latest"
-"brew-cask:zed" = "latest"
 "brew-cask:zoom" = "latest"
 "mas:1365531024" = "latest"                  # 1Blocker
 "mas:640199958" = "latest"                   # Developer

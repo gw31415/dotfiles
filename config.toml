@@ -195,7 +195,6 @@ ssh = "tssh"
 # symlink-each にし、mise が所有する leaf だけを更新する。
 # completions は pez の plugin が使わないのでディレクトリごと symlink にし、
 # ツールやアプリが書き出した補完がそのまま repo に入るようにする。
-# (OrbStack が起動のたびに置く kubectl.fish・orbctl.fish は .gitignore で除く)
 [bootstrap.packages]
 # kakehashi の Nix 整形用。brew: は版を指定すると導入がスキップされる。
 "brew:nixfmt" = "latest"

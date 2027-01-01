@@ -8,16 +8,6 @@ if test -d /opt/homebrew
     fish_add_path -g "$PNPM_HOME/bin"
 end
 
-# OrbStack の CLI 統合 (インストーラが置くファイルがあるときだけ)。
-if test -f "$HOME/.orbstack/shell/init2.fish"
-    source "$HOME/.orbstack/shell/init2.fish"
-end
-# kubectl・orbctl・docker の補完は OrbStack.app が自分の版に合わせて持っているので、そこから読む。
-set -l orb_completions /Applications/OrbStack.app/Contents/Resources/completions/fish
-if test -d $orb_completions
-    set -a fish_complete_path $orb_completions
-end
-
 if not set -q AGENT_SCRATCH
     if set -q CODEX_THREAD_ID; or set -q CODEX_SHELL; or set -q CLAUDECODE; or set -q OPENCODE; or set -q REX_SESSION_ID
         set -l scratch ("$HOME/.config/mise/files/agent-space" lease $fish_pid)
