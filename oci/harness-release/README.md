@@ -36,6 +36,7 @@ main に入ったものは `harness-improve:` で始まるコミット。2 回�
 ```sh
 node --test oci/harness-release/*.test.mjs
 oci/harness-release/run try <taskId>       # 週の順番を待たずに、その依頼の案を扱う
+oci/harness-release/run check <コミット>     # 案が通るか止まるかと、その理由だけを見る
 oci/harness-release/run rehearse <コミット>  # 判定を飛ばして本番に入れ、試し、必ず前の版に戻す
 ```
 

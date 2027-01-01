@@ -3,6 +3,7 @@
 //   status・pause・resume・undo   mise run harness:<名前> から
 //   review          GPT の受け手の道具 harness_review から。うまくいかなかった依頼と、前の案の結果を返す
 //   try <taskId>    その依頼の案を、週の順番を待たずに扱う
+//   check <sha>     その案が通るか止まるかだけを見る。何も変えず、知らせもしない
 //   rehearse <sha>  判定を飛ばして入れ、試し、必ず前の版に戻す (戻る側の確かめ。main には入れない)
 // 戻す手順は受付を通らず、Cloudflare に前の版を指すだけにする (受付が壊れていても戻せる)。
 import {execFile} from 'node:child_process'
@@ -201,6 +202,14 @@ async function release(io,st,{sha,entry,push=true}) {
   return 'released'
 }
 
+/** 案を今の main に載せて調べる。bad が空なら、tree に載ったまま入れられる。 */
+export async function inspect(io,commit) {
+  const main=await io.fetch(commit), proposal=await io.propose(commit,main)
+  if(!proposal) return {bad:['conflict'],added:[]}
+  const {bad,added}=screen({...proposal,privateNames:await io.privateNames()})
+  return {bad:bad.length?bad:await io.prove(main,proposal.cases.after,added),added}
+}
+
 async function handle(io,st,id) {
   const task=await io.call('tasks_status',{taskId:id})
   if(['waiting','working'].includes(task.state)) return 'not-yet'
@@ -217,12 +226,8 @@ async function handle(io,st,id) {
     return 'rejected'
   }
   if(!verifiedByOther(task)) return reject(['unverified'])
-  const main=await io.fetch(artifact.commit), proposal=await io.propose(artifact.commit,main)
-  if(!proposal) return reject(['conflict'])
-  const {bad,added}=screen({...proposal,privateNames:await io.privateNames()})
+  const {bad,added}=await inspect(io,artifact.commit)
   if(bad.length) return reject(bad)
-  const failed=await io.prove(main,proposal.cases.after,added)
-  if(failed.length) return reject(failed)
   const sha=await io.commit(PREFIX+'受付の失敗を 1 つ直し、再現する場面を足す',['足した場面:',...added.map(n=>'- '+n),'','自動で確かめて入れた (oci/harness-release)。取り消すときは OCI で mise run harness:undo。'])
   return release(io,st,{sha,entry:{task:id,scenes:added}})
 }
@@ -273,6 +278,7 @@ if(process.argv[1]===fileURLToPath(import.meta.url)) {
     tick:()=>tick(io,st), status:show, undo:()=>undo(io,st),
     pause:()=>{st.set({paused:true});return show()}, resume:()=>{st.set({paused:false,rollbacks:0});return show()},
     try:()=>{if(!/^task_[0-9a-f]{32}$/.test(arg??'')) throw Error('taskId');return tick(io,st,arg)},
+    check:async()=>{if(!/^[0-9a-f]{40}$/.test(arg??'')) throw Error('sha');const {bad,added}=await inspect(io,arg);return bad.length?bad.map(b=>'止める: '+REASON[b]).join('\n'):'通る: '+added.join('、')},
     rehearse:()=>{if(!/^[0-9a-f]{40}$/.test(arg??'')) throw Error('sha');return rehearse(io,st,arg)},
     review:async()=>JSON.stringify({troubles:await io.call('tasks_troubles',{}),
       past:st.get().log.map(({at,result,reasons,scenes,undone,sha})=>({at,result,reasons:reasons?.map(r=>REASON[r]),scenes,undone,sha}))}),
