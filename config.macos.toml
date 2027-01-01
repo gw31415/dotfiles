@@ -217,6 +217,13 @@ run = [
     "brew list --cask gw31415/tap/amacskk >/dev/null 2>&1 || brew install --cask gw31415/tap/amacskk",
     # Dockless は docker がつないだときだけ launchd が起こす。docker の向き先もそこにする。
     "dockless service install && { docker context inspect dockless >/dev/null 2>&1 || docker context create dockless --docker host=unix://$HOME/.dockless/docker.sock; } && docker context use dockless",
+    # docker compose は Homebrew の plugin。config.json はログイン情報も持つので、この 2 項目だけを書く。
+    '''python3 -c 'import json, pathlib
+p = pathlib.Path.home() / ".docker/config.json"
+c = json.loads(p.read_bytes()) if p.exists() else {}
+c.update(credsStore="osxkeychain", cliPluginsExtraDirs=["/opt/homebrew/lib/docker/cli-plugins"])
+p.write_text(json.dumps(c, indent=2))'
+    ''',
     # HAL ドライバーの所有権設定には brew が必要。導入・更新時に Core Audio が再起動する。
     '''
   old_hal=/Library/Audio/Plug-Ins/HAL/AudioRouter.driver
