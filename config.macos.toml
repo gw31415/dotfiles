@@ -111,6 +111,16 @@ MOS_NO_UPDATE_CHECK = "1"
 "nix:bindfs" = "latest"
 "nix:gocryptfs" = "latest"
 
+# ビルド用の道具。Homebrew に build-essential に当たるまとめパッケージは無いので、ここに並べる。
+# clang・make・m4・bison は Xcode の道具を使う。libtool は Apple の同名の道具と分けて glibtool の名前で入る。
+# OCI の同じまとまりは config.oci.toml の [bootstrap.packages]。
+"brew:autoconf" = "latest"
+"brew:automake" = "latest"
+"brew:cmake" = "latest"
+"brew:libtool" = "latest"
+"brew:ninja" = "latest"
+"brew:pkgconf" = "latest"
+
 "brew:cocoapods" = "latest"
 # ログインシェル (下の [bootstrap.user])。
 "brew:fish" = "latest"
@@ -127,7 +137,6 @@ MOS_NO_UPDATE_CHECK = "1"
 "brew:libgpg-error" = "latest"
 "brew:mas" = "latest"
 "brew:pinentry-mac" = "latest"
-"brew:pkgconf" = "latest"
 # vhs (config.toml) が使う。aqua の ttyd は macOS 版が無い。
 "brew:ttyd" = "latest"
 "brew:xcode-build-server" = "latest"

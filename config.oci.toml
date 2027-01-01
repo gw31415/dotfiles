@@ -23,8 +23,9 @@
 #    このリポジトリを ~/.config/mise に clone し、そこに移る。
 # 1. apt: oci/apt/*.sources を /etc/apt/sources.list.d/ に置き、鍵を取ってから
 #      sudo apt install cloudflared tailscale bubblewrap acl uidmap fish earlyoom \
-#        build-essential pkg-config libssl-dev libbsd-dev mmdebstrap fonts-noto-cjk fonts-noto-color-emoji
-#    (2 行目は apt の履歴にある手で入れたもの。ビルド用・wasm-compiler の rootfs・描画用のフォント)
+#        libssl-dev libbsd-dev mmdebstrap fonts-noto-cjk fonts-noto-color-emoji
+#    (2 行目は apt の履歴にある手で入れたもの。ライブラリのヘッダー・wasm-compiler の rootfs・描画用のフォント。
+#    ビルド用の道具は下の [bootstrap.packages])
 #    鍵: https://pkg.cloudflare.com/cloudflare-main.gpg → /usr/share/keyrings/cloudflare-main.gpg
 #        tailscale-archive-keyring は https://pkgs.tailscale.com/stable/ubuntu/ の手順どおり。
 #    tsshd は trzsz の PPA (https://launchpad.net/~trzsz/+archive/ubuntu/ppa)。
@@ -192,6 +193,15 @@ GNCARDS_DATA = "{{ env.HOME }}/.local/share/goodnotes-cards/data"
 "~/.local/bin/mac-rex" = { source = "files/mac-rex", mode = "symlink" }
 
 [bootstrap.packages]
+# ビルド用の道具。Mac の同じまとまりは config.macos.toml の [bootstrap.packages]。
+"apt:build-essential" = "latest"
+"apt:autoconf" = "latest"
+"apt:automake" = "latest"
+"apt:cmake" = "latest"
+"apt:libtool" = "latest"
+"apt:ninja-build" = "latest"
+"apt:pkg-config" = "latest"
+
 # MusicBrainz の照合・音声タグ編集用。常駐しない。実行例は oci:beets。
 "apt:beets" = "latest"
 
