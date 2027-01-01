@@ -157,11 +157,12 @@ async function release(io,st,{sha,entry,push=true}) {
   await io.probe.smoke(io.call)
   const half=await io.probe.begin(io.call), previous=await io.version()
   st.set({deploy:{previous,sha,task:entry.task??null,since:new Date().toISOString()}})
+  const after=Date.now()
   try {
     await io.deploy()
     if(await io.version()===previous) throw Error('新しい版になっていない')
     await io.sleep(5000)
-    await io.probe.smoke(io.call,half)
+    await io.probe.smoke(io.call,{half,after})
     if(push) await io.push(sha)
   } catch(e) {
     console.error(e.message)

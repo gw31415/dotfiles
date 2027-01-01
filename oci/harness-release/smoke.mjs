@@ -28,8 +28,8 @@ export async function end(call,{taskId,cap,requestId}) {
   assert.deepEqual([done.state,done.used.repairs],['done',1])
   await assert.rejects(call('tasks_submit',{...base,key:cap+'-bad',checks,flow:{start:'w',stages:[{id:'w',kind:'work',next:[{on:'ready',to:'done'}]}]}}),/invalid flow/)
 }
-/** GPT と GLM の受け手まで届いて返ること。ほかの作業中で順番が来ないだけなら、つながっていればよい。 */
-export async function workers(call,{names=['gpt','glm'],limit=8*60_000,wait=25}={}) {
+/** GPT と GLM の受け手まで届いて返ること。ほかの作業中で順番が来ないだけなら、after の後につながっていればよい。 */
+export async function workers(call,{after=0,names=['gpt','glm'],limit=4*60_000,wait=25}={}) {
   const since=Date.now(), key='smoke-'+randomUUID().slice(0,8)
   await Promise.all(names.map(async name=>{
     let t=await call('tasks_submit',{...base,key:key+name,capability:name,body:'「OK」とだけ返す。ファイルも道具も使わない。'})
@@ -37,10 +37,11 @@ export async function workers(call,{names=['gpt','glm'],limit=8*60_000,wait=25}=
     if(t.state==='done') return
     await call('tasks_cancel',{taskId:t.taskId}).catch(()=>{})
     const s=(await call('events_status',{})).sockets?.find(s=>s.principal===name)
-    assert.ok(t.state==='waiting' && s?.openJobs>0 && Date.parse(s.lastUp)>=since-60_000,name+': '+t.state)
+    assert.ok(t.state==='waiting' && s?.openJobs>0 && !s.downSince && Date.parse(s.lastUp)>=after,name+': '+t.state)
   }))
 }
-export async function smoke(call,half) {
+/** 入れ替えの後は、途中の依頼 half と、入れ替えた時刻 after を渡す。 */
+export async function smoke(call,{half,after}={}) {
   await end(call,half??await begin(call))
-  await workers(call)
+  await workers(call,{after})
 }
