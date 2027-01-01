@@ -45,7 +45,7 @@ export class Evaluation {
       sum(outcome='expired') AS expired, round(100.0*avg(outcome='done'),1) AS completionPct,
       round(avg(CASE WHEN outcome='done' THEN ended-started END)/1000.0,1) AS meanDoneSeconds,
       count(passed) AS graded, coalesce(sum(passed),0) AS passed, round(100.0*avg(passed),1) AS passPct
-      FROM harness_runs LEFT JOIN harness_categories c USING(task) WHERE ended>?
+      FROM harness_runs LEFT JOIN harness_categories c USING(task) WHERE ended>? AND capability NOT LIKE 'smoke-%' -- 入れ替えの試し (oci/harness-release) は数えない
       AND (? IS NULL OR agent=?) GROUP BY agent,model,capability,role,coalesce(c.category,'other'),period
       ORDER BY agent,model,capability,role,coalesce(c.category,'other'),period`,now-WEEK,now-2*WEEK,agent,agent).toArray()
     return {asOf:new Date(now).toISOString(),rows}
