@@ -83,7 +83,7 @@ export async function withTree(source,fn) {
   const root=mkdtempSync(path.join(tmpdir(),'harness-')), tree=path.join(root,'hub')
   try {
     mkdirSync(tree)
-    for(const f of ['hub','src','test','package.json','tsconfig.json']) cpSync(path.join(source,f),path.join(tree,f),{recursive:true})
+    for(const f of ['hub','src','test','package.json','tsconfig.json','cloudflare.config.ts']) cpSync(path.join(source,f),path.join(tree,f),{recursive:true})
     return await fn(tree)
   } finally {rmSync(root,{recursive:true,force:true})}
 }
@@ -104,8 +104,11 @@ export async function prove({before,after,cases,added,modules}) {
       if(f==='cases.test.ts' && added.some(n=>r.names.get(n)!==true)) bad.add('tests')
     }
     if(modules) {
+      // 生成した型 (cf workers types) は木に入っていないので、いま動いている場所のものを使う。
       symlinkSync(modules,path.join(tree,'node_modules'))
-      await run(process.execPath,[path.join(modules,'typescript/bin/tsc'),'-p',tree],{cwd:tree,timeout:120_000}).catch(()=>bad.add('types'))
+      cpSync(path.join(path.dirname(modules),'.cloudflare'),path.join(tree,'.cloudflare'),{recursive:true})
+      await run(process.execPath,[path.join(modules,'typescript/bin/tsc'),'-p',tree],{cwd:tree,timeout:120_000})
+        .catch(e=>{console.error(String(e.stdout||e.message).slice(0,2000));bad.add('types')})
     }
     return [...bad]
   })

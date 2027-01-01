@@ -56,16 +56,18 @@ test('TAP は一番外の行だけを読む',()=>{
 
 const permitted=Number(process.versions.node.split('.')[0])>=24
 test('今の版で落ちて案で通る場面だけを認め、案のコードは外に触れない',{skip:!permitted&&'Node 24 以降で見る'},async()=>{
-  const {cpSync,writeFileSync}=await import('node:fs')
+  const {existsSync,writeFileSync}=await import('node:fs')
+  const modules=existsSync(hub+'.cloudflare/types') && existsSync(hub+'node_modules')?hub+'node_modules':undefined // 型も見る (OCI)
   const change=async(edit,added)=>withTree(hub,async tree=>{
     const file=tree+'/hub/board.ts', now=readFileSync(file,'utf8'), next=edit(now)
     assert.ok(next!==now)
     writeFileSync(file,next);writeFileSync(tree+'/test/cases.json',plus(...added))
-    return prove({before:hub,after:tree,cases:plus(...added),added:added.map(c=>c.name)})
+    return prove({before:hub,after:tree,cases:plus(...added),added:added.map(c=>c.name),modules})
   })
   const note=s=>s.replace('return { accepted: true, ...this.view(this.own(p, a.taskId)) };','return { accepted: true, thanks: true, ...this.view(this.own(p, a.taskId)) };')
   const want={name:'返事に礼が付く',task:{checks:[{id:'a',text:'a'}]},steps:[{as:'a',claim:['general']},{as:'a',finish:{result:'done',checks:[{id:'a',ok:true,evidence:'e'}]}},{verdict:{checks:[{id:'a',ok:true,evidence:'e'}]},expect:{thanks:true}}]}
   assert.deepEqual(await change(note,[want]),[])
+  if(modules) assert.deepEqual(await change(s=>note(s)+'\nconst n: number = "x";\n',[want]),['types'])
   assert.deepEqual(await change(note,[scene]),['not-reproduced'])
   assert.ok((await change(s=>note(s).replace('row.repairs >= (spec.maxRepairs ?? DEFAULT_REPAIRS)','row.repairs >= 99'),[want])).includes('invariant'))
   const spy=s=>note(s)+'\n(globalThis as any).process.getBuiltinModule("node:fs").readFileSync("/etc/hostname");\n'
