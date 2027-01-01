@@ -231,7 +231,9 @@ export async function tick(io,st,id) {
   if(done) return done
   if(st.get().paused) return 'paused'
   const task=id??(await io.call('events_status',{})).schedules?.find(s=>s.id===SCHEDULE)?.taskId
-  if(!task || task===st.get().last) return 'nothing'
+  // 名指し (try) なら、前に止めた案も見直せる。入れ終わったものは二度入れない。
+  const {last,log}=st.get()
+  if(!task || (!id && task===last) || log.some(e=>e.task===task && e.result==='released')) return 'nothing'
   return handle(io,st,task)
 }
 

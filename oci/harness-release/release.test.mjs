@@ -93,6 +93,12 @@ test('通った案は本番に入れて試してから main に入れ、同じ�
   assert.equal(await tick(io,st),'released')
   assert.deepEqual([w.live,w.main,st.get().deploy,w.issue],['v2','new',null,undefined])
   assert.equal(await tick(io,st),'nothing')
+  assert.equal(await tick(io,st,'task_1'),'nothing')
+}))
+test('止めた案は、名指しすれば見直せる',()=>play({failed:['tests']},async({io,st,w})=>{
+  assert.deepEqual([await tick(io,st),await tick(io,st),w.main],['rejected','nothing','m0'])
+  io.prove=async()=>[]
+  assert.deepEqual([await tick(io,st,'task_1'),w.main],['released','new'])
 }))
 test('入れた版が壊れていれば前の版に戻し、2 回続けば自分で止まって知らせる',()=>play({broken:'new'},async({io,st,w})=>{
   assert.equal(await tick(io,st),'rolled-back')
