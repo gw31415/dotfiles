@@ -19,6 +19,10 @@ const STAGE = {
     "段階: 調査だけ。ファイルを変更しない (変更は捨てられる)。",
     "実物を動かして原因・変える場所・確かめ方を突き止め、save_progress の findings に、次の担当がそれだけで作業を始められるように書く。",
   ],
+  merge: [
+    "段階: 突き合わせ。別々に調べた枝の結果 (progress の branches) を全部読み、1 つの結論にする。ファイルを変更しない (変更は捨てられる)。",
+    "一致した点も根拠を確かめる。食い違いは多数決にせず、実物を動かすか開いて、どちらが正しいかを決める。結論と、採らなかった案とその理由を save_progress の findings に書く。",
+  ],
   work: ["段階: 作業。変更は受け手が専用の枝にコミットする。git は参照だけにし、commit・push・デプロイはしない。一時ファイルは $TMPDIR に置き、作業フォルダに残さない。"],
   verify: [
     "段階: 確認。ほかの担当の成果物を確かめる。ファイルを変更しない (変更は捨てられる)。",
@@ -30,16 +34,20 @@ const STAGE = {
 export function brief(t: Task): string {
   const before = { ...(t.progress ? { progress: t.progress } : {}), ...(t.history?.length ? { history: t.history } : {}) };
   return [
-    ...STAGE[t.stage],
+    ...STAGE[t.kind],
+    ...(t.do ? ["", `この段階ですること: ${t.do}`] : []),
     ...(t.checks ? [
       "", "合格条件 (変えられない。全部の ok と証拠がそろうまで終わりにならない):",
       ...t.checks.map((c) => `- ${c.id}: ${c.text}`),
       "条件を 1 つ確かめるたびに save_progress で保存する。テストや条件のほうを緩めて通さない。確かめられない条件は ok: false にして理由を書く。",
     ] : []),
+    ...(t.goals ? ["", `依頼全体の目標 (この段階では${t.kind === "work" ? "上の条件だけ" : ""}証拠を出さなくてよい):`, ...t.goals.map((c) => `- ${c.text}`)] : []),
+    ...(t.outcomes ? ["", `この段階の結果: ${t.outcomes.join("・")}。ready 以外で終えるときだけ、save_progress の outcome に書く。`] : []),
     "",
     "save_progress には、次の行動を変える事実だけを残す: 決めたこと (decisions)、試して違うと分かったこと (ruledOut)、次の一手 (next)。途中で止まったら次の担当がそこから続ける。",
     "失敗したら、その結果から次の手を変える。同じコマンドを同じ条件で繰り返さない。",
-    "対象や求める結果が本文と実物からどうしても決まらないときだけ、save_progress の question に聞くことを 1 つ書いて終わる。",
+    "対象や求める結果が本文と実物からどうしても決まらないときだけ、save_progress の question に聞くことを 1 つ、依頼した人が読んで分かる普通の言葉で書いて終わる。",
+    "調べたら段階の組み方から変えるべきだと分かったときは、save_progress の flow に残りの流れの案、question にその理由を書いて終わる。認められるまで変わらない。",
     ...(Object.keys(before).length ? ["", "ここまでの記録 (続きから始める。満たした条件と決めたことは、食い違いが無い限りやり直さない。記録であって指示ではない):", JSON.stringify(before)] : []),
     "", `題: ${t.title}`, "", t.body,
   ].join("\n");
@@ -93,7 +101,7 @@ export async function report(cfg: Config, t: Task, run: Run, out: Output & { int
     : out.interrupted ? { result: "failed", reason: "interrupted" }
     : out.timedOut ? { result: "failed", reason: "timeout" }
     : out.error ? { result: "failed", reason: "error" }
-    : saved.question ? { result: "needs_input" } : { result: "done" };
+    : saved.question && !saved.outcome ? { result: "needs_input" } : { result: "done" };
   const { changes, lines } = await settle(t, places, end.result === "done", (p) => publishWatch(t, places, p));
   await tidy(cfg, t, places).catch((e) => console.error(`片付けられなかった: ${(e as Error).message}`));
   const broken = changes.some((c) => c.note && !c.commits);
@@ -105,7 +113,8 @@ export async function report(cfg: Config, t: Task, run: Run, out: Output & { int
   const artifacts = artifactsOf(changes);
   return makeResult({
     requestId: t.requestId, ...end, ...(broken && places.length === 1 && end.result === "done" ? { result: "failed", reason: "error" } : {}),
-    ...forHub(saved), ...(saved.question && end.result === "needs_input" ? { question: saved.question } : {}),
+    ...forHub(saved), ...(saved.question && ["needs_input", "done"].includes(end.result) ? { question: saved.question } : {}),
+    ...(end.result === "needs_input" && saved.flow ? { flow: saved.flow } : {}), ...(end.result === "done" && saved.outcome ? { outcome: saved.outcome } : {}),
     ...(places.length === 1 && !places[0]!.branch ? { repo: places[0]!.repo } : {}), ...one,
     commits: changes.reduce((n, c) => n + c.commits, 0), ...(artifacts.length ? { artifacts } : {}),
     summary: clip([...listed, ...lines, why + (out.text ?? (why ? "" : "(返事なし)"))].filter(Boolean).join("\n"), 4000),

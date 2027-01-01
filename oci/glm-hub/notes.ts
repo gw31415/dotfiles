@@ -5,7 +5,8 @@ import path from "node:path";
 import { readJson, writeJson, type Notes } from "./lib.ts";
 import type { Place } from "./place.ts";
 
-export type Saved = Notes & { question?: string };
+/** question・outcome・flow は終えるときに使う。 */
+export type Saved = Notes & { question?: string; outcome?: string; flow?: unknown };
 const fresh = (old: string[] = [], add: string[] = []) => [...new Set([...old, ...add])].slice(-20);
 
 export class Run {
@@ -18,9 +19,11 @@ export class Run {
   }
   async notes(): Promise<Saved | null> { return readJson<Saved>(path.join(this.dir, "notes.json")); }
   /** 条件は id ごとに、ほかは足すか置き換える。依頼に無い条件は断る。 */
-  async save(add: Saved, checks: { id: string }[]): Promise<{ saved: true; remaining: string[] }> {
+  async save(add: Saved, checks: { id: string }[], outcomes: string[] = []): Promise<{ saved: true; remaining: string[] }> {
     const unknown = (add.checks ?? []).filter((c) => !checks.some((k) => k.id === c.id)).map((c) => c.id);
     if (unknown.length) throw new Error(`何も保存していない。この依頼に無い条件: ${unknown.join(", ")} (使える id: ${checks.map((c) => c.id).join(", ") || "なし"})`);
+    if (add.outcome !== undefined && add.outcome !== "ready" && !outcomes.includes(add.outcome)) throw new Error(`何も保存していない。選べる結果: ${outcomes.join(", ") || "ready だけ"}`);
+    if (add.flow !== undefined && !add.question) throw new Error("何も保存していない。flow は、変えたい理由を question に書いて一緒に出す");
     const old = await this.notes() ?? {};
     const merged: Saved = {
       ...old, ...add,
@@ -33,7 +36,7 @@ export class Run {
   }
 }
 /** ハブに送る形 (空の欄は除き、件数と長さをハブの上限に合わせる)。 */
-export function forHub({ question: _, ...n }: Saved): Notes {
+export function forHub({ question: _q, outcome: _o, flow: _f, ...n }: Saved): Notes {
   return {
     ...(n.checks?.length ? { checks: n.checks } : {}), ...(n.findings ? { findings: n.findings } : {}),
     ...(n.decisions?.length ? { decisions: n.decisions.slice(-10) } : {}), ...(n.ruledOut?.length ? { ruledOut: n.ruledOut.slice(-10) } : {}),

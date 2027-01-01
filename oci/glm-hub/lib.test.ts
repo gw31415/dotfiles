@@ -22,8 +22,8 @@ const NOW = Date.parse("2026-12-16T14:00:00Z");
 const TASK_ID = "task_" + "0123456789abcdef".repeat(2);
 const rid = (c: string) => "req_" + c.repeat(48);
 const RID = rid("a");
-const DATA = { taskId: TASK_ID, requestId: RID, title: "t", body: "b", stage: "work", minutesLeft: 60 };
-const task = (over: Partial<Task> = {}): Task => ({ ...DATA, stage: "work", receivedAt: "2026-12-16T13:00:00Z", ...over });
+const DATA = { taskId: TASK_ID, requestId: RID, title: "t", body: "b", stage: "work", kind: "work", minutesLeft: 60 };
+const task = (over: Partial<Task> = {}): Task => ({ ...DATA, kind: "work", receivedAt: "2026-12-16T13:00:00Z", ...over });
 
 function config(target: "glm" | "gpt") {
   return loadConfig({
@@ -44,7 +44,7 @@ test("each receiver keeps its own endpoint, state, branch and capabilities", () 
 test("toTask checks the shape of a granted task", () => {
   const now = new Date(NOW);
   assert.ok(toTask(DATA, now));
-  for (const bad of [{ requestId: "../x" }, { taskId: "../x" }, { taskId: undefined }, { title: "" }, { stage: "asking" }]) assert.equal(toTask({ ...DATA, ...bad }, now), null);
+  for (const bad of [{ requestId: "../x" }, { taskId: "../x" }, { taskId: undefined }, { title: "" }, { kind: "asking" }, { stage: "../x" }]) assert.equal(toTask({ ...DATA, ...bad }, now), null);
 });
 
 test("limitOf reads the reset time of Z.AI (UTC+8) and Codex", () => {
@@ -331,7 +331,7 @@ test("a stopped attempt keeps its edits and notes, and the next one continues fr
 test("a verifier sees the finished commit and cannot change it", async () => {
   const x = await repos("o/a");
   const made = await work(x.cfg, task(), fake(x.cfg, async (open) => { await fs.writeFile(path.join(await open("o/a"), "f"), "2\n"); return { text: "ok" }; }), never);
-  const t = task({ stage: "verify", requestId: rid("b"), checks: [{ id: "c", text: "f は 3" }], progress: { artifacts: made.artifacts! } });
+  const t = task({ stage: "check", kind: "verify", requestId: rid("b"), checks: [{ id: "c", text: "f は 3" }], progress: { artifacts: made.artifacts! } });
   const r = await work(x.cfg, t, fake(x.cfg, async (open, save) => {
     const dir = await open("o/a");
     assert.equal(await fs.readFile(path.join(dir, "f"), "utf8"), "2\n");
@@ -353,6 +353,10 @@ test("how the model ended decides the outcome", async () => {
   assert.deepEqual(await end(async () => ({ error: "connection reset" })), ["failed", "error"]);
   assert.deepEqual(await end(async () => { throw new Error("起動できない"); }), ["failed", "error"]);
   assert.deepEqual(await end(async (_, save) => { await save({ question: "A と B のどちらか" }); return { text: "聞く" }; }), ["needs_input", undefined]);
+  assert.deepEqual(await end(async (_, save) => { await save({ flow: {}, question: "比べてから直したい" }); return {}; }), ["needs_input", undefined]);
+  await assert.rejects(new Run(x.cfg.stateDir, rid("e")).save({ outcome: "agree" }, [], ["ready", "conflict"]), /選べる結果: ready, conflict/);
+  const picked = await work(x.cfg, task({ requestId: rid("d"), kind: "merge", outcomes: ["ready", "conflict"] }), fake(x.cfg, async (_, save) => { await save({ outcome: "conflict", question: "どちらにする?", findings: "食い違う" }); return {}; }), never);
+  assert.deepEqual([picked.result, picked.outcome, picked.question], ["done", "conflict", "どちらにする?"]);
   assert.deepEqual(await end(async () => ({ error: "aborted" }), AbortSignal.abort()), ["failed", "interrupted"]);
 });
 

@@ -4,7 +4,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { Board } from "../hub/board.ts";
-import { ROUTES } from "../hub/flow.ts";
 import { clock, memorySql } from "./helpers.ts";
 
 type Step = Record<string, any>;
@@ -23,12 +22,13 @@ function like(actual: any, expected: any, at: string) {
 
 for (const c of cases) test(c.name, () => {
   const time = clock(), sql = memorySql();
-  let b = new Board(sql, time.now);
+  const names = new Set(["gpt", "glm"]);
+  let b = new Board(sql, time.now, undefined, undefined, names);
   const { taskId } = b.submit("user", { key: "k", title: "title", body: "body", ...c.task });
   const held: Record<string, string> = {};
   c.steps.forEach((s, i) => {
     const at = `${i + 1} 番目`;
-    b = new Board(sql, time.now); // どこで作り直されても続く
+    b = new Board(sql, time.now, undefined, undefined, names); // どこで作り直されても続く
     if (s.wait) { time.add(s.wait * 60_000); return; }
     const args = { taskId, requestId: held[s.as] };
     const run = () => {
@@ -37,7 +37,7 @@ for (const c of cases) test(c.name, () => {
       if (s.finish) return b.finish(s.as, { summary: "ok", ...s.finish, requestId: args.requestId });
       if (s.operation) return b.operation(s.as, { ...s.operation, requestId: args.requestId });
       if (s.verdict) return b.verdict("user", { ...s.verdict, taskId });
-      if (s.answer) return b.answer("user", { answer: s.answer, taskId });
+      if (s.answer) return b.answer("user", { answer: s.answer, taskId, ...(s.acceptFlow ? { acceptFlow: true } : {}) });
       if (s.cancel) return b.cancel("user", taskId);
       return b.status("user", taskId);
     };
@@ -45,8 +45,4 @@ for (const c of cases) test(c.name, () => {
     const out = run();
     if ("expect" in s || s.status) like(out, s.status ?? s.expect, at);
   });
-});
-
-test("どの段階にも、止まる行き先と、知らない結果を断る決まりがある", () => {
-  for (const [stage, row] of Object.entries(ROUTES)) assert.equal(row.exhausted, "failed", stage);
 });

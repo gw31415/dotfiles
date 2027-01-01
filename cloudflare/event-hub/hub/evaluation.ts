@@ -1,4 +1,5 @@
 import type { SqlLike } from "./context.ts"
+import { RETRY } from "./flow.ts"
 
 const WEEK=7*86400000
 
@@ -22,10 +23,10 @@ export class Evaluation {
     this.sql.exec("INSERT INTO harness_runs(rid,task,agent,model,capability,role,started) VALUES (?,?,?,?,?,?,?)",
       rid,task,agent,label,cap,review?"review":"work",now)
   }
-  /** outcome は flow.ts の結果の名前。作業を最後まで出したものは done にまとめる。 */
+  /** 段階を最後まで出したものは、結果の名前によらず done にまとめる。 */
   end(rid:string,outcome:string,now:number) {
-    const kind=["ready","candidate","submitted","accepted","passed","wrong_output"].includes(outcome)?"done"
-      :outcome==="timeout"?"failed":outcome==="limited"?"interrupted":outcome
+    const kind=outcome==="timeout"?"failed":outcome==="limited"?"interrupted"
+      :[...RETRY,"missing_input"].includes(outcome)?outcome:"done"
     this.sql.exec("UPDATE harness_runs SET ended=?,outcome=? WHERE rid=? AND ended IS NULL",now,kind,rid)
   }
   /** 別の担当か出し手が確かめた合否。その成果を出した試行に付ける。 */

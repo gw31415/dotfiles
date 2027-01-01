@@ -1,4 +1,5 @@
 // 依頼の途中の記録。会話ではなく、次の担当の行動を変える事実だけを置く。
+import type { Flow } from "./flow.ts";
 import type { JsonSchema } from "./schema.ts";
 
 export interface Check { id: string; text: string }
@@ -16,8 +17,13 @@ export interface Progress {
   next?: string;
   question?: string;
   answers: { question: string; answer: string }[];
+  /** 合流した枝の結果。 */
+  branches: Record<string, BranchResult>;
+  /** 担当が出した、残りの流れの案 (出し手が認めたら差し替わる)。 */
+  proposal?: { flow: Flow; reason: string };
 }
-export const empty = (): Progress => ({ claimed: {}, verified: {}, artifacts: [], decisions: [], ruledOut: [], answers: [] });
+export interface BranchResult { agent: string | null; findings?: string; artifacts?: Artifact[]; failed?: string }
+export const empty = (): Progress => ({ claimed: {}, verified: {}, artifacts: [], decisions: [], ruledOut: [], answers: [], branches: {} });
 
 const text = (maxLength: number, description?: string): JsonSchema => ({ type: "string", minLength: 1, maxLength, ...(description ? { description } : {}) });
 const list = (description: string): JsonSchema => ({ type: "array", maxItems: 10, items: text(300), description });

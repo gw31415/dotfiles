@@ -2,7 +2,7 @@
 
 担当・合格条件・途中の記録・差し戻し・次の担当は、イベントハブの共通の受付 1 か所に置く ([event-hub](../cloudflare/event-hub/README.md#作業の依頼))。調整用のブランチや手書きの引き継ぎ宣言は作らない。
 
-- 渡す側は `tasks_submit` に、目的・対象・守ることを body に、受け取る人から見た結果を checks に分けて書く。実装の前に調べるべきものは `investigate: true` を付ける。分かったことは findings として次の担当に渡る。
+- 渡す側は `tasks_submit` に、目的・対象・守ることを body に、受け取る人から見た結果を checks に分けて書く。流れの選び方は `agent-harness` スキル。分かったことは findings として次の担当に渡る。
 - 担当は `tasks_claim` で取り、条件を確かめるたび、方針を決めるたびに `tasks_renew` で記録する。続けられなくなったら `handoff` で返す。次の担当は progress・history・artifacts から始める。
 - 渡した側は `tasks_status` を読み、`review` なら実物を確かめて `tasks_verdict`、`asking` なら `tasks_answer` を返す。自分で確かめるまで完了と言わない。
 - 会話の中で終わる作業は登録しない。

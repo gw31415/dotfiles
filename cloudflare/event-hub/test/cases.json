@@ -196,5 +196,118 @@
       { "as": "a", "finish": { "result": "done" }, "expect": { "accepted": false } },
       { "as": "b", "claim": ["general"], "expect": null }
     ]
+  },
+  {
+    "name": "2 本の枝が同時に調べ、両方そろってから 1 人が突き合わせる。枝は互いの結果を見ない",
+    "seen": "分けて調べた結果を 1 か所で突き合わせる段階が無かった (2027-01-01)",
+    "task": { "template": "compare", "checks": [{ "id": "ok", "text": "t" }] },
+    "steps": [
+      { "status": { "state": "working", "stage": "look", "running": [{ "branch": "gpt", "state": "waiting" }, { "branch": "glm", "state": "waiting" }] } },
+      { "as": "gpt", "claim": ["general", "gpt"], "expect": { "stage": "gpt", "kind": "investigate", "goals": [{ "id": "ok" }] } },
+      { "as": "glm", "claim": ["general", "glm"], "expect": { "stage": "glm", "kind": "investigate" } },
+      { "as": "gpt", "finish": { "result": "done", "findings": "A が速い" }, "expect": { "accepted": true, "state": "done" } },
+      { "as": "gpt", "claim": ["general", "gpt"], "expect": null },
+      { "as": "glm", "renew": { "next": "B を測る" }, "expect": { "renewed": true } },
+      { "wait": 6 },
+      { "as": "glm", "claim": ["general", "glm"], "expect": { "stage": "glm", "progress": { "next": "B を測る" }, "history": [{ "outcome": "expired" }] } },
+      { "as": "glm", "finish": { "result": "done", "findings": "B が速い" }, "expect": { "accepted": true } },
+      { "status": { "state": "waiting", "stage": "merge", "branches": { "gpt": { "agent": "gpt", "findings": "A が速い" }, "glm": { "agent": "glm", "findings": "B が速い" } } } },
+      { "as": "c", "claim": ["general"], "expect": { "kind": "merge", "outcomes": ["ready", "conflict"], "progress": { "branches": { "gpt": { "findings": "A が速い" }, "glm": { "findings": "B が速い" } } } } },
+      { "as": "c", "finish": { "result": "done", "outcome": "agree", "findings": "x" }, "throws": "unhandled transition: merge/agree" },
+      { "as": "c", "finish": { "result": "done", "outcome": "conflict", "findings": "大きさで逆になる" }, "expect": { "accepted": false, "missing": ["question"] } },
+      { "as": "c", "finish": { "result": "done", "outcome": "conflict", "findings": "大きさで逆になる", "question": "大小どちらで使う?" }, "expect": { "state": "asking" } },
+      { "answer": "小さいほう", "expect": { "state": "waiting", "stage": "merge" } },
+      { "as": "c", "claim": ["general"], "expect": { "progress": { "answers": [{ "answer": "小さいほう" }] } } },
+      { "as": "c", "finish": { "result": "done", "findings": "A にする" }, "expect": { "stage": "work" } },
+      { "as": "c", "claim": ["general"], "expect": { "kind": "work" } },
+      { "as": "c", "finish": { "result": "done", "checks": [{ "id": "ok", "ok": true, "evidence": "e" }] }, "expect": { "state": "review" } }
+    ]
+  },
+  {
+    "name": "要る枝が終われなければ残りを止めて終わり、無くてもよい枝は待たせない",
+    "seen": "終わらない合流を作らない",
+    "task": { "flow": { "start": "look", "stages": [
+      { "id": "look", "kind": "parallel", "branches": [{ "id": "one" }, { "id": "two", "capability": "glm" }, { "id": "extra", "capability": "x", "optional": true }], "next": [{ "on": "ready", "to": "join" }] },
+      { "id": "join", "kind": "merge", "next": [{ "on": "ready", "to": "done" }, { "on": "conflict", "to": "look" }] } ] }, "maxRepairs": 1 },
+    "steps": [
+      { "as": "x", "claim": ["x"], "expect": { "stage": "extra" } },
+      { "as": "x", "finish": { "result": "needs_input", "question": "どれ?" }, "expect": { "state": "asking" } },
+      { "status": { "state": "asking", "question": "extra: どれ?" } },
+      { "answer": "どれでも", "expect": { "state": "working" } },
+      { "as": "x", "claim": ["x"], "expect": {} },
+      { "as": "x", "finish": { "result": "failed" }, "expect": {} },
+      { "as": "y", "claim": ["x"], "expect": {} },
+      { "as": "y", "finish": { "result": "failed" }, "expect": {} },
+      { "as": "z", "claim": ["x"], "expect": {} },
+      { "as": "z", "finish": { "result": "failed" }, "expect": { "state": "failed" } },
+      { "status": { "state": "working" } },
+      { "as": "a", "claim": ["general"], "expect": { "stage": "one" } },
+      { "as": "a", "finish": { "result": "done", "findings": "1" }, "expect": {} },
+      { "as": "glm", "claim": ["glm"], "expect": { "stage": "two" } },
+      { "as": "glm", "finish": { "result": "done", "findings": "2" }, "expect": {} },
+      { "as": "a", "claim": ["general"], "expect": { "kind": "merge", "progress": { "branches": { "extra": { "failed": "attempts" } } } } },
+      { "as": "a", "finish": { "result": "done", "outcome": "conflict", "findings": "1 と 2 が食い違う。測り直す" }, "expect": { "state": "parallel" } },
+      { "as": "a", "claim": ["general"], "expect": { "stage": "one", "progress": { "findings": "1 と 2 が食い違う。測り直す" } } },
+      { "as": "glm", "claim": ["glm"], "expect": {} },
+      { "as": "a", "finish": { "result": "failed" }, "expect": {} },
+      { "as": "b", "claim": ["general"], "expect": {} },
+      { "as": "b", "finish": { "result": "failed" }, "expect": {} },
+      { "as": "c", "claim": ["general"], "expect": {} },
+      { "as": "c", "finish": { "result": "failed" }, "expect": { "state": "failed" } },
+      { "status": { "state": "failed", "data": { "stopped": "attempts" } } },
+      { "as": "glm", "renew": {}, "expect": { "renewed": false } }
+    ]
+  },
+  {
+    "name": "枝を分けても、時間と取得の上限は依頼全体で数える",
+    "seen": "枝を増やして上限を越えさせない",
+    "task": { "template": "compare", "minutes": 8 },
+    "steps": [
+      { "as": "gpt", "claim": ["gpt"], "expect": { "minutesLeft": 8 } },
+      { "as": "glm", "claim": ["glm"], "expect": { "minutesLeft": 8 } },
+      { "wait": 3 },
+      { "as": "gpt", "renew": {}, "expect": { "renewed": true, "minutesLeft": 2 } },
+      { "as": "glm", "finish": { "result": "done", "findings": "f" }, "expect": { "accepted": true } },
+      { "wait": 3 },
+      { "status": { "state": "failed", "data": { "stopped": "minutes" } } }
+    ]
+  },
+  {
+    "name": "違った条件ごとに戻る先を変えられ、直しを使い切ったら決めた逃げ道に進む",
+    "seen": "失敗ごとに戻る先を決める (記事)",
+    "task": { "maxRepairs": 1, "checks": [{ "id": "facts", "text": "f" }, { "id": "tone", "text": "t" }], "flow": { "start": "draft", "stages": [
+      { "id": "draft", "kind": "work", "next": [{ "on": "ready", "to": "read" }] },
+      { "id": "read", "kind": "verify", "next": [{ "on": "passed", "to": "done" }, { "on": "wrong", "to": "draft" }, { "on": "wrong:tone", "to": "polish" }, { "on": "stuck", "to": "owner" }] },
+      { "id": "polish", "kind": "work", "checks": ["tone"], "next": [{ "on": "ready", "to": "read" }] },
+      { "id": "owner", "kind": "review", "next": [{ "on": "passed", "to": "done" }, { "on": "wrong", "to": "failed" }] } ] } },
+    "steps": [
+      { "as": "a", "claim": ["general"], "expect": { "stage": "draft", "checks": [{ "id": "facts" }, { "id": "tone" }] } },
+      { "as": "a", "finish": { "result": "done", "checks": [{ "id": "facts", "ok": true, "evidence": "e" }, { "id": "tone", "ok": true, "evidence": "e" }] }, "expect": { "stage": "read" } },
+      { "as": "b", "claim": ["general"], "expect": { "kind": "verify" } },
+      { "as": "b", "finish": { "result": "done", "checks": [{ "id": "facts", "ok": true, "evidence": "e" }, { "id": "tone", "ok": false, "evidence": "堅い" }] }, "expect": { "stage": "polish" } },
+      { "as": "b", "claim": ["general"], "expect": { "stage": "polish", "checks": [{ "id": "tone" }], "goals": [{}, {}], "progress": { "verified": { "tone": { "evidence": "堅い" } } } } },
+      { "as": "b", "finish": { "result": "done", "checks": [{ "id": "tone", "ok": true, "evidence": "e" }] }, "expect": { "stage": "read" } },
+      { "as": "a", "claim": ["general"], "expect": null },
+      { "as": "c", "claim": ["general"], "expect": {} },
+      { "as": "c", "finish": { "result": "done", "checks": [{ "id": "facts", "ok": false, "evidence": "年が違う" }] }, "expect": { "state": "review", "stage": "owner" } },
+      { "verdict": { "checks": [{ "id": "facts", "ok": true, "evidence": "合っている" }, { "id": "tone", "ok": true, "evidence": "e" }] }, "expect": { "state": "done" } }
+    ]
+  },
+  {
+    "name": "担当は流れの案を出せるが、出し手が認めるまで変わらない。悪い案は担当に返る",
+    "seen": "調べたら別の段階が要ると分かる",
+    "task": { "checks": [{ "id": "ok", "text": "t" }] },
+    "steps": [
+      { "as": "a", "claim": ["general"], "expect": {} },
+      { "as": "a", "finish": { "result": "needs_input", "question": "先に比べたい", "flow": { "start": "fix", "stages": [{ "id": "fix", "kind": "work", "next": [{ "on": "ready", "to": "done" }] }] } }, "throws": "確かめないまま done に着く道がある" },
+      { "as": "a", "finish": { "result": "needs_input", "question": "2 通りを比べてから直したい", "findings": "候補は 2 つ", "flow": { "start": "both", "stages": [
+        { "id": "both", "kind": "parallel", "branches": [{ "id": "x" }, { "id": "y" }], "next": [{ "on": "ready", "to": "pick" }] },
+        { "id": "pick", "kind": "merge", "next": [{ "on": "ready", "to": "work" }] },
+        { "id": "work", "kind": "work", "next": [{ "on": "ready", "to": "check" }] },
+        { "id": "check", "kind": "review", "next": [{ "on": "passed", "to": "done" }, { "on": "wrong", "to": "work" }] } ] } }, "expect": { "state": "asking" } },
+      { "status": { "state": "asking", "stage": "work", "proposal": { "reason": "2 通りを比べてから直したい" } } },
+      { "answer": "それで", "acceptFlow": true, "expect": { "state": "working", "stage": "both", "findings": "候補は 2 つ" } },
+      { "as": "a", "claim": ["general"], "expect": { "stage": "x", "progress": { "findings": "候補は 2 つ" } } }
+    ]
   }
 ]

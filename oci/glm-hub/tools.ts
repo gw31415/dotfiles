@@ -4,6 +4,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { flowSchema } from "../../cloudflare/event-hub/hub/flow.ts";
 import type { Config, Task } from "./lib.ts";
 import { Run, type Saved } from "./notes.ts";
 import { branchOf, prepare, recentRepos } from "./place.ts";
@@ -18,7 +19,7 @@ export const opener = (cfg: Config, task: Task, run: Run) => async (repo: string
   await run.addPlace(place);
   return place.dir;
 };
-export const saver = (task: Task, run: Run) => (add: Saved) => run.save(add, task.checks ?? []);
+export const saver = (task: Task, run: Run) => (add: Saved) => run.save(add, task.checks ?? [], task.outcomes);
 
 const Text = (maxLength: number, description?: string) => Type.String({ minLength: 1, maxLength, ...(description ? { description } : {}) });
 const List = (description: string) => Type.Optional(Type.Array(Text(300), { maxItems: 10, description }));
@@ -34,6 +35,7 @@ export function toolsFor({ open, save, recent, watch }: {
         decisions: List("決めたこと (足していく)"), ruledOut: List("試して違うと分かったこと (足していく)"),
         findings: Type.Optional(Text(2000, "調べて分かったこと (置き換える)")), next: Type.Optional(Text(500, "次の一手 1 つ (置き換える)")),
         question: Type.Optional(Text(500, "本文と実物から決まらず、依頼した側に聞くこと 1 つ。書いたら作業を終える")),
+        outcome: Type.Optional(Text(40, "この段階の結果。ready 以外で終えるときだけ")), flow: Type.Optional(Type.Unsafe(flowSchema as object)),
       }), run: async (p: any) => save(p) }] : []),
     ...(recent ? [{ name: "recent_repositories", description: "直近 hours 時間に push のあった Ama のリポジトリ (非公開を含む。フォークと archived は除く) の一覧。contributors はコミットした人の GitHub のログイン (null は取れなかった)。",
       parameters: Type.Object({ hours: Type.Number() }), run: async (p: any) => recent(p.hours) }] : []),

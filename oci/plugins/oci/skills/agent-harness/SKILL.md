@@ -13,13 +13,23 @@ description: 複数エージェントで並行編集、引き継ぎ、確認待�
 
 ## 作業を別のエージェントに渡す・引き継ぐ
 
-イベントハブの共通の受付 (Amas MCP の `event-hub_tasks_*`) を使う。段階・上限・差し戻しはハブが守るので、自分で見回りや再試行を組まない。
+イベントハブの共通の受付 (Amas MCP の `event-hub_tasks_*`) を使う。上限・差し戻し・再開はハブが守るので、自分で見回りや再試行を組まない。
+
+Ama は普通の言葉で頼むだけ。流れ・条件・担当は用件を読んで自分で決め、書き方や段階の名前を質問や報告に出さない。Ama に聞くのは、目的や好みなど Ama にしか決められないことだけ。
+
+| 用件 | 出し方 |
+| --- | --- |
+| 直す所が分かっている小さな作業、文章 | そのまま `tasks_submit` |
+| 原因や方法の分からない不具合 | `investigate: true` |
+| 見方が分かれる調査、比べて選ぶもの | `template: "compare"` (GPT と GLM が別々に調べ、1 人が突き合わせる) |
+| 感想、1 問 1 答 | checks を付けない |
+| 失敗ごとに戻り先や担当を変えたい、枝を増やしたい | `flow` を組む。迷ったらひな形にする |
 
 1. `tasks_submit`: key (同じ用件なら同じ値)・title・body (目的・対象・守ること)。`capability` は `gpt`・`glm`、OCI の Git 作業なら `oci-git`、誰でもよければ省く。
-2. `checks` に合格条件を 1〜5 個。「テストが通る」ではなく、受け取る人から見た結果と確かめ方を書く。条件を付けられない相談だけ省く。
-3. 誰が確かめるか: 自分で見るなら `verify: "submitter"` (既定)、別の担当に見せるなら `"other"` と `verifyCapability` (`capability` が `gpt` なら `oci-git` など)。作業した担当は自分の成果を確かめられない。
-4. 原因が分からない・広い変更は `investigate: true`。送信・公開・作成を含む作業は body に `tasks_operation` を使うよう書く。
-5. `tasks_status` を `waitSeconds: 25` で読む。`review` は成果物 (artifacts の repo・commit) を実物で確かめて `tasks_verdict`、`asking` は `tasks_answer`。待つ上限は自分で決め、切れたら `tasks_cancel`。
+2. `checks` に合格条件を 1〜5 個。「テストが通る」ではなく、受け取る人から見た結果と確かめ方を書く。
+3. 誰が確かめるか: 自分で見るなら省く、別の担当に見せるなら `verify: "other"` と `verifyCapability` (`capability` が `gpt` なら `oci-git` など)。
+4. 断られたら、返事に書いてある所を直して出し直す。送信・公開・作成を含む作業は body に `tasks_operation` を使うよう書く。
+5. `tasks_status` を `waitSeconds: 25` で読む。`review` は成果物 (artifacts の repo・commit) を実物で確かめて `tasks_verdict`。`asking` は、自分や資料で決められるなら `tasks_answer`、そうでなければ Ama に普通の言葉で聞いてから答える。`proposal` (流れの案) があり、もっともなら `acceptFlow: true`。待つ上限は自分で決め、切れたら `tasks_cancel`。
 6. 確かめて違っていたら、ok: false と再現のしかたを返す。新しい依頼を出し直さない。条件の不足に気づいたら、次の依頼の checks に足す。
 
 取った側は、条件を確かめるたびに `tasks_renew` で記録し、期限までに終わらなければ `handoff` で返す。契約の全部は dotfiles の `~/.config/mise/cloudflare/event-hub/README.md` の「作業の依頼」。

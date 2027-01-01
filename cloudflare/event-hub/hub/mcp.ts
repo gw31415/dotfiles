@@ -2,6 +2,8 @@
 // 旧来の initialize と 2026-07-28 の server/discover の両方に答え、Events の拡張を名乗る。
 import { categories } from "./category.ts";
 import { ERR, RpcError, type Hub } from "./core.ts";
+import { MAX_MINUTES, MAX_REPAIRS } from "./caps.ts";
+import { flowSchema, TEMPLATES } from "./flow.ts";
 import { CHECK_ID, evidenceSchema, progressProperties } from "./progress.ts";
 import { validate, type JsonSchema } from "./schema.ts";
 
@@ -29,7 +31,10 @@ const TASKS: Record<string, Tool> = {
   tasks_submit: {
     submit: true, required: ["key", "title", "body"],
     description: "作業を 1 件登録する。同じ key と内容なら同じ受付を返す。capability で担当を絞る (gpt・glm、OCI の Git 作業なら oci-git、既定 general)。" +
-      "checks (合格条件) を付けると、全部の証拠がそろうまで終わりにならない。確かめるのは出し手 (submitter、既定。tasks_verdict)・別の担当 (other)・なし (none)。違った条件だけ作業に戻る。",
+      "流れは用件を読んで自分で選び、依頼した人には聞かない: 直す所が分かっている小さな作業と文章は、そのまま (作る → 確かめる)。原因や方法が分からない不具合は investigate: true。" +
+      "見方が分かれる調査や比べて選ぶものは template: compare (GPT と GLM が別々に調べ、1 人が突き合わせてから仕上げる)。" +
+      "段階ごとに担当か戻り先を変えるときだけ flow を組む。checks (合格条件) は、受け取る人から見た結果を自分で書く。感想や 1 問 1 答だけは付けない。" +
+      "確かめるのは出し手 (submitter、既定。tasks_verdict)・別の担当 (other)・なし (none)。違った条件だけ作業に戻る。断られたら、返事に書いてある所を直して出し直す。",
     properties: {
       key: text(160), title: text(80), body: text(4000, "目的・対象・守ること。合格条件は checks に分ける"), capability: text(80),
       category: { type: "string", enum: categories, description: "集計用の種別。担当の選択には使わない" },
@@ -38,13 +43,15 @@ const TASKS: Record<string, Tool> = {
       verify: { type: "string", enum: ["submitter", "other", "none"] },
       verifyCapability: text(80, "verify が other のとき、確かめる担当の capability。capability が gpt や glm なら別のもの (oci-git など) を必ず指定"),
       investigate: { type: "boolean", description: "true なら、変更を残さず調べるだけの段階から始め、分かったことを作業の担当に渡す" },
-      maxRepairs: { type: "integer", minimum: 0, maximum: 5, description: "確認で違ったときに作業へ戻す回数。既定 2" },
-      minutes: { type: "integer", minimum: 1, maximum: 1440, description: "担当の作業時間の合計の上限。既定 360" },
+      template: { type: "string", enum: TEMPLATES, description: "standard (既定) か compare" },
+      flow: flowSchema,
+      maxRepairs: { type: "integer", minimum: 0, maximum: MAX_REPAIRS, description: "確認で違ったときなど、前の段階に戻す回数。既定 2" },
+      minutes: { type: "integer", minimum: 1, maximum: MAX_MINUTES, description: "担当の作業時間の合計の上限 (枝も合わせて)。既定 360" },
     },
   },
   tasks_status: {
     submit: true, readOnly: true, required: ["taskId"],
-    description: "依頼の状態・残りの条件・途中の記録・履歴を読む。state は waiting・working・review (tasks_verdict 待ち)・asking (question に tasks_answer で答える)・done・failed・cancelled。" +
+    description: "依頼の状態・残りの条件・途中の記録・履歴を読む。state は waiting・working・review (tasks_verdict 待ち)・asking (question に tasks_answer で答える。proposal があれば流れの案)・done・failed・cancelled。" +
       `waitSeconds (最長 ${MAX_WAIT_S}) を付けると、状態か段階が変わるまで待つ。いつまで待つかは呼ぶ側が決める。`,
     properties: { taskId, waitSeconds: { type: "integer", minimum: 0, maximum: MAX_WAIT_S } },
   },
@@ -56,10 +63,11 @@ const TASKS: Record<string, Tool> = {
     description: "review の依頼を自分で確かめた結果。全部 ok なら done、1 つでも違えば、その条件と evidence を付けて作業に戻る。",
     properties: { taskId, checks: evidenceSchema, note: text(600) },
   },
-  tasks_answer: { submit: true, required: ["taskId", "answer"], description: "asking の依頼の question に答える。聞いた段階から続く。", properties: { taskId, answer: text(2000) } },
+  tasks_answer: { submit: true, required: ["taskId", "answer"], description: "asking の依頼の question に答える。聞いた段階から続く。自分や資料で決められることは自分で答え、目的や好みだけを依頼した人に普通の言葉で聞く。",
+    properties: { taskId, answer: text(2000), acceptFlow: { type: "boolean", description: "proposal の流れに差し替えて、その最初の段階から続ける。済んだ記録は残る" } } },
   tasks_claim: {
     required: [],
-    description: "空きがある場合だけ、できる作業を 1 件取得。stage は investigate (変更せず調べて findings を残す)・work・verify (progress.artifacts の成果物を変更せず、checks を実際に確かめる)。" +
+    description: "空きがある場合だけ、できる作業を 1 件取得。kind は investigate (変更せず調べて findings を残す)・merge (progress.branches の全部の結果を突き合わせて findings に残す)・work・verify (progress.artifacts の成果物を変更せず、checks を実際に確かめる)。do があればその段階ですること。" +
       "progress と history があれば続きから始め、同じ失敗を繰り返さない。5 分以内ごとに tasks_renew、最後に tasks_finish。通知 cursor・自動化実行 UUID は明示されている場合のみ添える。",
     properties: { triggerCursor: { type: "string", pattern: "^[1-9][0-9]{0,18}$", maxLength: 19 }, runId: text(36), model: text(100), capabilities: ids("できること。既定 general") },
   },
@@ -70,9 +78,11 @@ const TASKS: Record<string, Tool> = {
   tasks_finish: {
     required: ["requestId", "result", "summary"],
     description: "取得した作業を終える。done は条件がそろったとき (足りなければ missing を返し、まだ終わらない)、handoff は途中で次に渡す、needs_input は出し手に question を聞く、failed はできなかった。" +
-      "verify の段階では、確かめ終えたら違った条件があっても done にし、checks の ok で示す。",
+      "verify の段階では、確かめ終えたら違った条件があっても done にし、checks の ok で示す。" +
+      "outcomes があれば、ready 以外の結果は outcome に名前を書く。調べたら別の段階が要ると分かったら、needs_input と一緒に flow (start は次にする段階) を出して提案する。",
     properties: {
       requestId, result: { type: "string", enum: ["done", "handoff", "needs_input", "failed"] }, summary: text(4000), question: text(1000),
+      outcome: text(40, "done のときの結果。claim の outcomes から選ぶ。省くと ready"), flow: flowSchema,
       reason: { type: "string", enum: ["limit", "timeout", "interrupted", "error"] }, resetAt: { type: "string", format: "date-time" },
       repo: text(140), branch: text(200), commits: { type: "integer", minimum: 0 }, ...progressProperties,
     },

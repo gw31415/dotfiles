@@ -26,8 +26,8 @@ const codex = async (cfg: Config, { task, dir, prompt, signal, timeoutMs }: Para
   const temp = await mkdtemp(TEMP), answer = temp + "/answer";
   const timeout = AbortSignal.timeout(timeoutMs);
   // 道具のプロセスに要る分だけを渡す (本文は渡さない)。
-  const { taskId, requestId, stage, checks, progress } = task;
-  const options = JSON.stringify({ cfg, task: { taskId, requestId, stage, checks, progress: { artifacts: progress?.artifacts } } });
+  const { taskId, requestId, stage, kind, checks, outcomes, progress } = task;
+  const options = JSON.stringify({ cfg, task: { taskId, requestId, stage, kind, checks, outcomes, progress: { artifacts: progress?.artifacts } } });
   try {
     const limits = permissions(await hidden(homedir()));
     let error: string | undefined;

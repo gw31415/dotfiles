@@ -168,3 +168,24 @@ test("前の形の表で作業中・待ちの依頼を失わずに引き継ぐ",
  assert.equal(b.status("u","task_w").data!.summary,"ok")
  assert.equal(b.claim("gpt",["gpt"])!.taskId,"task_q")
 })
+test("流れの入る前の形で、確認待ち・確認中の依頼を引き継ぐ",()=>{
+ const c=clock(),sql=memorySql(),checks=[{id:"ok",text:"t"}],yes=[{id:"ok",ok:true,evidence:"e"}]
+ let b=new Board(sql,c.now)
+ const r=b.submit("u",{...input,checks}), v=b.submit("u",{...input,key:"v",checks,verify:"other"})
+ for(const _ of [r,v]){const t=b.claim("a",["general"])!;b.finish("a",{requestId:t.requestId,result:"done",summary:"s",checks:yes})}
+ // 前の版は、出し手の確認を work のまま、避ける担当を名前 1 つで持っていた。
+ sql.exec("UPDATE task_board SET stage='work',makers='{}' WHERE id=?",r.taskId)
+ sql.exec("UPDATE task_board SET avoid='a',makers='{}' WHERE id=?",v.taskId)
+ b=new Board(sql,c.now)
+ assert.equal(b.verdict("u",{taskId:r.taskId,checks:yes}).state,"done")
+ assert.equal(b.claim("a",["general"]),null)
+ const t=b.claim("b",["general"])!
+ assert(b.finish("b",{requestId:t.requestId,result:"done",summary:"s",checks:yes}).accepted)
+ assert.equal(b.status("u",v.taskId).state,"done")
+})
+test("1 つの担当しか取れない確認は、登録で直し方を返して断る",()=>{
+ const b=new Board(memorySql(),clock().now,undefined,undefined,new Set(["gpt","glm"])),checks=[{id:"ok",text:"t"}]
+ assert.throws(()=>b.submit("u",{...input,capability:"gpt",checks,verify:"other"}),/verify: gpt が自分の成果を確かめる形になる。capability に別の担当/)
+ assert.equal(b.submit("u",{...input,capability:"gpt",checks,verify:"other",verifyCapability:"glm"}).state,"waiting")
+ assert.throws(()=>b.submit("u",{...input,key:"x",checks,verify:"other",flow:{start:"a",stages:[]}}),/flow を書くときは verify を省く/)
+})

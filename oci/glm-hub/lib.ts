@@ -70,8 +70,10 @@ export interface Notes {
 }
 export interface Task {
   taskId: string; requestId: string; title: string; body: string;
-  stage: "investigate" | "work" | "verify";
-  checks?: { id: string; text: string }[];
+  /** 流れの中での名前と、することの種類。 */
+  stage: string; kind: "investigate" | "merge" | "work" | "verify";
+  /** この段階ですること、証拠を出す条件、依頼全体の目標、選べる結果。 */
+  do?: string; checks?: { id: string; text: string }[]; goals?: { id: string; text: string }[]; outcomes?: string[];
   /** 前の担当までの記録と履歴。 */
   progress?: { artifacts?: Artifact[]; [key: string]: unknown };
   history?: unknown[];
@@ -80,7 +82,7 @@ export interface Task {
 }
 export interface Result extends Notes {
   requestId: string; result: "done" | "handoff" | "needs_input" | "failed";
-  reason?: "limit" | "timeout" | "interrupted" | "error"; resetAt?: string; question?: string;
+  reason?: "limit" | "timeout" | "interrupted" | "error"; resetAt?: string; question?: string; outcome?: string; flow?: unknown;
   summary: string; repo?: string; branch?: string; commits?: number; diffstat?: string; artifacts?: Artifact[]; finishedAt: string;
 }
 
@@ -95,10 +97,14 @@ export function toTask(data: unknown, now: Date): Task | null {
   if (typeof d.requestId !== "string" || !/^req_[0-9a-f]{48}$/.test(d.requestId)) return null;
   if (typeof d.taskId !== "string" || !/^task_[0-9a-f]{32}$/.test(d.taskId)) return null;
   if (typeof d.title !== "string" || !d.title || typeof d.body !== "string" || !d.body) return null;
-  if (d.stage !== "investigate" && d.stage !== "work" && d.stage !== "verify") return null;
+  if (typeof d.stage !== "string" || !/^[a-z][a-z0-9_-]{0,39}$/.test(d.stage)) return null;
+  if (d.kind !== "investigate" && d.kind !== "merge" && d.kind !== "work" && d.kind !== "verify") return null;
   return {
-    taskId: d.taskId, requestId: d.requestId, title: d.title, body: d.body, stage: d.stage,
+    taskId: d.taskId, requestId: d.requestId, title: d.title, body: d.body, stage: d.stage, kind: d.kind,
+    ...(typeof d.do === "string" ? { do: d.do } : {}),
     ...(Array.isArray(d.checks) ? { checks: d.checks as Task["checks"] & object } : {}),
+    ...(Array.isArray(d.goals) ? { goals: d.goals as Task["goals"] & object } : {}),
+    ...(Array.isArray(d.outcomes) ? { outcomes: d.outcomes as string[] } : {}),
     ...(d.progress ? { progress: d.progress as Task["progress"] & object } : {}),
     ...(Array.isArray(d.history) ? { history: d.history } : {}),
     minutesLeft: typeof d.minutesLeft === "number" ? d.minutesLeft : TASK_TIMEOUT_MS / 60_000,

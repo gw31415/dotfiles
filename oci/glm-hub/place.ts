@@ -20,7 +20,7 @@ const ok = (p: Promise<unknown>) => p.then(() => true, () => false);
 
 const REPO = /^[A-Za-z0-9_.-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/;
 export const branchOf = (cfg: Config, taskId: string) => `${cfg.target}/${taskId.slice(5, 13)}`;
-export const folderOf = (cfg: Config, t: Task) => path.join(cfg.workDir, t.stage === "work" ? t.taskId : `${t.taskId}-${t.stage}`);
+export const folderOf = (cfg: Config, t: Task) => path.join(cfg.workDir, t.kind === "work" ? t.taskId : `${t.taskId}-${t.stage}`);
 
 export async function prepare(cfg: Config, t: Task, repo: string): Promise<Place> {
   if (!REPO.test(repo) || repo.includes("..") || repo.split("/").some((x) => x === "." || x.startsWith("-"))) throw new Error("invalid repo");
@@ -36,7 +36,7 @@ export async function prepare(cfg: Config, t: Task, repo: string): Promise<Place
   const made = t.progress?.artifacts?.find((a) => a.repo === repo)?.commit;
   const have = (commit: string) => ok(git(repoDir, "cat-file", "-e", commit + "^{commit}"));
   if (made && !await have(made)) await ok(git(repoDir, "fetch", "--quiet", "origin", made));
-  if (t.stage !== "work") {
+  if (t.kind !== "work") {
     if (made && !await have(made)) throw new Error(`成果物のコミット ${made} が見つからない`);
     if (existsSync(dir)) await git(repoDir, "worktree", "remove", "--force", dir);
     await git(repoDir, "worktree", "add", "--quiet", "--detach", dir, made ?? "origin/HEAD");

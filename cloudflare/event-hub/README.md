@@ -49,37 +49,64 @@ data は種類ごとの payloadSchema に合うものだけを受け付け、自
  "verify": "other", "verifyCapability": "oci-git"}
 ```
 
-### 段階と行き先
+### 流れ
 
-行き先は `hub/flow.ts` の表にあるものだけ。表に無い組み合わせは `unhandled transition` で断る (思わぬ結果を完了とみなさない)。
+依頼は、段階と、結果ごとの行き先の組 (流れ) に沿って進む。決めるのは頼まれたエージェントで、依頼した人に書き方を聞かない。
+流れに無い結果は `unhandled transition` で断る (思わぬ結果を完了とみなさない)。
 
-| 段階 | 誰が | 終わり方 → 次 |
+たいていはひな形で足りる。
+
+| 用件 | 書き方 |
+| --- | --- |
+| 直す所が分かっている小さな作業、文章 | そのまま: 作る → 確かめる → 完了 |
+| 原因や方法の分からない不具合 | `investigate: true`: 調べる → 作る → 確かめる |
+| 見方が分かれる調査、比べて選ぶもの | `template: "compare"`: GPT と GLM が別々に調べる → 1 人が突き合わせる → 仕上げる → 確かめる |
+| 感想、1 問 1 答 | checks を付けない: 1 回で完了 |
+
+確かめるのは `verify` で選ぶ: 出し手 (`submitter`、既定)・別の担当 (`other`)・なし (`none`)。
+
+`flow` を自分で組むのは、ひな形では戻り先や担当を表せないときだけ。例: 事実の誤りは書き直し、口調だけなら手直しに戻す。
+画面は GPT、翻訳は GLM と作る担当を分ける。調べる枝を 3 本以上にする。
+
+| 段階の種類 (`kind`) | 誰が・何を | 書く行き先 (`next`) |
 | --- | --- | --- |
-| `investigate` (`investigate: true` のときだけ) | 担当。変更を残さない | findings を書いて done → `work` |
-| `work` | 担当 | 全条件の証拠がそろって done → `verify` (other)・`review` (submitter)・`done` (none か、条件なし) |
-| `verify` | 作業していない別の担当。成果物を変えない | 全条件 ok → `done`、1 つでも違えば → `work` |
-| `review` | 出し手の `tasks_verdict` | 同上 |
-| `asking` | 出し手の `tasks_answer` | 聞いた段階に戻る |
+| `investigate` | 担当。変更を残さず、findings を出す | `ready` |
+| `work` | 担当。成果物を作り、受け持つ条件の証拠を出す | `ready` |
+| `verify` | 作っていない別の担当が、条件を自分で確かめる | `passed`・`wrong` |
+| `review` | 出し手が `tasks_verdict` で確かめる | `passed`・`wrong` |
+| `parallel` | 枝を同時に調べさせる。枝は調べるだけで、互いの結果は見えない | `ready` (必ず `merge` へ) |
+| `merge` | 担当 1 人が、全部の枝の結果を突き合わせる | `ready` |
 
-handoff・failed・timeout・interrupted・limited・expired は、同じ段階の次の担当に渡す。
+- investigate・work・merge には、自分で決めた結果 (`conflict` など) と行き先を足せる。`asking` に行くと出し手に聞く。
+- `wrong:<条件>` は、違ったのがその条件だけのときの行き先。`stuck` は、段階の中で回数を使い切ったときの逃げ道 (無ければ failed)。
+- 枝の `optional` は、失敗しても合流を待たせない。要る枝が終われなければ、残りの枝を止める。
+- handoff・failed・timeout・interrupted・limited・expired は書かない。いつも同じ段階の次の担当に渡る。
+
+登録のときに全部の道を調べ、悪ければ場所と直し方を全部返して断る (`hub/flow.ts` の check): 着けない段階、done に着けない輪、
+行き先の無い結果、作った後に確かめないまま done に着く道、1 つの担当が自分の成果を確かめる形、合流しない枝。
+
+途中で段階が足りないと分かったら、担当は `needs_input` と一緒に残りの流れの案 (`flow`) を出す。出し手が `tasks_answer` の
+`acceptFlow: true` で認めると、同じ検査を通して差し替わる。記録と成果物は残り、確かめた印だけ取り直す。上限も使った分のまま。
 
 ### 途中の記録
 
 担当は `tasks_renew` と `tasks_finish` で、条件ごとの証拠 (checks)・成果物 (artifacts の repo・branch・commit)・findings・
 decisions・ruledOut・next を残す。会話や長いログは置かない。次の担当は `tasks_claim` の返事の progress・history・operations で
-受け取り、続きから始める。作業した担当の証拠 (claimed) と、確かめた証拠 (verified) は分けて持つ。
+受け取り、続きから始める。合流の担当には、枝ごとの結果が progress.branches で渡る。作業した担当の証拠 (claimed) と、確かめた証拠 (verified) は分けて持つ。
 足りない条件があるまま done を出すと missing が返り、終わりにならない。
 
 ### 止めどころ
 
-どれかに当たると failed になり、`data.stopped` に理由が入る。記録と枝は残るので、条件を見直して新しい key で出し直せる。
+値は `hub/caps.ts`。枝を分けても、時間と取得は依頼全体で数える。流れの側からは緩められない。
+どれかに当たると failed になり、`data.stopped` に理由が入る (stuck の行き先があれば、attempts と repairs はそちらに進む)。記録と枝は残るので、条件を見直して新しい key で出し直せる。
 
 | 上限 | 値 | stopped |
 | --- | --- | --- |
 | 満たした条件が増えない試行 | 続けて 3 回 | `attempts` |
-| 確認で違って作業に戻す | `maxRepairs` (既定 2、0〜5) | `repairs` |
+| 前の段階に戻る (確認で違った、調べ直すなど) | `maxRepairs` (既定 2、0〜5) | `repairs` |
 | 担当の作業時間の合計 | `minutes` (既定 360) | `minutes` |
 | 取得の総数 | 20 回 | `claims` |
+| 段階・枝の数 | 12・合わせて 4 本 | 登録で断る |
 
 取得の期限は 5 分で、`tasks_renew` で延ばす。失敗した担当は 30 分、何も足さずに返した担当は 5 分、上限 (limit) で止まった担当は `resetAt` (最長 24 時間) まで、
 その依頼を取れない。limit は試行の失敗に数えない。
@@ -117,7 +144,7 @@ TCP をつなぎ、1 行 1 つの JSON でやり取りする (`hub/socket.ts` �
 - モデルは open_repository で必要なリポジトリだけを開く。作業場所は依頼ごとに 1 つ (`~/work/<受け手>/<taskId>/`)、枝は
   `gpt|glm/<taskId の先頭 8 桁>` で、何回目の試行でも同じ。別の受け手が続けるときは artifacts のコミットから自分の枝を切る。
 - 変更は受け手がコミットする。途中で止まったぶんは「途中: 」で始まる題で残す。commits・diffstat・artifacts は受け手が git から取る。
-  push はしない。investigate と verify の段階は枝を作らず、終わったら変更を捨てる。
+  push はしない。work のほかの段階は枝を作らず、終わったら変更を捨てる。
 - モデルは道具 `save_progress` で条件の証拠と記録を残し、受け手が 20 秒ごとの ping と一緒に送る。
 - 1 回の試行は 3 時間か依頼の残り時間の短いほうまで。ハブの stop、またはハブと 5 分つながらないときも止める。
   常駐が落ちたら、起きたときに変更を枝に残して `interrupted` を返す (その場では走らせ直さない)。
@@ -138,7 +165,8 @@ TCP をつなぎ、1 行 1 つの JSON でやり取りする (`hub/socket.ts` �
 `category` は集計だけに使う。省略すると題名の語句で分類する。
 
 確かめ漏れや段階の不具合が実際に起きたら、`test/cases.json` にその場面を 1 件足してから直す。場面は「誰が何をしたか」と
-「どこに着くべきか」だけで書き、途中の呼び方は決めない。段階・上限を変えるときは、全部の場面で前より良くなるかを見る。
+「どこに着くべきか」だけで書き、途中の呼び方は決めない。どんな順でも守ること (確かめずに終わらない、自分で確かめない、
+上限を越えない) は、乱数で動かす `test/invariants.test.ts` が見る。段階・上限を変えるときは、全部の場面で前より良くなるかを見る。
 
 ### 取得の追跡
 
