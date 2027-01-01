@@ -427,8 +427,11 @@ set -- --socket "$state/neoskkd.sock" --state "$state" \
 case "$(uname -s)/$(uname -m)" in
   Darwin/arm64|Linux/aarch64)
     export NEOSKKD_GGML_DIR="$HOME/.local/libexec/dotfiles/llama-b13005-zenz32"
-    export OMP_NUM_THREADS=2
-    set -- "$@" --threads 2 --refine "$NEOSKKD_GGML_DIR/zenz-v3.2-small-Q5_K_M.gguf" ;;
+    # Metal の初回推論は待ち時間を超えるため、Mac でも CPU を使う。
+    threads=2
+    if [ "$(uname -s)" = Darwin ]; then threads=4; fi
+    export OMP_NUM_THREADS=$threads
+    set -- "$@" --threads "$threads" --gpu-layers 0 --refine "$NEOSKKD_GGML_DIR/zenz-v3.2-small-Q5_K_M.gguf" ;;
 esac
 if [ -n "${NEOSKKD_SYNC_LISTEN:-}" ]; then
   # 起動直後は tailnet がまだ上がっていないことがある (待ち受けの失敗は neoskkd がやり直す)
