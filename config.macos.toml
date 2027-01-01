@@ -143,7 +143,6 @@ MOS_NO_UPDATE_CHECK = "1"
 "brew:ttyd" = "latest"
 "brew:xcode-build-server" = "latest"
 "brew:jorgelbg/tap/pinentry-touchid" = "latest"
-# "brew-cask:anki" = "latest"
 # ChatGPT のデスクトップアプリ (OpenAI 公式。Codex のアプリも兼ねる)。ログインは手で。
 "brew-cask:chatgpt" = "latest"
 "brew-cask:claude" = "latest"
