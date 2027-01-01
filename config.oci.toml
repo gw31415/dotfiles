@@ -328,7 +328,7 @@ description = "Every hour: the MCP portal's call logs"
 on_calendar = "*-*-* *:17:00"
 unit = "mcp-usage"
 
-# 共通の受付 (cloudflare/event-hub) の自動改善。週 1 回 GPT が出す案を機械で確かめ、本番に入れて試し、通れば main に入れる。
+# 共通の受付 (cloudflare/event-hub) の自動改善。新しい失敗があった日に GPT が出す案を機械で確かめ、本番に入れて試し、通れば main に入れる。
 # だめなら前の版に戻す (oci/harness-release/README.md)。案を出す側は cloudflare/event-hub/src/config.ts の harness-improve。
 [bootstrap.linux.systemd.units.harness-release]
 description = "Check and release the weekly Event Hub improvement"

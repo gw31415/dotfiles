@@ -127,7 +127,7 @@ test('前から壊れているときは何も入れず、次の回に回す',()=
   await assert.rejects(tick(io,st),/smoke/)
   assert.deepEqual([w.live,st.get().last,st.get().deploy],['v1',null,null])
 }))
-test('止めた案・直すものの無い週・確かめの済んでいない案では、本番に触れない',async()=>{
+test('止めた案・直すものの無い日・確かめの済んでいない案では、本番に触れない',async()=>{
   for(const [o,want,reasons] of [
     [{proposal:{...good,files:[...good.files,{status:'M',path:HUB+'hub/judge.ts'}]}},'rejected',['range']],
     [{proposal:null},'rejected',['conflict']], [{failed:['invariant']},'rejected',['invariant']],

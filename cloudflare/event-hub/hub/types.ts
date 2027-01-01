@@ -79,6 +79,8 @@ export interface Schedule {
   /** 出す最初の日と最後の日 (YYYY-MM-DD、同じ時刻帯)。 */
   activeFrom?: string;
   activeUntil?: string;
+  /** new-troubles なら、前に出した後に新しい失敗 (hub/trouble.ts) があった日だけ出す。見るのはハブで、モデルは使わない。 */
+  when?: "new-troubles";
   task: { title: string; body: string; capability?: string; category?: string;
     checks?: { id: string; text: string }[]; verify?: "none" | "other"; verifyCapability?: string; maxRepairs?: number; minutes?: number };
 }

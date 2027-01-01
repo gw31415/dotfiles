@@ -143,7 +143,7 @@ test("Ama の設定: Code Mode の見張りは水曜 14:47 に GPT だけが取�
 test("Ama の設定: 設計改善は GPT が毎日、1/9 からは日曜だけ", async () => {
   let t = jst("2026-12-22T15:00");
   const hub = new Hub(memorySql(), config, { transport: fakeReceiver().transport, now: () => t });
-  const next = () => hub.status("portal", true).schedules.map((s) => s.next).filter((x): x is string => !!x).sort()[0];
+  const next = () => hub.status("portal", true).schedules.filter((s) => s.id.startsWith("design-check")).map((s) => s.next).filter((x): x is string => !!x).sort()[0];
   assert.equal(next(), new Date(jst("2026-12-23T03:23")).toISOString());
   t = jst("2026-12-23T03:23");
   await hub.runDue();
@@ -152,4 +152,81 @@ test("Ama の設定: 設計改善は GPT が毎日、1/9 からは日曜だけ",
   assert.ok(!/https?:/.test(hub.board.claim("gpt", ["general", "oci-git", "gpt"])!.body));
   t = jst("2027-01-08T04:30");
   assert.equal(next(), new Date(jst("2027-01-10T03:23")).toISOString());
+});
+
+// 新しい失敗があった日だけ出す定期実行 (受付の自動改善)。本番の設定のまま、時計だけを進めて見る。
+const daily = () => {
+  const sql = memorySql(), time = { t: jst("2027-01-02T00:00") }, make = () => new Hub(sql, config, { transport: fakeReceiver().transport, now: () => time.t });
+  let hub = make();
+  const checks = [{ id: "ok", text: "動く" }], yes = [{ id: "ok", ok: true, evidence: "e" }], no = [{ id: "ok", ok: false, evidence: "落ちた" }];
+  const mine = () => hub.status("portal", true).schedules.find((s) => s.id === "harness-improve")!;
+  let n = 0;
+  return {
+    get hub() { return hub; },
+    /** その日の 4:23 まで進めて、出た依頼の taskId を返す。出なければ null。 */
+    async morning(day: string) {
+      const before = mine().taskId;
+      for (const at of ["03:23", "04:23"]) { time.t = jst(`${day}T${at}`); hub = make(); await hub.runDue(); }
+      for (const id of ["design-check-daily", "design-check-weekly"]) { const t = hub.status("portal", true).schedules.find((s) => s.id === id)!.taskId; if (t) hub.board.cancel("portal", t); }
+      const now = mine().taskId;
+      return now === before ? null : now;
+    },
+    request(how: "fine" | "wrong" | "failed" | "interrupted", category = "operations") {
+      const key = `r${n++}`, { taskId } = hub.board.submit("portal", { key, title: "t", body: "b", capability: key, category, checks, maxRepairs: 1 });
+      const go = (result: string, reason?: string) => { const g = hub.board.claim("w", [key])!; hub.board.finish("w", { requestId: g.requestId, result, summary: "s", ...(reason ? { reason } : {}), ...(result === "done" ? { checks: yes } : {}) }); };
+      if (how === "interrupted") go("failed", "interrupted");
+      if (how === "failed") { for (const w of ["a", "b", "c"]) { const g = hub.board.claim(w, [key])!; hub.board.finish(w, { requestId: g.requestId, result: "failed", summary: "できない" }); } return taskId; }
+      go("done");
+      if (how === "wrong") { hub.board.verdict("portal", { taskId, checks: no }); go("done"); }
+      hub.board.verdict("portal", { taskId, checks: yes });
+      return taskId;
+    },
+    improve(taskId: string, result: "done" | "failed") {
+      for (const w of ["gpt", "x", "y", "z", "u", "v"]) { const g = hub.board.claim(w, ["gpt"]); if (!g) break; hub.board.finish(w, { requestId: g.requestId, result, summary: "s", checks: config.schedules!.find((s) => s.id === "harness-improve")!.task.checks!.map((c) => ({ id: c.id, ok: true, evidence: "e" })) }); if (result === "done") break; }
+      return hub.board.status("portal", taskId);
+    },
+  };
+};
+test("失敗の無い日・受付の外の中断だけの日・試しの失敗だけの日は、何も出さない", async () => {
+  const w = daily();
+  assert.equal(await w.morning("2027-01-02"), null);
+  w.request("fine"); w.request("interrupted"); w.request("failed", "testing");
+  assert.equal(await w.morning("2027-01-03"), null);
+});
+test("新しい失敗があれば 1 件だけ出し、同じ失敗では翌日出さない。また起きれば出す", async () => {
+  const w = daily();
+  const bad = [w.request("wrong"), w.request("failed")];
+  assert.deepEqual(bad.map((id) => w.hub.board.status("portal", id).state), ["done", "failed"]);
+  const first = await w.morning("2027-01-02");
+  assert.ok(first);
+  const list = w.hub.board.troubles.list();
+  assert.deepEqual(list.map((t) => !!t.seen), [true, true]);
+  // 改善そのものが直せずに終わっても、それを新しい失敗とは数えない。
+  assert.equal(w.improve(first, "failed").state, "failed");
+  assert.equal(await w.morning("2027-01-03"), null);
+  assert.equal(await w.morning("2027-01-04"), null);
+  w.request("wrong");
+  const again = await w.morning("2027-01-05");
+  assert.ok(again && again !== first);
+});
+test("前の改善が進んでいるあいだは出さず、その失敗は次の日に回す", async () => {
+  const w = daily();
+  w.request("wrong");
+  const first = (await w.morning("2027-01-02"))!;
+  assert.equal(w.improve(first, "done").stage, "verify"); // 別の担当の確認を待っている
+  w.request("failed");
+  assert.equal(await w.morning("2027-01-03"), null);
+  assert.equal(w.hub.board.status("portal", first).state, "waiting");
+  w.hub.board.cancel("portal", first);
+  assert.ok(await w.morning("2027-01-04"));
+});
+test("まだ終わっていない依頼の失敗は、終わってから 1 度だけ数える", async () => {
+  const w = daily(), b = () => w.hub.board, checks = [{ id: "ok", text: "t" }];
+  const { taskId } = b().submit("portal", { key: "long", title: "t", body: "b", capability: "long", category: "operations", checks });
+  const g = b().claim("w", ["long"])!;
+  b().finish("w", { requestId: g.requestId, result: "done", summary: "s", checks: [{ id: "ok", ok: true, evidence: "e" }] });
+  b().verdict("portal", { taskId, checks: [{ id: "ok", ok: false, evidence: "x" }] });
+  assert.equal(await w.morning("2027-01-02"), null);
+  b().cancel("portal", taskId);
+  assert.ok(await w.morning("2027-01-03"));
 });

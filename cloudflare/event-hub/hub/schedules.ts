@@ -55,19 +55,21 @@ export class Schedules {
     return times.length ? Math.min(...times) : null;
   }
   /**
-   * 時刻の来た定期実行を 1 回ずつ出す。前の回がまだ作業中なら今回は飛ばす。前の回を誰も取っていなければ
-   * 取り消して今回の分に替える (溜めない)。
+   * 時刻の来た定期実行を 1 回ずつ出す。前の回がまだ進んでいる (次の段階の担当待ちも) なら今回は飛ばす。
+   * 前の回を誰も取っていなければ、取り消して今回の分に替える (溜めない)。
    */
   runSchedules() {
     for (const s of this.ctx.config.schedules ?? []) {
       const run = this.nextRun(s);
       if (!run || run.at > this.ctx.now()) continue;
-      const prev = this.scheduleTask(s);
-      if (prev?.state !== "working") {
+      const prev = this.scheduleTask(s), going = prev?.state === "working" || (prev?.state === "waiting" && prev.used.claims! > 0);
+      const { troubles } = this.ctx.board, fresh = s.when ? troubles.fresh(`schedule:${s.id}:`) : null;
+      if (!going && fresh?.length !== 0) {
         // 受け付けてから済みの印を付ける。途中で落ちても、同じ key なのでやり直しは 1 件にまとまる。
         const { taskId } = this.ctx.board.submit(s.source, { ...s.task, key: `schedule:${s.id}:${run.day}` });
         if (prev?.state === "waiting" && prev.taskId !== taskId) this.ctx.board.cancel(s.source, prev.taskId);
         this.ctx.setMeta(`schedule_task:${s.id}`, taskId);
+        if (fresh) troubles.see(fresh); // 出した後に見たことにする。飛ばした日の失敗は、次の日に出る
       }
       this.ctx.setMeta(`schedule_day:${s.id}`, run.day);
     }

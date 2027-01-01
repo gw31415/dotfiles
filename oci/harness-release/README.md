@@ -1,10 +1,15 @@
 # 共通の受付の自動改善
 
-共通の受付 (`cloudflare/event-hub` の `tasks_*`) が繰り返す失敗を、週 1 回、自分で 1 つだけ直す仕組み。
+共通の受付 (`cloudflare/event-hub` の `tasks_*`) の失敗を、起きた日の次の朝に、自分で 1 つだけ直す仕組み。
 main まで自動で入れるのは、この受付の直しだけ (Ama、2027-01-01)。
 
-1. 毎週月曜 4:23 (JST)、イベントハブの定期実行 `harness-improve` が GPT に 1 件頼む (`cloudflare/event-hub/src/config.ts`)。
-   GPT はうまくいかなかった依頼の記録を読み、繰り返している失敗を 1 つ選ぶ。無ければ何も変えずに終わる。
+1. 毎日 4:23 (JST)、イベントハブが新しい失敗があるかを見る (定期実行 `harness-improve`、`cloudflare/event-hub/src/config.ts`)。
+   あれば GPT に 1 件だけ頼み、無ければ何も出さない。この確認にモデルは使わない。
+   - 数えるのは、終わった依頼のうち、失敗した・戻った・やり直しになったもの。1 つの依頼は 1 度しか数えないので、直せなかった失敗や
+     止めた案は、同じ種類の失敗がまた起きるまで出し直さない。
+   - 受け手の再起動や利用上限で一度止まっただけで終わったもの、試しの依頼 (category: testing)、改善そのものの失敗は数えない。
+   - 前の改善がまだ進んでいる日は出さず、その日の失敗は次の日に回す。
+   GPT は記録を読み、受付の決まりが原因のものを 1 つ選ぶ。無ければ何も変えずに終わる。
 2. GPT は失敗を再現する場面を `test/cases.json` に足してから直す。GLM が別に確かめ、違えば GPT に戻る。
 3. OCI のタイマー (30 分ごと) が案を取り、機械で確かめる (`gate.mjs`)。足した場面が今の版で落ち、案では全部の試験と型の検査が通ること。
    GPT は GitHub に送れない。main に入れるのはこのタイマーだけ。
@@ -35,7 +40,7 @@ main に入ったものは `harness-improve:` で始まるコミット。2 回�
 
 ```sh
 node --test oci/harness-release/*.test.mjs
-oci/harness-release/run try <taskId>       # 週の順番を待たずに、その依頼の案を扱う
+oci/harness-release/run try <taskId>       # タイマーを待たずに、その依頼の案を扱う
 oci/harness-release/run check <コミット>     # 案が通るか止まるかと、その理由だけを見る
 oci/harness-release/run rehearse <コミット>  # 判定を飛ばして本番に入れ、試し、必ず前の版に戻す
 ```

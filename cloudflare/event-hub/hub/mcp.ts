@@ -126,7 +126,7 @@ async function taskCall(hub: Hub, p: string, name: string, args: Record<string, 
         }
         return toolResult(cur);
       }
-      case "tasks_troubles": return toolResult(b.troubles());
+      case "tasks_troubles": return toolResult(b.troubles.list());
       case "tasks_cancel": return toolResult(b.cancel(p, args.taskId));
       case "tasks_verdict": return toolResult(b.verdict(p, args));
       case "tasks_answer": return toolResult(b.answer(p, args));

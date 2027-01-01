@@ -1,8 +1,8 @@
-// 週 1 回 GPT が出す受付の直しを、機械で確かめて本番と main に入れる。だめなら前の版に戻す。README.md を見る。
+// 新しい失敗があった日に GPT が出す受付の直しを、機械で確かめて本番と main に入れる。だめなら前の版に戻す。README.md を見る。
 //   tick            systemd のタイマーから。新しい案が 1 件あれば扱う
 //   status・pause・resume・undo   mise run harness:<名前> から
 //   review          GPT の受け手の道具 harness_review から。うまくいかなかった依頼と、前の案の結果を返す
-//   try <taskId>    その依頼の案を、週の順番を待たずに扱う
+//   try <taskId>    その依頼の案を、タイマーを待たずに扱う
 //   check <sha>     その案が通るか止まるかだけを見る。何も変えず、知らせもしない
 //   rehearse <sha>  判定を飛ばして入れ、試し、必ず前の版に戻す (戻る側の確かめ。main には入れない)
 // 戻す手順は受付を通らず、Cloudflare に前の版を指すだけにする (受付が壊れていても戻せる)。
@@ -280,7 +280,7 @@ if(process.argv[1]===fileURLToPath(import.meta.url)) {
     try:()=>{if(!/^task_[0-9a-f]{32}$/.test(arg??'')) throw Error('taskId');return tick(io,st,arg)},
     check:async()=>{if(!/^[0-9a-f]{40}$/.test(arg??'')) throw Error('sha');const {bad,added}=await inspect(io,arg);return bad.length?bad.map(b=>'止める: '+REASON[b]).join('\n'):'通る: '+added.join('、')},
     rehearse:()=>{if(!/^[0-9a-f]{40}$/.test(arg??'')) throw Error('sha');return rehearse(io,st,arg)},
-    review:async()=>JSON.stringify({troubles:await io.call('tasks_troubles',{}),
+    review:async()=>JSON.stringify({paused:st.get().paused,troubles:await io.call('tasks_troubles',{}),
       past:st.get().log.map(({at,result,reasons,scenes,undone,sha})=>({at,result,reasons:reasons?.map(r=>REASON[r]),scenes,undone,sha}))}),
   }
   if(!Object.hasOwn(commands,command)) throw Error('unknown command')
