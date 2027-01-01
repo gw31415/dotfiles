@@ -46,7 +46,7 @@ const append = (old: string[], add: unknown) => [...new Set([...old, ...((add as
 export function merge(p: Progress, args: Record<string, unknown>, checks: Check[], side: "claimed" | "verified", by: string, at: number): Progress {
   const given = (args.checks as { id: string; ok: boolean; evidence: string }[] | undefined) ?? [];
   const unknown = given.filter((c) => !checks.some((k) => k.id === c.id));
-  if (unknown.length) throw Error(`unknown check: ${unknown.map((c) => c.id).join(", ")}`);
+  if (unknown.length) throw Error(`unknown check: ${unknown.map((c) => c.id).join(", ")} (known: ${checks.map((c) => c.id).join(", ") || "none"})`);
   const artifacts = (args.artifacts as Artifact[] | undefined) ?? [];
   // 確かめる段階は、確かめている成果物を差し替えない。
   const keep = side === "verified" ? [] : artifacts;

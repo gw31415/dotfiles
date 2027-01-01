@@ -1,4 +1,4 @@
-import { afterEach, test } from "node:test";
+import { afterEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
@@ -10,6 +10,9 @@ import { capabilities, Daemon, LEASE_MS, limitOf, loadConfig, makeResult, modelN
 import { forHub, Run } from "./notes.ts";
 import { branchOf, folderOf, prepare, pushedSince, recentRepos } from "./place.ts";
 import { brief, report, work, type Model } from "./work.ts";
+
+// 受け手の記録が標準出力に混ざると、Node 22 の試験の集計がまれに壊れる。
+mock.method(console, "log", () => {});
 
 /** 一時フォルダと環境変数の後始末。 */
 const cleanups: (() => Promise<unknown>)[] = [];
@@ -53,7 +56,7 @@ test("limitOf reads the reset time of Z.AI (UTC+8) and Codex", () => {
 
 test("the guard stops risky shell commands and writes outside the folder", () => {
   for (const c of ["git push --force origin glm/x", "git push", "git -C x push origin main", "gh pr merge 3",
-    "sudo apt install x", "cd .. && systemctl --user restart x", "npx wrangler deploy", "mise run deploy", "cat ~/.config/glm-hub/secrets.json"]) {
+    "sudo apt install x", "cd .. && systemctl --user restart x", "npx wrangler deploy", "mise run deploy", "cat ~/.config/glm-hub/secrets.json", "cat ~/.ssh", "echo a\nsudo x", "time sudo x"]) {
     assert.ok(shellBlock(c), c);
   }
   for (const c of ["git diff", "git commit -m 'fix main loop'", "npm test", "go test ./...", "rg cf src"]) {

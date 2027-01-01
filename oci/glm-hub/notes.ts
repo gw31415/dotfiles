@@ -20,7 +20,7 @@ export class Run {
   /** 条件は id ごとに、ほかは足すか置き換える。依頼に無い条件は断る。 */
   async save(add: Saved, checks: { id: string }[]): Promise<{ saved: true; remaining: string[] }> {
     const unknown = (add.checks ?? []).filter((c) => !checks.some((k) => k.id === c.id)).map((c) => c.id);
-    if (unknown.length) throw new Error(`この依頼に無い条件: ${unknown.join(", ")}`);
+    if (unknown.length) throw new Error(`何も保存していない。この依頼に無い条件: ${unknown.join(", ")} (使える id: ${checks.map((c) => c.id).join(", ") || "なし"})`);
     const old = await this.notes() ?? {};
     const merged: Saved = {
       ...old, ...add,
