@@ -21,6 +21,8 @@ const ACCOUNT='13a55b9dcc294b710f7ce0e6085364a1'
 const TITLE='定期ジョブの失敗: harness-release / 受付の自動改善'
 const PREFIX='harness-improve: '
 const MAX_ROLLBACKS=2
+// 受け手とつながっている Durable Object は、これが無いと古いコードのまま動き続ける。
+const NOW=['--durable-objects-code-update-mode','immediate']
 const ROOT=fileURLToPath(new URL('../..',import.meta.url))
 const STATE=homedir()+'/.local/state/harness-release', MODULES=ROOT+HUB+'node_modules'
 const sleep=ms=>new Promise(r=>setTimeout(r,ms))
@@ -100,9 +102,9 @@ export function real() {
       const cwd=tree+'/'+HUB, env={...process.env,CLOUDFLARE_ACCOUNT_ID:ACCOUNT}
       if(!existsSync(cwd+'node_modules')) await sh('ln',['-s',MODULES,cwd+'node_modules'])
       await sh('npx',['cf','build'],{cwd,env})
-      await sh('npx',['cf','deploy'],{cwd,env})
+      await sh('npx',['cf','deploy',...NOW],{cwd,env})
     },
-    restore:id=>cf('workers','deployments','create','--worker',WORKER,'--strategy','percentage','--versions',JSON.stringify([{version_id:id,percentage:100}])),
+    restore:id=>cf('workers','deployments','create','--worker',WORKER,'--strategy','percentage','--versions',JSON.stringify([{version_id:id,percentage:100}]),...NOW),
     push:sha=>git('push','--quiet','origin',sha+':refs/heads/main'),
     pushed:async sha=>{await git('fetch','--quiet','origin','main');return git('merge-base','--is-ancestor',sha,'origin/main').then(()=>true,()=>false)},
     issue:(...a)=>sh('gh',a),
@@ -151,6 +153,15 @@ async function rollback(io,st,entry,push=true) {
   return 'rolled-back'
 }
 
+/** 試しが古いコードに当たらないよう、受付自身がその版で動き始めるまで待つ。 */
+async function running(io,version) {
+  for(let i=0;i<24;i++) {
+    if((await io.call('events_status',{}).catch(()=>null))?.version===version) return
+    await io.sleep(5000)
+  }
+  throw Error('入れた版が動き始めない')
+}
+
 /** 今の tree を本番に入れて試す。通れば main に入れ、だめなら戻す。 */
 async function release(io,st,{sha,entry,push=true}) {
   // 入れる前から壊れているなら、案のせいにしない。次の回に回す。
@@ -160,8 +171,9 @@ async function release(io,st,{sha,entry,push=true}) {
   const after=Date.now()
   try {
     await io.deploy()
-    if(await io.version()===previous) throw Error('新しい版になっていない')
-    await io.sleep(5000)
+    const version=await io.version()
+    if(version===previous) throw Error('新しい版になっていない')
+    await running(io,version)
     await io.probe.smoke(io.call,{half,after})
     if(push) await io.push(sha)
   } catch(e) {

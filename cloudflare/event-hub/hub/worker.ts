@@ -34,7 +34,7 @@ export abstract class HubObjectBase extends DurableObject {
   private links = new Map<string, SocketLink>();
   private socketFailures = new Map<string, number>();
   private get h(): Hub {
-    return (this.hub ??= new Hub(this.ctx.storage.sql, this.hubConfig(), { transport }));
+    return (this.hub ??= new Hub(this.ctx.storage.sql, this.hubConfig(), { transport, version: (this.env as { VERSION?: { id?: string } }).VERSION?.id }));
   }
   async rpc(principal: string, msg: unknown, headers: [string, string][]): Promise<unknown | null> {
     const res = await handleMessage(this.h, principal, msg as never, new Headers(headers));

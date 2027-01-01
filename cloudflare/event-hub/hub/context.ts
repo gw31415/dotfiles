@@ -62,13 +62,16 @@ export class HubContext {
   private readonly declined = new Map<string, number>();
   readonly config: HubConfig;
   readonly sql: SqlLike;
+  /** いま動いている Worker の版。入れ替えが Durable Object まで届いたかを見る。 */
+  readonly version: string | undefined;
   readonly now: () => number;
   readonly transport: Transport;
   readonly types: Map<string, EventType>;
   readonly principals: Map<string, Principal>;
 
-  constructor(sql: SqlLike, config: HubConfig, opts: { transport: Transport; now?: () => number }, notice: (capability: string) => unknown) {
+  constructor(sql: SqlLike, config: HubConfig, opts: { transport: Transport; now?: () => number; version?: string }, notice: (capability: string) => unknown) {
     this.sql = sql;
+    this.version = opts.version;
     this.config = config;
     this.transport = opts.transport;
     this.now = opts.now ?? (() => Date.now());

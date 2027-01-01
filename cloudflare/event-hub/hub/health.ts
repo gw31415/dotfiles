@@ -127,6 +127,7 @@ export class HubHealth {
     // 監査で再配信を起動しない。期限処理は定期処理と作業取得時に行う。
     const subs = this.ctx.q<Sub>(`SELECT * FROM subs WHERE internal = 0 ${all ? "" : "AND principal = ?"}`, ...(all ? [] : [p]));
     return {
+      version: this.ctx.version ?? null,
       taskDeliveries:this.ctx.q("SELECT CAST(seq AS TEXT) AS cursor,ts FROM task_delivery WHERE agent=? ORDER BY ts DESC,seq DESC LIMIT 40",p),
       taskTrace:this.ctx.board.trace(p),
       harnessEvaluation:this.ctx.board.evaluation.report(this.ctx.now(),all?null:p),

@@ -221,11 +221,14 @@ npm run build
 CLOUDFLARE_ACCOUNT_ID=<アカウント> npm run deploy
 ```
 
+受け手とつながっているあいだ Durable Object は眠らず、既定では古いコードのまま動き続ける。`npm run deploy` はすぐ入れ替える指定を付ける。
+動いている版は `events_status` の `version` で分かる。
+
 secret: 新しい Worker は secret が揃わないとデプロイできないので、初回と値を変えるときは
 `KEY=値` の行を並べた一時ファイル (umask 077) を渡し、デプロイの後で消す。値はコマンド行に書かない。
 
 ```sh
-CLOUDFLARE_ACCOUNT_ID=<アカウント> npx cf deploy --secrets-file <一時ファイル>
+CLOUDFLARE_ACCOUNT_ID=<アカウント> npm run deploy -- --secrets-file <一時ファイル>
 ```
 
 Access のアプリ (Zero Trust → Access controls → Applications):

@@ -23,7 +23,7 @@ export class Hub {
   private readonly subscriptions: Subscriptions;
   private readonly health: HubHealth;
 
-  constructor(sql: SqlLike, config: HubConfig, opts: { transport: Transport; now?: () => number }) {
+  constructor(sql: SqlLike, config: HubConfig, opts: { transport: Transport; now?: () => number; version?: string }) {
     this.config = config;
     this.ctx = new HubContext(sql, config, opts, (capability) => {
       if (this.ctx.types.has("tasks.available")) return this.publish(HUB, "tasks.available", { capability }).cursor;

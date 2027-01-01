@@ -70,7 +70,7 @@ function world(o={}) {
   const dir=mkdtempSync(tmpdir()+'/harness-test-'), st=store(dir), seen=[], w={live:'v1',main:'m0',n:1,...o}
   const task={state:'done',history:[{stage:'work',agent:'gpt'}],checks:[{id:'a',verified:{ok:true,by:'glm'}}],remaining:[],artifacts:[{repo:'gw31415/dotfiles',commit:'c'.repeat(40)}],...o.task}
   const io={
-    call:async(name)=>{seen.push(name);return name==='events_status'?{schedules:[{id:'harness-improve',taskId:'task_1'}]}:task},
+    call:async(name)=>{seen.push(name);return name==='events_status'?{version:o.old?'v1':w.live,schedules:[{id:'harness-improve',taskId:'task_1'}]}:task},
     version:async()=>w.live, fetch:async()=>w.main, propose:async()=>o.proposal===undefined?good:o.proposal, privateNames:async()=>[], prove:async()=>o.failed??[],
     checkout:async()=>{}, commit:async s=>{seen.push(s);return 'new'}, revert:async()=>o.none?null:'abc',
     deploy:async()=>{if(o.crash) throw Error('crash');w.live='v'+(++w.n)}, restore:async id=>{if(w.stuck) throw Error('api');seen.push('restore');w.live=id},
@@ -95,6 +95,10 @@ test('入れた版が壊れていれば前の版に戻し、2 回続けば自分
   assert.equal(await tick(io,st,'task_2'),'rolled-back')
   assert.equal(st.get().paused,true)
   assert.equal(await tick(io,st,'task_3'),'paused')
+}))
+test('古いコードのまま動いているうちは試さず、始まらなければ戻す',()=>play({old:true},async({io,st,w})=>{
+  assert.equal(await tick(io,st),'rolled-back')
+  assert.deepEqual([w.live,w.main],['v1','m0'])
 }))
 test('main が先に進んでいたら、入れた版を戻す',()=>play({moved:true},async({io,st,w})=>{
   assert.equal(await tick(io,st),'rolled-back')

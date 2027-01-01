@@ -4,7 +4,7 @@
 	"type": "module",
 	"scripts": {
 		"build": "cf build",
-		"deploy": "cf deploy",
+		"deploy": "cf deploy --durable-objects-code-update-mode immediate",
 		"typecheck": "cf workers types && tsc",
 		"test": "node --test test/*.test.ts"
 	},

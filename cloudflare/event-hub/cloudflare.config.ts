@@ -19,6 +19,7 @@ export default defineConfig({
     env: {
       HUB: bindings.durableObject({ worker: "event-hub", exportName: "HubObject" }),
       HEALTH: bindings.kv(),
+      VERSION: bindings.versionMetadata(),
       ACCESS_OWNER_EMAIL: bindings.secret(),
       ACCESS_AUD_PORTAL: bindings.secret(),
       ACCESS_AUD_CHATGPT: bindings.secret(),
