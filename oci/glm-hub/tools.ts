@@ -21,6 +21,9 @@ export const opener = (cfg: Config, task: Task, run: Run) => async (repo: string
 };
 export const saver = (task: Task, run: Run) => (add: Saved) => run.save(add, task.checks ?? [], task.outcomes);
 
+/** 受付の失敗の記録。直す GPT も、確かめる GLM も同じものを読む。 */
+export const harnessReview = async () => JSON.parse((await promisify(execFile)(fileURLToPath(new URL("../harness-release/run", import.meta.url)), ["review"], { maxBuffer: 16 << 20 })).stdout);
+
 const Text = (maxLength: number, description?: string) => Type.String({ minLength: 1, maxLength, ...(description ? { description } : {}) });
 const List = (description: string) => Type.Optional(Type.Array(Text(300), { maxItems: 10, description }));
 
@@ -81,10 +84,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const usage = fileURLToPath(new URL("../mcp-usage/usage.mjs", import.meta.url));
     const { stdout } = await promisify(execFile)(process.execPath, [usage, "watch", ...(dry ? ["--dry"] : []), "--branch", branchOf(cfg, task.taskId)], { maxBuffer: 16 << 20 });
     return JSON.parse(stdout);
-  }, review: async () => {
-    const release = fileURLToPath(new URL("../harness-release/run", import.meta.url));
-    return JSON.parse((await promisify(execFile)(release, ["review"], { maxBuffer: 16 << 20 })).stdout);
-  } });
+  }, review: harnessReview });
   for await (const line of createInterface({ input: process.stdin })) {
     const { id, method, params } = JSON.parse(line);
     if (id == null) continue;

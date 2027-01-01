@@ -5,7 +5,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { outside, shellBlock } from "./guard.ts";
 import type { Config } from "./lib.ts";
-import { guidance, opener, saver, toolsFor } from "./tools.ts";
+import { guidance, harnessReview, opener, saver, toolsFor } from "./tools.ts";
 import { withScratch, type Model } from "./work.ts";
 
 const guard = (dir: string) => ({
@@ -42,7 +42,7 @@ export const glm = (cfg: Config, apiKey: string): Model => ({ task, dir, prompt,
       });
       await resourceLoader.reload();
       const { session } = await createAgentSession({
-        customTools: toolsFor({ open: opener(cfg, task, run), save: saver(task, run) }), cwd: dir, agentDir: piDir, modelRuntime: runtime, model, resourceLoader,
+        customTools: toolsFor({ open: opener(cfg, task, run), save: saver(task, run), review: harnessReview }), cwd: dir, agentDir: piDir, modelRuntime: runtime, model, resourceLoader,
         sessionManager: SessionManager.create(dir, path.join(cfg.stateDir, "sessions"), { id: task.requestId }), settingsManager,
       });
       const timeout = AbortSignal.timeout(timeoutMs), either = AbortSignal.any([signal, timeout]);
