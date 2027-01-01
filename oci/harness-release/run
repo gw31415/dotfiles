@@ -1,0 +1,10 @@
+#!/bin/sh
+# 1 度に 1 つだけ動かす。status と review は読むだけなので待たない。
+set -eu
+dir=$HOME/.local/state/harness-release
+here=$(cd "$(dirname "$0")" && pwd)
+case "${1:-status}" in
+  status|review) exec node "$here/release.mjs" "$@" ;;
+esac
+mkdir -p -m 700 "$dir"
+exec flock -w 600 "$dir/lock" node "$here/release.mjs" "$@"

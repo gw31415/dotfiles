@@ -1,0 +1,253 @@
+// 週 1 回 GPT が出す受付の直しを、機械で確かめて本番と main に入れる。だめなら前の版に戻す。README.md を見る。
+//   tick            systemd のタイマーから。新しい案が 1 件あれば扱う
+//   status・pause・resume・undo   mise run harness:<名前> から
+//   review          GPT の受け手の道具 harness_review から。うまくいかなかった依頼と、前の案の結果を返す
+//   try <taskId>    その依頼の案を、週の順番を待たずに扱う
+//   rehearse <sha>  判定を飛ばして入れ、試し、必ず前の版に戻す (戻る側の確かめ。main には入れない)
+// 戻す手順は受付を通らず、Cloudflare に前の版を指すだけにする (受付が壊れていても戻せる)。
+import {execFile} from 'node:child_process'
+import {existsSync,mkdirSync,readFileSync,renameSync,writeFileSync} from 'node:fs'
+import {homedir} from 'node:os'
+import path from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {promisify} from 'node:util'
+import {portal} from '../glm-hub/portal.ts'
+import {CASES,HUB,REASON,prove,screen,verifiedByOther} from './gate.mjs'
+import * as probe from './smoke.mjs'
+
+const exec=promisify(execFile)
+const REPO='gw31415/dotfiles', WORKER='event-hub', SCHEDULE='harness-improve'
+const ACCOUNT='13a55b9dcc294b710f7ce0e6085364a1'
+const TITLE='定期ジョブの失敗: harness-release / 受付の自動改善'
+const PREFIX='harness-improve: '
+const MAX_ROLLBACKS=2
+const ROOT=fileURLToPath(new URL('../..',import.meta.url))
+const STATE=homedir()+'/.local/state/harness-release', MODULES=ROOT+HUB+'node_modules'
+const sleep=ms=>new Promise(r=>setTimeout(r,ms))
+const sh=async(cmd,args,o={})=>(await exec(cmd,args,{maxBuffer:32<<20,timeout:180_000,...o})).stdout.trim()
+
+export function store(dir=STATE) {
+  const file=dir+'/state.json'
+  const read=()=>existsSync(file)?JSON.parse(readFileSync(file,'utf8')):{last:null,deploy:null,rollbacks:0,paused:false,log:[]}
+  const write=value=>{mkdirSync(dir,{recursive:true,mode:0o700});writeFileSync(file+'.tmp',JSON.stringify(value,null,2),{mode:0o600});renameSync(file+'.tmp',file)}
+  return {get:read,set:add=>write({...read(),...add}),log:entry=>{const s=read();write({...s,log:[{at:new Date().toISOString(),...entry},...s.log].slice(0,20)})}}
+}
+
+/** 外とのやりとり。試験ではここを差し替える。 */
+export function real() {
+  const repo=STATE+'/repo', tree=STATE+'/tree'
+  const git=(...a)=>sh('git',['-C',repo,...a]), at=(...a)=>sh('git',['-C',tree,...a])
+  const cf=(...a)=>sh('npx',['cf',...a],{cwd:ROOT+HUB,env:{...process.env,CLOUDFLARE_ACCOUNT_ID:ACCOUNT}})
+  const call=async(name,args)=>{
+    const r=await portal('tools/call',{name:'event-hub_'+name,arguments:args}), text=r.content?.[0]?.text??''
+    if(r.isError) throw Error(text.slice(0,500)||name)
+    return JSON.parse(text)
+  }
+  const version=async()=>{
+    const out=JSON.parse(await cf('workers','deployments','list','--worker',WORKER)), list=out.deployments??out.result?.deployments??out
+    const live=list[0]?.versions
+    if(live?.length!==1 || live[0].percentage!==100) throw Error('今の版が 1 つに決まらない')
+    return live[0].version_id
+  }
+  const checkout=async ref=>{
+    await git('worktree','prune')
+    if(existsSync(tree)) await git('worktree','remove','--force',tree)
+    await git('worktree','add','--quiet','--detach',tree,ref)
+  }
+  return {
+    call,version,tree:tree+'/'+HUB,
+    async fetch(task) {
+      if(!existsSync(repo)) await sh('git',['clone','--quiet','https://github.com/'+REPO+'.git',repo])
+      await git('fetch','--quiet','origin','main')
+      if(task) await git('fetch','--quiet',homedir()+'/ghq/github.com/'+REPO,task)
+      return git('rev-parse','origin/main')
+    },
+    /** 案の差を、古い基点のままでなく今の main に当てる。当たらなければ null。 */
+    async propose(commit,main) {
+      const base=await git('merge-base',commit,main)
+      const files=(await git('diff','--no-renames','--name-status',base,commit)).split('\n').filter(Boolean)
+        .map(l=>({status:l.split('\t')[0],path:l.split('\t').slice(1).join('\t')}))
+      const patch=(await exec('git',['-C',repo,'diff','--no-renames','--no-ext-diff','--binary',base,commit],{maxBuffer:32<<20})).stdout
+      if(!files.length) return {files,patch:'',cases:{before:'[]',after:'[]'}}
+      await checkout(main)
+      const file=STATE+'/proposal.patch'
+      writeFileSync(file,patch)
+      if(!await at('apply','--3way','--index',file).then(()=>true,()=>false)) return null
+      const show=ref=>exec('git',['-C',tree,'show',ref+':'+CASES],{maxBuffer:32<<20}).then(r=>r.stdout)
+      return {files,patch:await at('diff','--cached','--no-renames','--no-ext-diff','-U0'),cases:{before:await show('HEAD'),after:await show('')}}
+    },
+    privateNames:async()=>(await sh('gh',['api','--paginate','user/repos?visibility=private&per_page=100','--jq','.[].name'])).split('\n').filter(n=>n.length>3),
+    async prove(main,cases,added) {
+      const before=STATE+'/main'
+      if(existsSync(before)) await git('worktree','remove','--force',before)
+      await git('worktree','add','--quiet','--detach',before,main)
+      try {return await prove({before:before+'/'+HUB,after:tree+'/'+HUB,cases,added,modules:MODULES})}
+      finally {await git('worktree','remove','--force',before)}
+    },
+    checkout,
+    async commit(subject,lines) {
+      await at('-c','user.name=gw31415','-c','user.email=24710985+gw31415@users.noreply.github.com','commit','--quiet','-m',subject,'-m',lines.join('\n'))
+      return at('rev-parse','HEAD')
+    },
+    async revert() {
+      const sha=(await git('log','origin/main','--format=%H%x09%s','-n','200')).split('\n').map(l=>l.split('\t')).find(([,s])=>s.startsWith(PREFIX))?.[0]
+      if(!sha) return null
+      await checkout('origin/main')
+      await at('revert','--no-commit',sha)
+      return sha
+    },
+    async deploy() {
+      const cwd=tree+'/'+HUB, env={...process.env,CLOUDFLARE_ACCOUNT_ID:ACCOUNT}
+      if(!existsSync(cwd+'node_modules')) await sh('ln',['-s',MODULES,cwd+'node_modules'])
+      await sh('npx',['cf','build'],{cwd,env})
+      await sh('npx',['cf','deploy'],{cwd,env})
+    },
+    restore:id=>cf('workers','deployments','create','--worker',WORKER,'--strategy','percentage','--versions',JSON.stringify([{version_id:id,percentage:100}])),
+    push:sha=>git('push','--quiet','origin',sha+':refs/heads/main'),
+    pushed:async sha=>{await git('fetch','--quiet','origin','main');return git('merge-base','--is-ancestor',sha,'origin/main').then(()=>true,()=>false)},
+    issue:(...a)=>sh('gh',a),
+    sleep,probe,
+  }
+}
+
+/** 公開のイシューに、決まった文だけを書く。案やログの文は載せない。 */
+async function notify(io,lines) {
+  const list=JSON.parse(await io.issue('issue','list','-R',REPO,'--label','job-failure','--state','open','--limit','200','--json','number,title'))
+  const open=list.find(i=>i.title===TITLE)
+  if(!lines) {if(open) await io.issue('issue','close','-R',REPO,String(open.number),'--comment','次の自動改善が最後まで通った。');return}
+  const body=lines.join('\n')+'\n\n詳しい記録は OCI の `mise run harness:status`。止めるのは `harness:pause`、続けるのは `harness:resume`、最後の自動改善を取り消すのは `harness:undo` (oci/harness-release/README.md)。'
+  if(open) await io.issue('issue','comment','-R',REPO,String(open.number),'--body',body)
+  // agent-checked は、job-failure の自動修理に渡さない印。止めた案を自動で通し直さない。
+  else await io.issue('issue','create','-R',REPO,'--label','job-failure','--label','agent-checked','--title',TITLE,'--body',body)
+}
+
+/** 前の版を指し直し、戻ったことを確かめる。受付は使わない。 */
+async function restore(io,id) {
+  let last
+  for(let i=0;i<4;i++) {
+    try {
+      if(await io.version()===id) return
+      await io.restore(id)
+    } catch(e) {last=e}
+    await io.sleep(5000)
+  }
+  if(await io.version()!==id) throw last??Error('戻っていない')
+}
+
+async function rollback(io,st,entry,push=true) {
+  const s=st.get()
+  try {await restore(io,s.deploy.previous)}
+  catch(e) {
+    // deploy を残すので、次の tick がまた戻す。
+    st.set({paused:true})
+    await notify(io,['- 入れた版を前の版に戻せなかった。次の回 (30 分以内) にまた戻す。自動改善は止めた。'])
+    throw e
+  }
+  if(!push) {st.set({deploy:null});st.log({...entry,result:'rolled-back'});return 'rolled-back'}
+  const rollbacks=s.rollbacks+1, paused=s.paused || rollbacks>=MAX_ROLLBACKS
+  st.set({deploy:null,rollbacks,paused,last:entry.task??s.last})
+  st.log({...entry,result:'rolled-back'})
+  await notify(io,['- '+REASON.smoke+'。main には入れていない。',...(paused?[`- 続けて ${rollbacks} 回戻したので、自動改善を止めた。`]:[])])
+  return 'rolled-back'
+}
+
+/** 今の tree を本番に入れて試す。通れば main に入れ、だめなら戻す。 */
+async function release(io,st,{sha,entry,push=true}) {
+  // 入れる前から壊れているなら、案のせいにしない。次の回に回す。
+  await io.probe.smoke(io.call)
+  const half=await io.probe.begin(io.call), previous=await io.version()
+  st.set({deploy:{previous,sha,task:entry.task??null,since:new Date().toISOString()}})
+  try {
+    await io.deploy()
+    if(await io.version()===previous) throw Error('新しい版になっていない')
+    await io.sleep(5000)
+    await io.probe.smoke(io.call,half)
+    if(push) await io.push(sha)
+  } catch(e) {
+    console.error(e.message)
+    return rollback(io,st,entry,push)
+  }
+  if(!push) {await restore(io,previous);st.set({deploy:null});return 'rehearsed'}
+  st.set({deploy:null,rollbacks:0,last:entry.task??st.get().last})
+  st.log({...entry,sha,result:'released'})
+  await notify(io,null)
+  return 'released'
+}
+
+async function handle(io,st,id) {
+  const task=await io.call('tasks_status',{taskId:id})
+  if(['waiting','working'].includes(task.state)) return 'not-yet'
+  const artifact=task.artifacts?.find(a=>a.repo===REPO)
+  const finish=(result,reasons=[])=>{st.set({last:id});st.log({task:id,result,...(reasons.length?{reasons}:{})});return result}
+  if(task.state!=='done') {
+    if(['asking','review'].includes(task.state)) await io.call('tasks_cancel',{taskId:id})
+    return finish('no-proposal')
+  }
+  if(!artifact) return finish('nothing-to-fix')
+  const reject=async reasons=>{
+    finish('rejected',reasons)
+    await notify(io,['- GPT の案を入れずに残した。理由:',...reasons.map(r=>'  - '+REASON[r]),`- 案は OCI の ~/ghq/github.com/${REPO} の \`${artifact.commit.slice(0,12)}\`。入れるかは Ama が決める。`])
+    return 'rejected'
+  }
+  if(!verifiedByOther(task)) return reject(['unverified'])
+  const main=await io.fetch(artifact.commit), proposal=await io.propose(artifact.commit,main)
+  if(!proposal) return reject(['conflict'])
+  const {bad,added}=screen({...proposal,privateNames:await io.privateNames()})
+  if(bad.length) return reject(bad)
+  const failed=await io.prove(main,proposal.cases.after,added)
+  if(failed.length) return reject(failed)
+  const sha=await io.commit(PREFIX+'受付の失敗を 1 つ直し、再現する場面を足す',['足した場面:',...added.map(n=>'- '+n),'','自動で確かめて入れた (oci/harness-release)。取り消すときは OCI で mise run harness:undo。'])
+  return release(io,st,{sha,entry:{task:id,scenes:added}})
+}
+
+/** 入れ替えの途中で止まっていたら、main に入っていれば済んだことにし、そうでなければ戻す。 */
+async function recover(io,st) {
+  const {deploy}=st.get()
+  if(!deploy) return null
+  await io.fetch()
+  if(deploy.sha && await io.pushed(deploy.sha)) {
+    st.set({deploy:null,rollbacks:0,last:deploy.task??st.get().last})
+    st.log({task:deploy.task,sha:deploy.sha,result:'released'})
+    return 'released'
+  }
+  return rollback(io,st,{task:deploy.task,note:'途中で止まっていた'})
+}
+
+export async function tick(io,st,id) {
+  const done=await recover(io,st)
+  if(done) return done
+  if(st.get().paused) return 'paused'
+  const task=id??(await io.call('events_status',{})).schedules?.find(s=>s.id===SCHEDULE)?.taskId
+  if(!task || task===st.get().last) return 'nothing'
+  return handle(io,st,task)
+}
+
+/** 最後の自動改善を取り消して入れ直す。 */
+export async function undo(io,st) {
+  await recover(io,st)
+  const main=await io.fetch(), undone=await io.revert()
+  if(!undone) return 'nothing'
+  const sha=await io.commit('受付の自動改善を取り消す',['取り消したコミット: '+undone])
+  const result=await release(io,st,{sha,entry:{undone,from:main}})
+  return result==='released'?'undone':result
+}
+export async function rehearse(io,st,commit) {
+  await io.fetch(commit)
+  await io.checkout(commit)
+  return release(io,st,{sha:null,entry:{note:'戻る側の確かめ'},push:false})
+}
+
+if(process.argv[1]===fileURLToPath(import.meta.url)) {
+  const [,,command='status',arg]=process.argv, io=real(), st=store()
+  const show=()=>{const {log,...s}=st.get();return JSON.stringify({...s,log:log.slice(0,8)},null,2)}
+  const commands={
+    tick:()=>tick(io,st), status:show, undo:()=>undo(io,st),
+    pause:()=>{st.set({paused:true});return show()}, resume:()=>{st.set({paused:false,rollbacks:0});return show()},
+    try:()=>{if(!/^task_[0-9a-f]{32}$/.test(arg??'')) throw Error('taskId');return tick(io,st,arg)},
+    rehearse:()=>{if(!/^[0-9a-f]{40}$/.test(arg??'')) throw Error('sha');return rehearse(io,st,arg)},
+    review:async()=>JSON.stringify({troubles:await io.call('tasks_troubles',{}),
+      past:st.get().log.map(({at,result,reasons,scenes,undone,sha})=>({at,result,reasons:reasons?.map(r=>REASON[r]),scenes,undone,sha}))}),
+  }
+  if(!Object.hasOwn(commands,command)) throw Error('unknown command')
+  console.log(await commands[command]())
+}

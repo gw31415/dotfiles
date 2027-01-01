@@ -318,6 +318,21 @@ description = "Every hour: the MCP portal's call logs"
 on_calendar = "*-*-* *:17:00"
 unit = "mcp-usage"
 
+# 共通の受付 (cloudflare/event-hub) の自動改善。週 1 回 GPT が出す案を機械で確かめ、本番に入れて試し、通れば main に入れる。
+# だめなら前の版に戻す (oci/harness-release/README.md)。案を出す側は cloudflare/event-hub/src/config.ts の harness-improve。
+[bootstrap.linux.systemd.units.harness-release]
+description = "Check and release the weekly Event Hub improvement"
+exec_start = "{{ env.HOME }}/.config/mise/oci/harness-release/run tick"
+environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
+working_directory = "{{ env.HOME }}"
+start = false
+wanted_by = []
+
+[bootstrap.linux.systemd.units.harness-release-timer]
+description = "Every 30 minutes: the Event Hub improvement"
+on_calendar = "*-*-* *:08,38:00"
+unit = "harness-release"
+
 [bootstrap.linux.systemd.units.openusage]
 description = "Collect OpenUsage balances"
 exec_start = "{{ env.HOME }}/.config/mise/oci/openusage/run"
@@ -398,6 +413,22 @@ run = "sh oci/mcp-portal/sync.sh"
 description = "Review MCP usage and improvement candidates"
 dir = "{{ env.HOME }}/.config/mise"
 run = "node oci/mcp-usage/usage.mjs review"
+
+[tasks."harness:status"]
+description = "Show what the Event Hub's self-improvement did lately"
+run = "{{ env.HOME }}/.config/mise/oci/harness-release/run status"
+
+[tasks."harness:pause"]
+description = "Stop the Event Hub's self-improvement"
+run = "{{ env.HOME }}/.config/mise/oci/harness-release/run pause"
+
+[tasks."harness:resume"]
+description = "Resume the Event Hub's self-improvement"
+run = "{{ env.HOME }}/.config/mise/oci/harness-release/run resume"
+
+[tasks."harness:undo"]
+description = "Take the last self-improvement out of main and production"
+run = "{{ env.HOME }}/.config/mise/oci/harness-release/run undo"
 
 [tasks."mcp:usage"]
 description = "Summarize how Claude used the MCP portal (direct vs Code Mode)"

@@ -48,7 +48,7 @@ test("tools: publish only where allowed, recent where readable, status for every
   const { hub } = makeHub();
   const pubTools = await call(hub, "pub", "tools/list");
   assert.deepEqual(pubTools.result.tools.map((t: { name: string }) => t.name), ["events_publish", "events_recent", "events_status",
-    "tasks_submit", "tasks_status", "tasks_cancel", "tasks_verdict", "tasks_answer", "tasks_claim", "tasks_renew", "tasks_finish", "tasks_operation"]);
+    "tasks_submit", "tasks_status", "tasks_troubles", "tasks_cancel", "tasks_verdict", "tasks_answer", "tasks_claim", "tasks_renew", "tasks_finish", "tasks_operation"]);
   assert.deepEqual(pubTools.result.tools[0].inputSchema.properties.to.enum, ["reader"]);
   const done = await call(hub, "pub", "tools/call", { name: "events_publish", arguments: { name: "doc.updated", data: { doc: "a", rev: 1 } } });
   assert.ok(done.result.structuredContent.eventId);

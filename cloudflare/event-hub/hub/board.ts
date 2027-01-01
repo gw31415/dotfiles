@@ -10,6 +10,7 @@ import { CHECK_ID, empty, merge, missing, passed, progressProperties, type Branc
 import { validate } from "./schema.ts";
 import { randomHex } from "./webhook.ts";
 import type { SqlLike } from "./context.ts";
+import { troubles } from "./trouble.ts";
 
 type Args = Record<string, unknown>;
 interface Spec extends Plan { title: string; body: string; capability: string; category?: unknown; checks?: Check[]; flow?: Flow; maxRepairs?: number; minutes?: number }
@@ -534,6 +535,7 @@ export class Board {
       if (row.state === "working") this.advance(row, "expired", progressOf(row), { agent: row.owner, ended: row.until_ms });
     }
   }
+  troubles() { return troubles(this.sql, this.now()); }
   prune(before: number) {
     this.evaluation.prune(this.now());
     this.q("DELETE FROM task_board WHERE created<? AND state!='working' AND id NOT IN (SELECT parent FROM task_board WHERE parent IS NOT NULL AND state='working')", before);
