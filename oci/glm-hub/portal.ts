@@ -13,7 +13,12 @@ async function exchange(params: Record<string,string>) {
   const { client_id } = await read("registration");
   const response = await fetch(oauth + "token", { method: "POST", signal: AbortSignal.timeout(20000),
     body: new URLSearchParams({ client_id, resource: endpoint, ...params }) });
-  const data = await response.json();
+  const data = await response.json() as {
+    access_token?: string;
+    refresh_token?: string;
+    expires_in?: number | string;
+    error?: string;
+  };
   if (!response.ok || !data.access_token) throw new Error(data.error || "OAuth failed");
   const token = { ...data, refresh_token: data.refresh_token || params.refresh_token,
     expires: Date.now() + Number(data.expires_in || 900) * 1000 };
