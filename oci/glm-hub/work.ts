@@ -95,7 +95,7 @@ export async function report(cfg: Config, t: Task, run: Run, out: Output & { int
     : out.error ? { result: "failed", reason: "error" }
     : saved.question ? { result: "needs_input" } : { result: "done" };
   const { changes, lines } = await settle(t, places, end.result === "done", (p) => publishWatch(t, places, p));
-  await tidy(cfg, t);
+  await tidy(cfg, t, places).catch((e) => console.error(`片付けられなかった: ${(e as Error).message}`));
   const broken = changes.some((c) => c.note && !c.commits);
   const listed = places.length > 1 || broken
     ? changes.map((c) => `[受け手の記録] ${c.repo} ${c.branch}: ${c.commits} コミット${c.diffstat ? " " + c.diffstat : ""}${c.note ? " " + c.note : ""}`)

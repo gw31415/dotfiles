@@ -285,7 +285,7 @@ const never = new AbortController().signal;
 test("every opened repository gets its own branch; untouched ones are cleaned up; nothing is pushed", async () => {
   const x = await repos("o/a", "o/b", "o/c");
   const r = await work(x.cfg, task({ title: "直す" }), fake(x.cfg, async (open) => {
-    for (const repo of ["o/a", "o/b", "o/c"]) { const dir = await open(repo); if (repo !== "o/c") await fs.writeFile(path.join(dir, "f"), "2\n"); }
+    for (const repo of ["o/a", "o/b", "o/c"]) { const dir = await open(repo); await fs.writeFile(path.join(dir, "../../scratch"), "x"); if (repo !== "o/c") await fs.writeFile(path.join(dir, "f"), "2\n"); }
     return { text: "終わり" };
   }), never);
   assert.equal(r.result, "done");

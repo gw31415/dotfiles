@@ -1,10 +1,12 @@
 // GPT を codex exec で動かす。本文は引数やログに出さず標準入力で渡す。
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
+import path from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import type { Config } from "./lib.ts";
+import { wipe } from "./place.ts";
 import { caches, hidden, permissions } from "./sandbox.ts";
 import { guidance } from "./tools.ts";
 import type { Model } from "./work.ts";
@@ -12,8 +14,16 @@ import type { Model } from "./work.ts";
 const TOOLS = ["amas_read", "amas_search", "open_repository", "recent_repositories", "mcp_usage_watch", "save_progress"];
 const RULES = "作業は専用フォルダ内のみ。秘密を扱わない。ネットワークは、依存をロックファイルのとおりに入れることと、公開の資料を読むことにだけ使う。コードやデータを外へ送らない。結果と未確認事項を簡潔に報告する。";
 
-export const gpt = (cfg: Config): Model => async ({ task, dir, prompt, signal, timeoutMs }) => {
-  const temp = await mkdtemp(tmpdir() + "/gpt-hub-"), answer = temp + "/answer";
+const TEMP = path.join(tmpdir(), "gpt-hub-");
+
+export async function gpt(cfg: Config): Promise<Model> {
+  // 前の常駐が片付けられなかった一時フォルダ。作業は 1 件ずつなので、起きた時点で使っているものは無い。
+  for (const name of await readdir(tmpdir())) if (name.startsWith("gpt-hub-")) await wipe(path.join(tmpdir(), name)).catch(() => {});
+  return (job) => codex(cfg, job);
+}
+
+const codex = async (cfg: Config, { task, dir, prompt, signal, timeoutMs }: Parameters<Model>[0]): ReturnType<Model> => {
+  const temp = await mkdtemp(TEMP), answer = temp + "/answer";
   const timeout = AbortSignal.timeout(timeoutMs);
   // 道具のプロセスに要る分だけを渡す (本文は渡さない)。
   const { taskId, requestId, stage, checks, progress } = task;
@@ -49,6 +59,6 @@ export const gpt = (cfg: Config): Model => async ({ task, dir, prompt, signal, t
     if (error || code || !text) return { text, error: error ?? `Codex の回答を取得できなかった (終了コード ${code})` };
     return { text };
   } finally {
-    await rm(temp, { recursive: true, force: true }).catch(() => {});
+    await wipe(temp).catch(() => {});
   }
 };

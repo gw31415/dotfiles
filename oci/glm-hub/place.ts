@@ -93,11 +93,20 @@ export async function discard(p: Place) {
   await git(p.repoDir, "worktree", "remove", "--force", p.dir);
 }
 
-/** 空になった依頼のフォルダを消す。中身が残っていれば置いておく。 */
-export async function tidy(cfg: Config, t: Task) {
+/** 読み取り専用のもの (Go のモジュールなど) が混ざっていても消す。 */
+export async function wipe(dir: string) {
+  await run("chmod", ["-R", "u+w", dir]).catch(() => {});
+  await fs.rm(dir, { recursive: true, force: true });
+}
+
+/**
+ * 依頼のフォルダを片付ける。リポジトリを開いた依頼の成果は枝にあるので、外に置いた作業用の物ごと消す。
+ * 取り出せなかった変更が残っているときと、リポジトリを開かなかった依頼の物は置いておく。
+ */
+export async function tidy(cfg: Config, t: Task, places: Place[]) {
   const root = folderOf(cfg, t);
-  for (const owner of await fs.readdir(root).catch(() => [])) await ok(fs.rmdir(path.join(root, owner)));
-  await ok(fs.rmdir(root));
+  if (places.length && places.every((p) => !existsSync(p.dir))) await wipe(root);
+  else await ok(fs.rmdir(root));
 }
 
 export const artifactsOf = (changes: Change[]): Artifact[] =>
