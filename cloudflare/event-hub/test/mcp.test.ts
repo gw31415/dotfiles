@@ -169,3 +169,33 @@ test("a later delivery cannot confirm an earlier claim", () => {
   hub.board.finish("reader", { requestId: task!.requestId, result: "done", summary: "ok" });
   assert.deepEqual(hub.status("reader", false).taskTrace.map((r) => r.triggerDelivered), [false, false]);
 });
+
+test("taskTrace keeps the real claim and finish through a hundred empty polls", async () => {
+  const { hub, clock: c } = makeHub(), t = tool(hub);
+  hub.board.submit("pub", { key: "a", title: "private", body: "private" });
+  const { task, claimId } = (await t("reader", "claim", {})).structuredContent;
+  const requestId = task.requestId;
+  assert.ok((await t("reader", "finish", { requestId, result: "done", summary: "secret" })).structuredContent.accepted);
+  // 64 秒ごとに取りに来て、100 回続けて空だった。
+  let claim: string | undefined, at = 0;
+  for (let i = 0; i < 100; i++) {
+    c.add(64_000);
+    const got = (await t("reader", "claim", {})).structuredContent;
+    assert.equal(got.task, null);
+    claim = got.claimId; at = c.now();
+  }
+  const trace = hub.status("reader", false).taskTrace;
+  // 空振りは最後の 1 件だけ。その前の取得と終了は見えたままで、空だったことはその行の時刻で分かる。
+  assert.deepEqual(trace.map((r) => r.outcome), ["empty", "done", "claimed"]);
+  assert.deepEqual([trace[0]!.claimId, trace[0]!.ts], [claim, at]);
+  assert.deepEqual([trace[1]!.requestId, trace[2]!.requestId, trace[2]!.claimId], [requestId, requestId, claimId]);
+  assert.ok(!JSON.stringify(trace).includes("secret"));
+  // 空振りのあとに実際に取得・終了しても、最後の空振りは 1 件だけ残る。ほかの主体には映らない。
+  hub.board.submit("pub", { key: "b", title: "private", body: "private" });
+  const next = (await t("reader", "claim", {})).structuredContent.task;
+  assert.ok((await t("reader", "finish", { requestId: next.requestId, result: "done", summary: "secret" })).structuredContent.accepted);
+  const after = hub.status("reader", false).taskTrace;
+  assert.deepEqual(after.map((r) => r.outcome), ["done", "claimed", "empty", "done", "claimed"]);
+  assert.deepEqual([after[2]!.claimId, after[2]!.ts], [claim, at]);
+  assert.deepEqual(hub.status("pub", false).taskTrace, []);
+});

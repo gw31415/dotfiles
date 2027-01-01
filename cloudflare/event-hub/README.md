@@ -174,6 +174,7 @@ TCP をつなぎ、1 行 1 つの JSON でやり取りする (`hub/socket.ts` �
 ### 取得の追跡
 
 `events_status` の `taskDeliveries` と `taskTrace` は同じ主体の直近各 40 件。時刻は Unix ms、14 日で消える。本文・回答・秘密は含めない。
+`taskTrace` では空振り (outcome: empty) を同じ主体の最後の 1 件だけ数えて直近 40 件に収める。取りに来て空だったことは、その行の時刻で分かる。
 taskCursor は取得した仕事の通知、triggerCursor は呼び出し元が申告した起動通知で別物。runId は呼び出し元の UUID で、未提供は null。
 triggerDelivered は取得の時点で配信の成功記録があったかだけを示す。最新の通知から取得の成功を推定しない。
 

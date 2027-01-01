@@ -546,9 +546,11 @@ export class Board {
 
   // ---- 読む ----
   trace(p: string) {
+    // 空振り (outcome: empty) は同じ主体の最後の 1 件だけ数える。64 秒ごとの poll で、実際に取得・終了した記録が埋まらないようにする。
     return this.sql.exec(`SELECT ts,operation,claimId,requestId,taskCursor,triggerCursor,runId,delivered,outcome,
       CASE WHEN runId IS NULL THEN NULL ELSE 'caller-reported' END AS runSource
-      FROM task_trace WHERE agent=? ORDER BY ts DESC,rowid DESC LIMIT 40`, p).toArray().map(({ delivered, ...row }) => ({ ...row, triggerDelivered: delivered === null ? null : delivered === 1 }));
+      FROM task_trace WHERE agent=? AND (outcome!='empty' OR rowid=(SELECT rowid FROM task_trace WHERE agent=? AND outcome='empty'
+        ORDER BY ts DESC,rowid DESC LIMIT 1)) ORDER BY ts DESC,rowid DESC LIMIT 40`, p, p).toArray().map(({ delivered, ...row }) => ({ ...row, triggerDelivered: delivered === null ? null : delivered === 1 }));
   }
   private view(row: Row): View {
     const spec = specOf(row), p = progressOf(row), checks = spec.checks ?? [], root = this.rootOf(row);
