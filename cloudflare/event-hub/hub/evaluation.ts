@@ -1,4 +1,4 @@
-import type { SqlLike } from "./core.ts"
+import type { SqlLike } from "./context.ts"
 
 const WEEK=7*86400000
 
@@ -22,17 +22,15 @@ export class Evaluation {
     this.sql.exec("INSERT INTO harness_runs(rid,task,agent,model,capability,role,started) VALUES (?,?,?,?,?,?,?)",
       rid,task,agent,label,cap,review?"review":"work",now)
   }
+  /** outcome は flow.ts の結果の名前。作業を最後まで出したものは done にまとめる。 */
   end(rid:string,outcome:string,now:number) {
-    this.sql.exec("UPDATE harness_runs SET ended=?,outcome=? WHERE rid=? AND ended IS NULL",now,outcome,rid)
+    const kind=["ready","candidate","submitted","accepted","passed","wrong_output"].includes(outcome)?"done"
+      :outcome==="timeout"?"failed":outcome==="limited"?"interrupted":outcome
+    this.sql.exec("UPDATE harness_runs SET ended=?,outcome=? WHERE rid=? AND ended IS NULL",now,kind,rid)
   }
-  // 確定済み判定の再送は許可。同じ試行への矛盾する判定は受け付けない。
-  grade(source:string,taskId:unknown,passed:unknown) {
-    if(typeof taskId!=="string" || typeof passed!=="boolean") throw Error("invalid grade")
-    const ok=this.sql.exec(`UPDATE harness_runs SET passed=? WHERE task=? AND outcome='done'
-      AND (passed IS NULL OR passed=?) AND rid IN
-      (SELECT rid FROM task_board WHERE id=? AND source=? AND state='done' AND owner<>source)
-      RETURNING passed`,+passed,taskId,+passed,taskId,source).toArray()
-    return {accepted:ok.length===1}
+  /** 別の担当か出し手が確かめた合否。その成果を出した試行に付ける。 */
+  grade(rid:string,passed:boolean) {
+    this.sql.exec("UPDATE harness_runs SET passed=? WHERE rid=? AND outcome='done'",+passed,rid)
   }
   prune(now:number) {
     this.sql.exec("DELETE FROM harness_runs WHERE ended<=?",now-2*WEEK)
@@ -41,11 +39,12 @@ export class Evaluation {
   report(now:number,agent:string|null) {
     const rows=this.sql.exec(`SELECT agent,model,capability,role,coalesce(c.category,'other') AS category,
       CASE WHEN ended>? THEN 'last7d' ELSE 'prior7d' END AS period,
-      count(*) AS attempts, sum(outcome='done') AS done, sum(outcome='failed') AS failed,
+      count(*) AS attempts, sum(outcome='done') AS done, sum(outcome='failed') AS failed, sum(outcome='handoff') AS handoff,
+      sum(outcome='interrupted') AS interrupted, sum(outcome='missing_input') AS asked,
       sum(outcome='expired') AS expired, round(100.0*avg(outcome='done'),1) AS completionPct,
       round(avg(CASE WHEN outcome='done' THEN ended-started END)/1000.0,1) AS meanDoneSeconds,
       count(passed) AS graded, coalesce(sum(passed),0) AS passed, round(100.0*avg(passed),1) AS passPct
-      FROM harness_runs LEFT JOIN harness_categories c USING(task) WHERE ended>? AND outcome IN ('done','failed','expired')
+      FROM harness_runs LEFT JOIN harness_categories c USING(task) WHERE ended>?
       AND (? IS NULL OR agent=?) GROUP BY agent,model,capability,role,coalesce(c.category,'other'),period
       ORDER BY agent,model,capability,role,coalesce(c.category,'other'),period`,now-WEEK,now-2*WEEK,agent,agent).toArray()
     return {asOf:new Date(now).toISOString(),rows}

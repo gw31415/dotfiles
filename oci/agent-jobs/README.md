@@ -6,8 +6,7 @@ OpenCode では Claude API を利用できない。Claude を使う作業は Cla
 
 | 実行できる検査 | 入口 | 保証しないこと |
 |---|---|---|
-| 着手前の記録 | `dotops research-dispatch` | 引用の妥当性や判断の正しさ |
-| 未完了案件の引き継ぎ宣言 | `dotops continuation-check` | 実行中かどうかの推測 |
+| 合格条件・途中の記録・差し戻し・上限・二重実行の防止 | イベントハブの共通の受付 (`tasks_*`、[event-hub](../../cloudflare/event-hub/README.md#作業の依頼)) | 証拠の文章が本当かどうか。別の担当か出し手が確かめる |
 | Rex の稼働・入力待ち | `dotops rex-observe` | 成功、失敗、Ama の承認待ちの判定 |
 | 並行編集の分離 | `dotops agent-worktree` | 同じ Unix ユーザーの権限分離。実行係が選んだ信頼済み repo と環境だけで、非特権ユーザーとして実行する |
 | Mac の起床 | Amas MCP の tailnet-relay の標準 `server=mac` と OCI の `mac-rex` | 別名やアドレスを直接渡した Rex 呼び出し、別の GUI コネクタの制御 |

@@ -1,0 +1,185 @@
+[
+  {
+    "name": "条件の無い依頼は 1 回で終わる",
+    "seen": "これまでの依頼 (定期の設計改善、typed-decision)",
+    "task": {},
+    "steps": [
+      { "as": "a", "claim": ["other"], "expect": null },
+      { "as": "a", "claim": ["general"], "expect": { "stage": "work", "minutesLeft": 360 } },
+      { "as": "a", "finish": { "result": "done" }, "expect": { "accepted": true, "state": "done" } },
+      { "as": "a", "finish": { "result": "done" }, "expect": { "accepted": false } },
+      { "status": { "state": "done", "agent": "a", "data": { "result": "done", "summary": "ok" } } }
+    ]
+  },
+  {
+    "name": "証拠の足りない done は終わりにならず、条件は途中で変えられない",
+    "seen": "GLM の「全部直した」を受け手が信じない決まり (12/16)",
+    "task": { "checks": [{ "id": "header", "text": "空でも見出しが出る" }, { "id": "rows", "text": "行が出る" }] },
+    "steps": [
+      { "as": "a", "claim": ["general"], "expect": { "stage": "work", "checks": [{ "id": "header" }, { "id": "rows" }] } },
+      { "as": "a", "finish": { "result": "done" }, "expect": { "accepted": false, "missing": ["header", "rows"] } },
+      { "as": "a", "renew": { "checks": [{ "id": "made_up", "ok": true, "evidence": "x" }] }, "throws": "unknown check" },
+      { "as": "a", "renew": { "checks": [{ "id": "header", "ok": true, "evidence": "test 1" }] }, "expect": { "renewed": true } },
+      { "as": "a", "finish": { "result": "done", "checks": [{ "id": "rows", "ok": false, "evidence": "0 行" }] }, "expect": { "accepted": false, "missing": ["rows"] } },
+      { "as": "a", "finish": { "result": "done", "checks": [{ "id": "rows", "ok": true, "evidence": "test 2" }] }, "expect": { "accepted": true, "state": "review" } },
+      { "status": { "state": "review", "remaining": ["header", "rows"] } },
+      { "verdict": { "checks": [{ "id": "header", "ok": true, "evidence": "開いた" }] }, "expect": { "accepted": false, "missing": ["rows"] } },
+      { "verdict": { "checks": [{ "id": "rows", "ok": true, "evidence": "開いた" }] }, "expect": { "accepted": true, "state": "done", "remaining": [] } }
+    ]
+  },
+  {
+    "name": "違った条件だけ作業に戻り、合った条件と調べた結果は残る。戻す回数を使い切ると止まる",
+    "seen": "記事の CSV の例。1 つの不具合で調査からやり直さない",
+    "task": { "investigate": true, "verify": "other", "maxRepairs": 1, "checks": [{ "id": "header", "text": "h" }, { "id": "rows", "text": "r" }] },
+    "steps": [
+      { "as": "a", "claim": ["general"], "expect": { "stage": "investigate" } },
+      { "as": "a", "finish": { "result": "done" }, "expect": { "accepted": false, "missing": ["findings"] } },
+      { "as": "a", "finish": { "result": "done", "findings": "見出しは最初の行から作っている" }, "expect": { "stage": "work", "state": "waiting" } },
+      { "as": "a", "claim": ["general"], "expect": { "stage": "work", "progress": { "findings": "見出しは最初の行から作っている" } } },
+      { "as": "a", "finish": { "result": "done", "artifacts": [{ "repo": "o/r", "branch": "a/1", "commit": "abcdef1" }], "checks": [{ "id": "header", "ok": true, "evidence": "e" }, { "id": "rows", "ok": true, "evidence": "e" }] }, "expect": { "stage": "verify" } },
+      { "as": "a", "claim": ["general"], "expect": null },
+      { "as": "b", "claim": ["general"], "expect": { "stage": "verify", "progress": { "artifacts": [{ "commit": "abcdef1" }] } } },
+      { "as": "b", "finish": { "result": "done", "checks": [{ "id": "header", "ok": true, "evidence": "e" }] }, "expect": { "accepted": false, "missing": ["rows"] } },
+      { "as": "b", "finish": { "result": "done", "artifacts": [{ "repo": "o/r", "commit": "9999999" }], "checks": [{ "id": "rows", "ok": false, "evidence": "2 行目が無い" }] }, "expect": { "stage": "work", "state": "waiting" } },
+      { "as": "a", "claim": ["general"], "expect": { "stage": "work", "progress": { "artifacts": [{ "commit": "abcdef1" }], "claimed": { "header": { "ok": true } }, "verified": { "rows": { "ok": false, "evidence": "2 行目が無い" } } } } },
+      { "as": "a", "finish": { "result": "done" }, "expect": { "accepted": false, "missing": ["rows"] } },
+      { "as": "a", "finish": { "result": "done", "checks": [{ "id": "rows", "ok": true, "evidence": "e2" }] }, "expect": { "stage": "verify" } },
+      { "as": "b", "claim": ["general"], "expect": { "stage": "verify" } },
+      { "as": "b", "finish": { "result": "done", "checks": [{ "id": "rows", "ok": false, "evidence": "まだ無い" }] }, "expect": { "state": "failed" } },
+      { "status": { "state": "failed", "data": { "stopped": "repairs" }, "remaining": ["header", "rows"], "artifacts": [{ "commit": "abcdef1" }] } }
+    ]
+  },
+  {
+    "name": "表に無い結果は断り、担当はそのまま続けられる",
+    "seen": "思わぬ結果を承認とみなさない",
+    "task": { "verify": "other", "checks": [{ "id": "ok", "text": "t" }] },
+    "steps": [
+      { "verdict": { "checks": [{ "id": "ok", "ok": true, "evidence": "e" }] }, "throws": "unhandled transition: waiting/verdict" },
+      { "answer": "x", "throws": "unhandled transition: waiting/answered" },
+      { "as": "a", "claim": ["general"], "expect": { "stage": "work" } },
+      { "as": "a", "finish": { "result": "approved" }, "throws": "unhandled transition: work/approved" },
+      { "as": "a", "finish": { "result": "done", "checks": [{ "id": "ok", "ok": true, "evidence": "e" }] }, "expect": { "stage": "verify" } },
+      { "as": "b", "claim": ["general"], "expect": { "stage": "verify" } },
+      { "as": "b", "finish": { "result": "done" }, "expect": { "accepted": false, "missing": ["ok"] } },
+      { "verdict": { "checks": [{ "id": "ok", "ok": true, "evidence": "e" }] }, "throws": "unhandled transition: working/verdict" }
+    ]
+  },
+  {
+    "name": "止まっても途中の記録から続き、古い受付番号の結果は採らない",
+    "seen": "受け手の再起動で作業が最初からになっていた",
+    "task": { "verify": "none", "checks": [{ "id": "one", "text": "1" }, { "id": "two", "text": "2" }] },
+    "steps": [
+      { "as": "a", "claim": ["general"], "expect": { "stage": "work" } },
+      { "as": "a", "renew": { "next": "two を直す", "ruledOut": ["キャッシュではない"], "checks": [{ "id": "one", "ok": true, "evidence": "e" }] }, "expect": { "renewed": true } },
+      { "wait": 6 },
+      { "as": "a", "renew": {}, "expect": { "renewed": false } },
+      { "as": "b", "claim": ["general"], "expect": { "progress": { "next": "two を直す", "ruledOut": ["キャッシュではない"], "claimed": { "one": { "ok": true } } }, "history": [{ "outcome": "expired", "agent": "a" }] } },
+      { "as": "a", "finish": { "result": "done" }, "expect": { "accepted": false } },
+      { "as": "b", "finish": { "result": "done", "checks": [{ "id": "two", "ok": true, "evidence": "e" }] }, "expect": { "state": "done" } }
+    ]
+  },
+  {
+    "name": "受け手の再起動は休まず取り直せ、前進の無い試行が 3 回続くと止まる",
+    "seen": "GPT だけの依頼が再起動のあと 30 分待っていた",
+    "task": { "capability": "gpt", "checks": [{ "id": "one", "text": "1" }, { "id": "two", "text": "2" }] },
+    "steps": [
+      { "as": "gpt", "claim": ["gpt"], "expect": {} },
+      { "as": "gpt", "finish": { "result": "failed", "reason": "interrupted", "checks": [{ "id": "one", "ok": true, "evidence": "e" }] }, "expect": { "state": "waiting" } },
+      { "status": { "attempts": 0 } },
+      { "as": "gpt", "claim": ["gpt"], "expect": {} },
+      { "as": "gpt", "finish": { "result": "handoff" }, "expect": { "state": "waiting" } },
+      { "as": "gpt", "claim": ["gpt"], "expect": {} },
+      { "as": "gpt", "finish": { "result": "failed", "reason": "timeout" }, "expect": { "state": "waiting" } },
+      { "as": "gpt", "claim": ["gpt"], "expect": {} },
+      { "as": "gpt", "finish": { "result": "handoff" }, "expect": { "state": "failed" } },
+      { "status": { "state": "failed", "data": { "stopped": "attempts" }, "checks": [{ "claimed": { "ok": true } }, { "claimed": null }] } }
+    ]
+  },
+  {
+    "name": "利用上限は失敗に数えず、戻る時刻まで同じ担当に渡さない",
+    "seen": "Z.AI の上限で GLM の依頼が失敗になっていた (12/16)",
+    "task": {},
+    "steps": [
+      { "as": "glm", "claim": ["general"], "expect": {} },
+      { "as": "glm", "finish": { "result": "failed", "reason": "limit", "resetAt": "2026-12-16T02:00:00Z" }, "expect": { "state": "waiting" } },
+      { "status": { "attempts": 0, "history": [{ "outcome": "limited" }] } },
+      { "wait": 60 },
+      { "as": "glm", "claim": ["general"], "expect": null },
+      { "wait": 61 },
+      { "as": "glm", "claim": ["general"], "expect": {} }
+    ]
+  },
+  {
+    "name": "失敗した担当は 30 分休み、3 回続けて失敗したら終わる",
+    "seen": "同じ失敗の繰り返し",
+    "task": {},
+    "steps": [
+      { "as": "a", "claim": ["general"], "expect": {} },
+      { "as": "a", "finish": { "result": "failed" }, "expect": { "state": "waiting" } },
+      { "as": "a", "claim": ["general"], "expect": null },
+      { "as": "b", "claim": ["general"], "expect": {} },
+      { "as": "b", "finish": { "result": "failed" }, "expect": { "state": "waiting" } },
+      { "wait": 31 },
+      { "as": "a", "claim": ["general"], "expect": { "history": [{ "agent": "a", "outcome": "failed" }, { "agent": "b", "outcome": "failed" }] } },
+      { "as": "a", "finish": { "result": "failed" }, "expect": { "state": "failed" } }
+    ]
+  },
+  {
+    "name": "作業時間の上限を越えて延ばせず、越えたら止まる",
+    "seen": "上限を本文のお願いで守らせない",
+    "task": { "minutes": 7 },
+    "steps": [
+      { "as": "a", "claim": ["general"], "expect": { "minutesLeft": 7 } },
+      { "wait": 4 },
+      { "as": "a", "renew": {}, "expect": { "renewed": true, "minutesLeft": 3 } },
+      { "wait": 4 },
+      { "as": "a", "renew": {}, "expect": { "renewed": false } },
+      { "status": { "state": "failed", "data": { "stopped": "minutes" }, "used": { "minutes": 7 } } }
+    ]
+  },
+  {
+    "name": "足りない情報は出し手に聞き、答えたら聞いた段階から続く",
+    "seen": "対象が分からないまま推測で変える",
+    "task": {},
+    "steps": [
+      { "as": "a", "claim": ["general"], "expect": {} },
+      { "as": "a", "finish": { "result": "needs_input" }, "throws": "invalid task field" },
+      { "as": "a", "finish": { "result": "needs_input", "question": "どの repo?", "decisions": ["Go で書く"] }, "expect": { "state": "asking" } },
+      { "as": "b", "claim": ["general"], "expect": null },
+      { "status": { "state": "asking", "question": "どの repo?" } },
+      { "answer": "o/r", "expect": { "state": "waiting" } },
+      { "as": "b", "claim": ["general"], "expect": { "progress": { "decisions": ["Go で書く"], "answers": [{ "question": "どの repo?", "answer": "o/r" }] } } }
+    ]
+  },
+  {
+    "name": "外への操作は二度しない。結果が不明なら、外を確かめるまで繰り返さない",
+    "seen": "送信の途中で止まった再実行の依頼 (oci/event-tasks の .sent)",
+    "task": {},
+    "steps": [
+      { "as": "a", "claim": ["general"], "expect": {} },
+      { "as": "a", "operation": { "key": "issue", "state": "done" }, "throws": "unhandled transition: operation none/done" },
+      { "as": "a", "operation": { "key": "issue", "state": "begin" }, "expect": { "proceed": true } },
+      { "wait": 6 },
+      { "as": "b", "claim": ["general"], "expect": { "operations": [{ "key": "issue", "state": "unknown" }] } },
+      { "as": "b", "operation": { "key": "issue", "state": "begin" }, "expect": { "proceed": false, "state": "unknown" } },
+      { "as": "b", "operation": { "key": "issue", "state": "absent" }, "expect": { "state": "absent" } },
+      { "as": "b", "operation": { "key": "issue", "state": "begin" }, "expect": { "proceed": true } },
+      { "as": "b", "operation": { "key": "issue", "state": "done", "ref": "#12" }, "expect": { "state": "done" } },
+      { "as": "b", "operation": { "key": "issue", "state": "begin" }, "expect": { "proceed": false, "state": "done", "ref": "#12" } },
+      { "as": "b", "operation": { "key": "issue", "state": "absent" }, "throws": "unhandled transition: operation done/absent" },
+      { "as": "a", "operation": { "key": "other", "state": "begin" }, "expect": { "proceed": false, "state": "expired" } }
+    ]
+  },
+  {
+    "name": "取り消すと、担当の更新も結果も受け付けない",
+    "seen": "取り消した依頼の作業が続いていた",
+    "task": { "checks": [{ "id": "one", "text": "1" }] },
+    "steps": [
+      { "as": "a", "claim": ["general"], "expect": {} },
+      { "cancel": true, "expect": { "state": "cancelled" } },
+      { "as": "a", "renew": {}, "expect": { "renewed": false } },
+      { "as": "a", "finish": { "result": "done" }, "expect": { "accepted": false } },
+      { "as": "b", "claim": ["general"], "expect": null }
+    ]
+  }
+]

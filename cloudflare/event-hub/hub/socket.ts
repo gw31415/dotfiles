@@ -1,11 +1,14 @@
 // socket の受け手 (Principal.socket) へのつながり。Durable Object の中で動く。
-// 受け手に渡す依頼があるあいだだけ TCP の接続を開いておき、1 行 1 つの JSON (NDJSON) でやり取りする。
-//   ハブ → 受け手: {"type":"task","name":…,"data":…}  依頼 (つなぐたびに、終わっていないものを全部送り直す)
-//                  {"type":"ack","requestId":…}      返事を受け取った
-//   受け手 → ハブ: {"type":"accepted","requestId":…} 依頼を預かった (受け手は requestId で重なりを捨てる)
-//                  {"type":"result","name":…,"data":…} 返事 (ack が来るまで、つなぐたびに送り直す)
-//                  {"type":"ping"}                   生きている合図 (HEARTBEAT_MS ごと)
-// 受け手の返事は来たその場で出すので、返事を待つのに見回り (ポーリング) はしない。
+// 渡す作業があるあいだだけ TCP の接続を開いておき、1 行 1 つの JSON (NDJSON) でやり取りする。
+//   ハブ → 受け手: {"type":"offer"}                  取れる作業がある
+//                  {"type":"task","data":…}          取得した作業 (つなぐたびに、終わっていないものを送り直す)
+//                  {"type":"stop","requestId":…}     期限切れか取り消し。作業を止める (取り消しはその場で送る)
+//                  {"type":"ack","requestId":…}      結果を受け取った
+//   受け手 → ハブ: {"type":"pull","model":…,"capabilities":[…]}  空きがあれば取る (空なら今は取らない)
+//                  {"type":"progress","data":{requestId,…}}       途中の記録を保存する
+//                  {"type":"result","data":{requestId,…}}         結果 (ack が来るまで、つなぐたびに送り直す)
+//                  {"type":"ping","active":[…]}                   生きている合図 (HEARTBEAT_MS ごと)。active の期限を延ばす
+// 受け手の結果は来たその場で扱うので、待つのに見回り (ポーリング) はしない。
 import type { Hub } from "./core.ts";
 
 export interface SocketLike {
@@ -17,15 +20,15 @@ export type OpenSocket = () => SocketLike;
 
 /** 受け手はこの間隔で ping を送る。これの 3 倍なにも来なければ切れたとみなす。 */
 export const HEARTBEAT_MS = 20_000;
-/** 1 行の上限 (依頼と返事はどちらも数 KB)。 */
-const MAX_LINE = 64 * 1024;
+/** 1 行の上限 (途中の記録は 48 KB まで)。 */
+const MAX_LINE = 128 * 1024;
 
 export class SocketLink {
   private hub: Hub;
   private principal: string;
   private open: OpenSocket;
   private writer: WritableStreamDefaultWriter<Uint8Array> | null = null;
-  private offered=false;
+  private offered = false;
   private sent = new Set<string>();
   private running: Promise<boolean> | null = null;
   private stop: (() => void) | null = null;
@@ -38,14 +41,16 @@ export class SocketLink {
 
   get alive(): boolean { return this.running !== null; }
 
+  private jobs() { return this.hub.board.active(this.principal); }
+
   /**
-   * 渡す依頼があればつなぎ、つながっていれば新しい依頼を送る。返す Promise は、つながりが閉じたときに
-   * 終わり、依頼をすべて返し終えて閉じたなら true、途中で切れたなら false。
+   * 渡す作業があればつなぎ、つながっていれば新しい作業を送る。返す Promise は、つながりが閉じたときに
+   * 終わり、作業をすべて返し終えて閉じたなら true、途中で切れたなら false。
    */
   kick(): Promise<boolean> | null {
     if (this.running) { void this.sendJobs(); return this.running; }
-    if (!this.hub.openJobs(this.principal).length && !this.hub.offer(this.principal)) return null;
-    this.running = this.run().finally(() => { this.running = null; this.writer = null; this.offered=false; this.sent.clear(); this.stop = null; });
+    if (!this.jobs().length && !this.hub.offer(this.principal)) return null;
+    this.running = this.run().finally(() => { this.running = null; this.writer = null; this.offered = false; this.sent.clear(); this.stop = null; });
     return this.running;
   }
 
@@ -85,8 +90,9 @@ export class SocketLink {
           buf = buf.slice(nl + 1);
           if (line) await this.handle(line);
         }
-        // 返事をすべて受け取り終えたら閉じる。次の依頼が来たらまたつなぐ。
-        if (!this.hub.openJobs(this.principal).length && !this.offered) { done = true; break; }
+        await this.stopGone();
+        // 結果をすべて受け取り終えたら閉じる。次の作業が来たらまたつなぐ。
+        if (!this.jobs().length && !this.offered) { done = true; break; }
       }
       return done || stopped;
     } catch (err) {
@@ -101,47 +107,68 @@ export class SocketLink {
 
   private async handle(line: string) {
     if (line.length > MAX_LINE) throw new Error("line too long");
-    let msg: { model?:unknown; capabilities?:string[]; active?:string[]; type?: unknown; requestId?: unknown; name?: unknown; data?: unknown };
+    let msg: { type?: unknown; model?: unknown; capabilities?: string[]; active?: unknown; data?: unknown };
     try { msg = JSON.parse(line) as typeof msg; } catch { throw new Error("bad json from receiver"); }
-    if (msg.type === "ping") {
-      if(Array.isArray(msg.active)) for(const id of msg.active.slice(0,8)) this.hub.board.renew(this.principal,id)
-      return
+    const data = (msg.data ?? null) as Record<string, unknown> | null;
+    switch (msg.type) {
+      case "ping":
+        for (const id of Array.isArray(msg.active) ? msg.active.slice(0, 8) : []) await this.renew({ requestId: id });
+        return;
+      case "progress":
+        if (data) await this.renew(data);
+        return;
+      case "pull":
+        if (!this.offered) return;
+        this.offered = false;
+        if (msg.capabilities?.length && this.hub.board.claim(this.principal, msg.capabilities, msg.model)) await this.sendJobs();
+        else this.hub.decline(this.principal);
+        return;
+      case "result":
+        try {
+          this.hub.socketResult(this.principal, data);
+        } catch (err) {
+          // 形の合わない結果は捨てる (受け手が送り直し続けないよう ack はする)。作業は期限切れで次の担当に回る。
+          this.hub.noteSocketError(this.principal, `bad result: ${String(err instanceof Error ? err.message : err).slice(0, 150)}`);
+        }
+        if (typeof data?.requestId === "string") {
+          this.sent.delete(data.requestId);
+          await this.write({ type: "ack", requestId: data.requestId });
+        }
+        return;
+      default: // 知らない種類は読み飛ばす (受け手を先に新しくできるように)。
     }
-    if(msg.type==="pull" && this.offered){
-      this.offered=false
-      if(!this.hub.openJobs(this.principal).length && msg.capabilities?.length && this.hub.board.claim(this.principal,msg.capabilities,msg.model)) await this.sendJobs()
-      else this.hub.decline(this.principal)
-      return
+  }
+
+  private async renew(args: Record<string, unknown>) {
+    try {
+      if (!this.hub.board.renew(this.principal, args).renewed) await this.stopOne(args.requestId);
+    } catch (err) {
+      this.hub.noteSocketError(this.principal, `bad progress: ${String(err instanceof Error ? err.message : err).slice(0, 150)}`);
     }
-    if (msg.type === "accepted" && typeof msg.requestId === "string") { this.hub.jobAccepted(this.principal, msg.requestId); return; }
-    if (msg.type === "result" && typeof msg.name === "string") {
-      let rid: string;
-      try {
-        rid = this.hub.socketResult(this.principal, msg.name, msg.data);
-      } catch (err) {
-        // 形の合わない返事は出さずに捨てる (受け手が送り直し続けないよう ack はする)。
-        const r = (msg.data as Record<string, unknown> | null)?.requestId;
-        this.hub.noteSocketError(this.principal, `bad result: ${String(err instanceof Error ? err.message : err).slice(0, 150)}`);
-        if (typeof r !== "string") return;
-        rid = r;
-      }
-      await this.write({ type: "ack", requestId: rid });
-      return;
-    }
-    // 知らない種類は読み飛ばす (受け手を先に新しくできるように)。
+  }
+
+  /** 渡した後で取り消しや期限切れになった作業を、受け手に止めさせる。 */
+  private async stopGone() {
+    const active = new Set(this.jobs().map((j) => j.requestId));
+    for (const id of [...this.sent]) if (!active.has(id)) await this.stopOne(id);
+  }
+  private async stopOne(requestId: unknown) {
+    this.sent.delete(requestId as string);
+    await this.write({ type: "stop", requestId });
   }
 
   private async sendJobs() {
     if (!this.writer) return;
-    const jobs=this.hub.openJobs(this.principal)
-    if(!jobs.length && !this.offered && this.hub.offer(this.principal)){
-      this.offered=true
-      await this.write({type:"offer"})
+    await this.stopGone();
+    const jobs = this.jobs();
+    if (!jobs.length && !this.offered && this.hub.offer(this.principal)) {
+      this.offered = true;
+      await this.write({ type: "offer" });
     }
-    for (const j of jobs) {
-      if (this.sent.has(j.eventId)) continue;
-      this.sent.add(j.eventId);
-      await this.write({ type: "task", name: j.name, data: j.data });
+    for (const data of jobs) {
+      if (this.sent.has(data.requestId)) continue;
+      this.sent.add(data.requestId);
+      await this.write({ type: "task", data });
     }
   }
 

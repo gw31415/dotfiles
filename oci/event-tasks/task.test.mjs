@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,writeFileSync,rmSync} from 'node:fs'
 import {execFileSync} from 'node:child_process'
 import {tmpdir} from 'node:os'
-import {step} from './queue.mjs'
-import {proposalRef,inspect,flows,pack,pathsFor} from './fork.mjs'
+import {once,step} from './queue.mjs'
+import {proposalOf,inspect,flows,pack,pathsFor} from './fork.mjs'
 function temp(t) {
  const d=mkdtempSync(tmpdir()+'/tasks-')
  t.after(()=>rmSync(d,{recursive:true,force:true}))
@@ -21,7 +21,7 @@ test('担当未指定、応答喪失から同じキーで復元、第三の担�
    return {taskId:'one',state:'waiting'}
   }
   assert.equal(n,'tasks_status')
-  return {taskId:'one',agent:'third',requestId:'req_x',state:'done',data:{requestId:'req_x',result:'done'}}
+  return {taskId:'one',agent:'third',state:'done',remaining:[]}
  }
  const next=()=>step('k',{title:'test',body:'fixture'},call,root)
  await assert.rejects(next,/lost/)
@@ -30,13 +30,27 @@ test('担当未指定、応答喪失から同じキーで復元、第三の担�
  assert.equal((await next()).state,'done')
  assert.equal(sent.length,2)
 })
-test('レビューは担当名でなく元の案件を指定',async t=>{
- await step('r',{title:'check',body:'fixture',reviewOf:'one',capability:'oci-git'},async(n,a)=>{
-   assert.equal(a.reviewOf,'one')
-   assert.equal(a.capability,'oci-git')
-   assert(!('to' in a))
-   return {taskId:'two',state:'waiting'}
- },temp(t))
+test('条件の残る done は受け取らず、質問と確認待ちは終わりとして返す',async t=>{
+ const at=(state,more={})=>step(state,{title:'t',body:'b'},async()=>({taskId:'x',state,...more}),temp(t))
+ await assert.rejects(at('done',{remaining:['a']}))
+ for(const state of ['failed','review','asking']) assert.equal((await at(state)).state,state)
+})
+test('送信は一度だけ。結果が分からなければ外の状態を見てから決める',async()=>{
+ const ops={},acts=[]
+ const call=async(_,{key,state,ref})=>{
+  const o=ops[key]
+  if(state==='begin') {if(o&&o.state!=='absent') return {proceed:false,...o};ops[key]={state:'unknown',at:0};return {proceed:true}}
+  ops[key]={...o,state,ref};return {proceed:false}
+ }
+ const go=(now,seen,fail)=>once({taskId:'t',key:'k',find:()=>seen,act:()=>{acts.push(now);if(fail) throw Error('切れた')}},call,now)
+ await assert.rejects(go(1,null,true))
+ assert.equal(await go(1000),null) // 直後はまだ決めない
+ assert.equal(await go(1000,'run-1'),false)
+ assert.equal(ops.k.ref,'run-1')
+ assert.equal(await go(9e6),false)
+ ops.k={state:'unknown',at:0}
+ assert.equal(await go(9e6),true) // 無かったと確かめたので、もう一度送る
+ assert.deepEqual(acts,[1,9e6])
 })
 for(const [i,path] of ['internal/gui/gui.go','macSKK/State.swift'].entries())test('実際の三者競合 '+path,t=>{
  const cwd=temp(t)
@@ -63,22 +77,9 @@ for(const [i,path] of ['internal/gui/gui.go','macSKK/State.swift'].entries())tes
  assert.throws(()=>pathsFor(flows[i],['100644 '+old+' 1\t.github/workflows/release.yml']))
 })
 
-import {approved} from './queue.mjs'
-test('説明が付いても対象が一意の判定だけを採用',()=>{
- const sha='1'.repeat(40)
- const line='VERDICT APPROVE '+sha
- assert(approved('調査済み\n'+line+'\n検証内容',sha))
- for(const bad of ['APPROVE',line+'0',line+'\nVERDICT REJECT',line+'\n'+line,'引用 '+line]) assert(!approved(bad,sha))
- assert(!approved(line,'2'.repeat(40)))
-})
-
-test('作業ブランチなしで依頼ごとの解決案を参照し、別依頼の枝を拒否する',()=>{
- const requestId='req_'+'a'.repeat(48)
- const task={agent:'worker',requestId,data:{}}
- assert.equal(proposalRef(task),'refs/event-tasks/proposals/'+requestId)
- assert.equal(proposalRef({...task,requestId:'../main'}),null)
- task.data.branch='worker/aaaaaaaa'
- assert.equal(proposalRef(task),'refs/heads/worker/aaaaaaaa')
- task.data.branch='worker/bbbbbbbb'
- assert.equal(proposalRef(task),null)
+test('確認まで済んだ依頼の、対象リポジトリのコミットだけを成果物にする',()=>{
+ const commit='1'.repeat(40),artifacts=[{repo:'o/other',commit:'2'.repeat(40)},{repo:'o/a',commit}]
+ assert.equal(proposalOf({state:'done',artifacts},'o/a'),commit)
+ assert.equal(proposalOf({state:'failed',artifacts},'o/a'),null)
+ assert.equal(proposalOf({state:'done'},'o/a'),null)
 })

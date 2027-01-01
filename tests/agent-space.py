@@ -42,19 +42,25 @@ with tempfile.TemporaryDirectory() as d:
     git(repo,'config','user.name','fixture')
     git(repo,'config','user.email','fixture@example.invalid')
     git(repo,'commit','-qm','base','--allow-empty')
-    req = 'req_' + 'a'*32
-    work = Path(d).resolve() / 'work/gpt-hub' / req / 'example/test'
+    req, task = 'req_' + 'b'*48, 'task_' + 'a'*32
+    work = Path(d).resolve() / 'work/gpt-hub' / task / 'example/test'
     git(repo,'worktree','add','-q','-b','gpt/aaaaaaaa',str(work))
     (work/'unique').write_text('recover me')
     done = Path(d)/'.local/state/gpt-hub/done'/(req+'.json')
     done.parent.mkdir(parents=True)
-    done.write_text(json.dumps(dict(requestId=req,result={'result':'failed'})))
+    done.write_text(json.dumps(dict(requestId=req,taskId=task,result={'result':'failed'})))
     sweep()
     assert work.exists()
     os.utime(done,(1,1))
+    again = Path(d)/'.local/state/gpt-hub/queue'/('req_'+'c'*48+'.json')
+    again.parent.mkdir(parents=True)
+    again.write_text(json.dumps(dict(taskId=task)))
+    sweep()
+    assert work.exists()
+    again.unlink()
     sweep()
     assert not work.exists()
-    assert git(repo,'show',f'refs/agent-recovery/gpt-hub/{req}/example/test^3:unique') == b'recover me'
+    assert git(repo,'show',f'refs/agent-recovery/gpt-hub/{task}/example/test^3:unique') == b'recover me'
     print('lease and recovery PASS')
     cold = root / 'job-readonly'
     cold.mkdir()

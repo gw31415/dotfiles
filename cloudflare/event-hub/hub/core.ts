@@ -4,7 +4,7 @@ import type { Board } from "./board.ts";
 import { HUB, HubContext, type Health, type SqlLike, type Transport } from "./context.ts";
 import type { HubConfig, Principal } from "./types.ts";
 import { Limits } from "./limits.ts";
-import { Requests } from "./requests.ts";
+import { Sockets } from "./sockets.ts";
 import { Delivery } from "./delivery.ts";
 import { Subscriptions } from "./subscriptions.ts";
 import { Schedules } from "./schedules.ts";
@@ -18,7 +18,7 @@ export class Hub {
   readonly config: HubConfig;
   private readonly ctx: HubContext;
   private readonly limits: Limits;
-  private readonly requests: Requests;
+  private readonly sockets: Sockets;
   private readonly delivery: Delivery;
   private readonly subscriptions: Subscriptions;
   private readonly health: HubHealth;
@@ -31,10 +31,10 @@ export class Hub {
     this.board = this.ctx.board;
     const schedules = new Schedules(this.ctx);
     this.limits = new Limits(this.ctx);
-    this.requests = new Requests(this.ctx, this.limits);
-    this.delivery = new Delivery(this.ctx, this.limits, this.requests, schedules);
+    this.sockets = new Sockets(this.ctx, this.limits);
+    this.delivery = new Delivery(this.ctx, this.limits, schedules);
     this.subscriptions = new Subscriptions(this.ctx, this.delivery);
-    this.health = new HubHealth(this.ctx, this.subscriptions, this.delivery, this.requests, schedules);
+    this.health = new HubHealth(this.ctx, this.subscriptions, this.delivery, this.sockets, schedules);
   }
 
   offer(p: string) {
@@ -71,73 +71,32 @@ export class Hub {
     return this.subscriptions.unsubscribe(p, params);
   }
 
-  /** 出し手が出す。request の種類はハブが requestId と requestedAt を付けて { requestId, eventId, cursor } を返す。 */
   publish(source: string, name: string, data: unknown, to?: string) {
     return this.delivery.publish(source, name, data, to);
   }
 
-  /** 終わっていない依頼を持つ socket の受け手。 */
+  /** つないでおく socket の受け手。 */
   socketWanted(): string[] {
-    return this.requests.socketWanted();
+    return this.sockets.wanted();
   }
 
-  /** 受け手にまだ渡し終えていない依頼 (古い順)。消えたイベントの依頼は捨てる。 */
-  openJobs(p: string): { eventId: string; name: string; data: unknown; state: string }[] {
-    return this.requests.openJobs(p);
+  /** 受け手から結果が来た。受付番号を返す (ack に使う)。 */
+  socketResult(p: string, data: unknown): string {
+    return this.sockets.result(p, data);
   }
 
-  /** 受け手が依頼を預かった。 */
-  jobAccepted(p: string, requestId: string) {
-    return this.requests.jobAccepted(p, requestId);
-  }
-
-  /**
-   * 受け手から返事が来た。この受け手を出し手として出し、依頼を終わりにする。同じ requestId の返事が
-   * もう出ていれば出し直さない (つなぎ直したときの送り直し)。返事の requestId を返す (ack に使う)。
-   */
-  socketResult(p: string, name: string, data: unknown): string {
-    return this.requests.socketResult(this.delivery, p, name, data);
-  }
-
-  /** 受け手のおかしな行など、つながりは保ったままの問題を残す。 */
   noteSocketError(p: string, error: string) {
-    return this.requests.noteSocketError(p, error);
+    return this.sockets.noteError(p, error);
   }
 
   /** つながり具合を残す (点検と events_status に出る)。 */
   noteSocket(p: string, up: boolean, error?: string) {
-    return this.requests.noteSocket(p, up, error);
+    return this.sockets.note(p, up, error);
   }
 
   /** 何かが変わるか ms たつまで待つ (Durable Object の中で、次の出来事を待つあいだ他の呼び出しを止めない)。 */
   changed(ms: number): Promise<void> {
-    return this.requests.changed(ms);
-  }
-
-  /** 依頼の道具を使える入口か (依頼の種類を出せる入口)。 */
-  canRequest(p: string): boolean {
-    return this.requests.canRequest(p);
-  }
-
-  /**
-   * 依頼の状態。state は waiting (まだ受け手に届いていない)・working (届いた、返事はまだ)・done・failed (返事の result)・
-   * cancelled (取り消した)。lastNoticeAt は出した・届いた・返事・取り消しのうち最後の時刻。
-   */
-  requestStatus(p: string, requestId: unknown) {
-    return this.requests.requestStatus(p, requestId);
-  }
-
-  /** 依頼の返事 (返事の種類の data)。まだ無ければ result は null。 */
-  requestResult(p: string, requestId: unknown) {
-    return this.requests.requestResult(p, requestId);
-  }
-
-  /**
-   * 依頼を取り消す。届ける前ならハブが届けるのをやめる。届いた後は、種類に cancel があればそれを受け手に出す
-   * (止めるかは受け手しだい)。socket の受け手が預かった後と、終わった依頼は取り消せない。
-   */
-  cancelRequest(p: string, requestId: unknown) {
-    return this.requests.cancelRequest(this.delivery, p, requestId);
+    return this.ctx.changed(ms);
   }
 
   /**

@@ -1,13 +1,26 @@
-import { test } from "node:test";
+import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import net from "node:net";
-import { execFileSync } from "node:child_process";
-import { Daemon, branchOf, loadConfig, receiver, makeResult, limitOf, outside, prepare, pushedSince, recentRepos, serveConnection, shellBlock, Store, toTask, type Result, type Task } from "./lib.ts";
+import { outside, shellBlock } from "./guard.ts";
+import { capabilities, Daemon, LEASE_MS, limitOf, loadConfig, makeResult, modelName, serveConnection, Store, toTask, type Notes, type Result, type Task } from "./lib.ts";
+import { forHub, Run } from "./notes.ts";
+import { branchOf, folderOf, prepare, pushedSince, recentRepos } from "./place.ts";
+import { brief, report, work, type Model } from "./work.ts";
+
+/** 一時フォルダと環境変数の後始末。 */
+const cleanups: (() => Promise<unknown>)[] = [];
+afterEach(async () => { for (const c of cleanups.splice(0)) await c(); });
 
 const NOW = Date.parse("2026-12-16T14:00:00Z");
+const TASK_ID = "task_" + "0123456789abcdef".repeat(2);
+const rid = (c: string) => "req_" + c.repeat(48);
+const RID = rid("a");
+const DATA = { taskId: TASK_ID, requestId: RID, title: "t", body: "b", stage: "work", minutesLeft: 60 };
+const task = (over: Partial<Task> = {}): Task => ({ ...DATA, stage: "work", receivedAt: "2026-12-16T13:00:00Z", ...over });
 
 function config(target: "glm" | "gpt") {
   return loadConfig({
@@ -16,59 +29,34 @@ function config(target: "glm" | "gpt") {
   });
 }
 
-test("GLM keeps its events, branch prefix, endpoint and state", () => {
-  const cfg = config("glm");
-  assert.equal(cfg.host, "127.0.0.1");
-  assert.equal(cfg.port, 8830);
-  assert.equal(cfg.stateDir, path.join(os.homedir(), ".local/state/glm-hub"));
-  assert.deepEqual(receiver(cfg), {
-    EVENT: "glm.task.requested", RESULT: "glm.task.finished", branchPrefix: "glm/",
-    model: "zai/glm-5.4", capabilities: ["general", "oci-git", "glm"],
-  });
-  assert.equal(branchOf({ ...cfg, provider: "codex" }, RID), "glm/01234567");
+test("each receiver keeps its own endpoint, state, branch and capabilities", () => {
+  const glm = config("glm"), gpt = config("gpt");
+  assert.deepEqual([glm.host, glm.port, modelName(glm), branchOf(glm, TASK_ID)], ["127.0.0.1", 8830, "zai/glm-5.4", "glm/01234567"]);
+  assert.equal(glm.stateDir, path.join(os.homedir(), ".local/state/glm-hub"));
+  assert.deepEqual([gpt.host, gpt.port, modelName(gpt), branchOf(gpt, TASK_ID)], ["127.0.0.1", 8831, "codex/default", "gpt/01234567"]);
+  assert.deepEqual([gpt.stateDir, gpt.workDir, gpt.repos], ["/home/test/.local/state/gpt-hub", "/home/test/work/gpt-hub", "/home/test/ghq/github.com"]);
+  assert.deepEqual(capabilities(gpt), ["general", "oci-git", "gpt"]);
 });
 
-test("GPT keeps its own defaults even with GLM settings", () => {
-  const cfg = config("gpt");
-  assert.equal(cfg.host, "127.0.0.1");
-  assert.equal(cfg.port, 8831);
-  assert.equal(branchOf(cfg, RID), "gpt/01234567");
-  assert.equal(cfg.stateDir, "/home/test/.local/state/gpt-hub");
-  assert.equal(cfg.workDir, "/home/test/work/gpt-hub");
-  assert.equal(cfg.repos, "/home/test/ghq/github.com");
-  assert.equal(cfg.secretsFile, "");
-  assert.deepEqual(receiver(cfg), {
-    EVENT: "gpt.task.requested", RESULT: "gpt.task.finished", branchPrefix: "gpt/",
-    model: "codex/default", capabilities: ["general", "oci-git", "gpt"],
-  });
-});
-
-test("makeResult preserves the summary and sets the completion time", () => {
-  const fields = { requestId: RID, result: "done" as const, summary: "a".repeat(3998) + "😀" };
-  assert.deepEqual(makeResult(fields, new Date(NOW)), { ...fields, finishedAt: new Date(NOW).toISOString() });
-});
-
-test("toTask checks the request", () => {
+test("toTask checks the shape of a granted task", () => {
   const now = new Date(NOW);
-  assert.ok(toTask({ requestId: "req_0123456789abcdef01234567", title: "t", body: "b" }, now));
-  assert.equal(toTask({ requestId: "../x", title: "t", body: "b" }, now), null);
-  assert.equal(toTask({ requestId: "req_0123456789abcdef", title: "t", body: "b", repo: "a/.." }, now), null);
-  assert.equal(toTask({ requestId: "req_0123456789abcdef", title: "", body: "b" }, now), null);
+  assert.ok(toTask(DATA, now));
+  for (const bad of [{ requestId: "../x" }, { taskId: "../x" }, { taskId: undefined }, { title: "" }, { stage: "asking" }]) assert.equal(toTask({ ...DATA, ...bad }, now), null);
 });
 
-test("limitOf reads Z.AI's reset time (UTC+8)", () => {
-  const l = limitOf("429 Usage limit reached for 5 hour. Your limit will reset at 2026-12-13 21:57:20");
-  assert.equal(l?.at?.toISOString(), "2026-12-13T13:57:20.000Z");
+test("limitOf reads the reset time of Z.AI (UTC+8) and Codex", () => {
+  assert.equal(limitOf("429 Usage limit reached for 5 hour. Your limit will reset at 2026-12-13 21:57:20")?.at?.toISOString(), "2026-12-13T13:57:20.000Z");
+  assert.equal(limitOf("You've hit your usage limit. Try again in 1 day 2 hours 3 minutes.", NOW)?.at?.toISOString(), "2026-12-17T16:03:00.000Z");
   assert.deepEqual(limitOf("Rate limit reached"), {});
   assert.equal(limitOf("connection reset"), null);
 });
 
 test("the guard stops risky shell commands and writes outside the folder", () => {
-  for (const c of ["git push --force origin glm/x", "git push origin main", "git push -f", "git push origin :glm/x", "gh pr merge 3",
+  for (const c of ["git push --force origin glm/x", "git push", "git -C x push origin main", "gh pr merge 3",
     "sudo apt install x", "cd .. && systemctl --user restart x", "npx wrangler deploy", "mise run deploy", "cat ~/.config/glm-hub/secrets.json"]) {
     assert.ok(shellBlock(c), c);
   }
-  for (const c of ["git push -u origin glm/abcd1234", "git commit -m 'fix main loop'", "npm test", "go test ./...", "rg cf src"]) {
+  for (const c of ["git diff", "git commit -m 'fix main loop'", "npm test", "go test ./...", "rg cf src"]) {
     assert.equal(shellBlock(c), null, c);
   }
   assert.ok(outside("/w/a", "../b/x"));
@@ -77,70 +65,86 @@ test("the guard stops risky shell commands and writes outside the folder", () =>
   assert.ok(!outside("/w/a", "/w/a/x"));
 });
 
-const RID = "req_0123456789abcdef01234567";
-const DATA = { requestId: RID, requestedAt: "2026-12-16T13:59:59Z", title: "t", body: "b" };
-
-async function setup(cfg = config("glm")) {
+async function setup(run?: (t: Task, signal: AbortSignal) => Promise<Partial<Result>>) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "glm-hub-"));
   const store = new Store(dir);
   await store.init();
-  const ran: string[] = [];
-  const sent: Result[] = [];
+  cleanups.push(() => fs.rm(dir, { recursive: true, force: true }));
+  const ran: string[] = [], sent: any[] = [], clock = { now: NOW }, notes: Record<string, Notes> = {};
   const d = new Daemon(store, {
-    work: async (t: Task) => { ran.push(t.requestId); return { requestId: t.requestId, result: "done", summary: "ok", commits: 1, finishedAt: "2026-12-16T14:00:05Z" }; },
-    deliver: (r) => { sent.push(r); },
-    now: () => new Date(NOW),
-  }, cfg);
-  return { dir, store, d, ran, sent };
+    work: async (t, signal) => { ran.push(t.requestId); return makeResult({ requestId: t.requestId, result: "done", summary: "ok", ...await run?.(t, signal) }); },
+    salvage: async (t) => makeResult({ requestId: t.requestId, result: "failed", reason: "interrupted", summary: "止まった" }),
+    notes: async (id) => notes[id] ?? null,
+    now: () => clock.now,
+  });
+  return { dir, store, d, ran, sent, clock, notes, link: (m: unknown) => { sent.push(m); } };
 }
+const until = async (f: () => unknown) => { for (let i = 0; i < 200; i++) { if (await f()) return; await new Promise((r) => setTimeout(r, 5)); } assert.fail("待っても成り立たない"); };
 
-test("GPT accepts claimed tasks and replies with its own result event", async () => {
-  const { dir, d, ran } = await setup(config("gpt"));
-  try {
-    assert.deepEqual(await d.take("glm.task.requested", DATA), []);
-    assert.deepEqual(await d.take("tasks.claimed", DATA), [{ type: "accepted", requestId: RID }]);
-    await d.pump();
-    await d.ack(RID);
-    const reply = (await d.take("gpt.task.requested", DATA))[1];
-    assert.ok(reply?.type === "result");
-    assert.equal(reply.name, "gpt.task.finished");
-    assert.deepEqual(ran, [RID]);
-  } finally {
-    await fs.rm(dir, { recursive: true, force: true });
-  }
+test("a task runs once, is kept until acked, and is not rerun when sent again", async () => {
+  const x = await setup();
+  x.d.conns.add(x.link);
+  assert.equal(await x.d.take(DATA), null);
+  assert.equal(await x.d.take(DATA), null); // 送り直し
+  await x.d.pump();
+  assert.deepEqual(x.ran, [RID]);
+  assert.deepEqual(x.sent.map((m) => m.type), ["result"]);
+  assert.equal((await x.d.unacked()).length, 1);
+  await x.d.ack(RID);
+  assert.equal((await x.d.unacked()).length, 0);
+  assert.equal((await x.d.take(DATA))?.result, "done");
+  await x.d.pump();
+  assert.equal(x.ran.length, 1);
 });
 
-test("a task is queued once, run once, kept until acked, and never rerun after a crash", async () => {
-  const { dir, store, d, ran, sent } = await setup();
-  assert.deepEqual(await d.take("glm.task.requested", DATA), [{ type: "accepted", requestId: RID }]);
-  assert.deepEqual(await d.take("glm.task.requested", DATA), [{ type: "accepted", requestId: RID }]); // 送り直し
-  assert.deepEqual(await d.take("other", DATA), []);
-  await d.pump();
-  assert.deepEqual(ran, [RID]);
-  assert.equal(sent.length, 1);
-  assert.equal((await d.unacked()).length, 1); // ack までは送り直す
-  await d.ack(RID);
-  assert.equal((await d.unacked()).length, 0);
-  // ack の後に同じ依頼が来たら、走らせずに返事を返し直す。
-  const again = await d.take("glm.task.requested", DATA);
-  assert.equal(again[1]?.type, "result");
-  await d.pump();
-  assert.equal(ran.length, 1);
-
-  // 始めたまま止まった依頼は走らせ直さず failed を返す。
-  const crashed: Task = { requestId: "req_aaaaaaaaaaaaaaaaaaaaaaaa", title: "t", body: "b", receivedAt: "2026-12-16T13:00:00Z", started: true };
-  await store.save(crashed);
-  await d.recover();
-  await d.pump();
-  assert.equal(ran.length, 1);
-  assert.equal((await d.unacked())[0]?.result, "failed");
-  await fs.rm(dir, { recursive: true, force: true });
+test("a task interrupted by a restart is handed back, not rerun here", async () => {
+  const x = await setup();
+  await x.store.save(task({ started: true }));
+  await x.d.recover();
+  await x.d.pump();
+  assert.deepEqual(x.ran, []);
+  assert.equal((await x.d.unacked())[0]?.reason, "interrupted");
 });
 
-test("over TCP: ping on connect, accepted for a task, unacked results resent on reconnect", async () => {
-  const { dir, d } = await setup();
-  const conns = new Set<(m: unknown) => void>();
-  const server = net.createServer((s) => serveConnection(s, d, conns));
+test("progress is sent on the heartbeat only when it changed", async () => {
+  let end = () => {};
+  const x = await setup(() => new Promise((ok) => { end = () => ok({}); }));
+  x.d.conns.add(x.link);
+  await x.d.take(DATA);
+  await until(() => x.ran.length);
+  await x.d.beat();
+  x.notes[RID] = { next: "テストを直す" };
+  await x.d.beat();
+  await x.d.beat();
+  assert.deepEqual(x.sent.filter((m) => m.type === "progress"), [{ type: "progress", data: { requestId: RID, next: "テストを直す" } }]);
+  assert.deepEqual(x.sent[0], { type: "ping", active: [RID] });
+  end();
+  await x.d.pump();
+});
+
+test("work stops when the hub says so, and when the hub is gone longer than the lease", async () => {
+  const run = (_: Task, signal: AbortSignal) => new Promise<Partial<Result>>((ok) => signal.addEventListener("abort", () => ok({ result: "failed", reason: "interrupted" })));
+  const x = await setup(run);
+  await x.d.take(DATA);
+  await until(() => x.ran.length);
+  x.d.stop(rid("f"), "ほかの依頼");
+  x.d.stop(RID, "取り消し");
+  await x.d.pump();
+  await x.d.ack(RID);
+  await x.d.take({ ...DATA, requestId: rid("b") });
+  await until(() => x.ran.length === 2);
+  await x.d.beat();
+  assert.equal((await x.d.unacked()).length, 0);
+  x.clock.now += LEASE_MS + 1;
+  await x.d.beat();
+  await x.d.pump();
+  assert.equal((await x.d.unacked())[0]?.reason, "interrupted");
+});
+
+test("over TCP: ping on connect, unacked results resent on reconnect", async () => {
+  const x = await setup();
+  const { d } = x;
+  const server = net.createServer((s) => serveConnection(s, d, { model: "zai/glm-5.4", capabilities: ["general", "oci-git", "glm"] }));
   await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
   const port = (server.address() as net.AddressInfo).port;
   const client = async () => {
@@ -167,8 +171,8 @@ test("over TCP: ping on connect, accepted for a task, unacked results resent on 
   assert.equal((await a.next("ping")).type, "ping");
   a.send({ type: "offer" });
   assert.deepEqual(await a.next("pull"), { type: "pull", model: "zai/glm-5.4", capabilities: ["general", "oci-git", "glm"] });
-  a.send({ type: "task", name: "glm.task.requested", data: DATA });
-  assert.deepEqual(await a.next("accepted"), { type: "accepted", requestId: RID });
+  a.send({ type: "task", data: DATA });
+  await until(() => x.ran.length);
   await d.pump();
   a.s.destroy(); // 返事を受け取る前に切れた
   await new Promise((r) => setTimeout(r, 50));
@@ -176,27 +180,22 @@ test("over TCP: ping on connect, accepted for a task, unacked results resent on 
   const res = await b.next("result");
   assert.equal((res.data as Result).requestId, RID);
   b.send({ type: "ack", requestId: RID });
-  await new Promise((r) => setTimeout(r, 50));
-  assert.equal((await d.unacked()).length, 0);
+  await until(async () => !(await d.unacked()).length);
   b.s.destroy();
   server.close();
-  await fs.rm(dir, { recursive: true, force: true });
 });
 
-test("a repository mention does not start a checkout", async () => {
+test("a repository is opened only through the tool, and the same one only once", async () => {
   const { toolsFor } = await import("./tools.ts");
-  const task = toTask({ requestId: "req_0123456789abcdef01234567", title: "質問", body: "gw31415/demo と https://github.com/example/demo" }, new Date());
-  assert.equal(task?.repo, undefined);
   const calls: string[] = [];
-  const tools = toolsFor(async repo => { calls.push(repo); return "repo"; });
-  assert.deepEqual(calls, []);
+  const tools = toolsFor({ open: async repo => { calls.push(repo); return "repo"; } });
   await tools.find(t => t.name === "open_repository")!.execute("1", { repo: "example/demo" });
   assert.deepEqual(calls, ["example/demo"]);
 });
 
 test("unattended portal calls reject writes before contacting the portal", async () => {
   const { toolsFor } = await import("./tools.ts");
-  const read = toolsFor(async () => "").find(t => t.name === "amas_read")!;
+  const read = toolsFor({ open: async () => "" }).find(t => t.name === "amas_read")!;
   await assert.rejects(read.execute("1", { name: "archive_trash", args: "{}" }), /無人実行/);
 });
 
@@ -229,16 +228,16 @@ test("MCP initializes and forwards read calls without exposing credentials to to
 test("only a receiver that passes recent sees the repository list", async () => {
   const { toolsFor } = await import("./tools.ts");
   const open = async () => "x";
-  assert.ok(!toolsFor(open).some(t => t.name === "recent_repositories"));
-  const list = toolsFor(open, async h => [h]).find(t => t.name === "recent_repositories")!;
+  assert.ok(!toolsFor({ open }).some(t => t.name === "recent_repositories"));
+  const list = toolsFor({ open, recent: async h => [h] }).find(t => t.name === "recent_repositories")!;
   assert.equal((await list.execute("1", { hours: 26 })).content[0]!.text, "[26]");
 });
 
 test("the Code Mode watch is GPT-only and reports unless asked for a dry run", async () => {
   const { toolsFor } = await import("./tools.ts");
   const open = async () => "x", recent = async () => [];
-  assert.ok(!toolsFor(open, recent).some(t => t.name === "mcp_usage_watch"));
-  const watch = toolsFor(open, recent, async dry => ({ dry })).find(t => t.name === "mcp_usage_watch")!;
+  assert.ok(!toolsFor({ open, recent }).some(t => t.name === "mcp_usage_watch"));
+  const watch = toolsFor({ open, recent, watch: async dry => ({ dry }) }).find(t => t.name === "mcp_usage_watch")!;
   assert.equal((await watch.execute("1", {})).content[0]!.text, '{"dry":false}');
   assert.equal((await watch.execute("1", { dry: true })).content[0]!.text, '{"dry":true}');
 });
@@ -251,42 +250,111 @@ test("pushedSince filters and sorts; bad hours never reach gh", async () => {
   await assert.rejects(recentRepos(NaN));
 });
 
-test("every opened repository gets its own branch; untouched ones are cleaned up", async () => {
-  const { record } = await import("./gpt.ts");
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "gpt-record-"));
-  const git = (cwd: string, ...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...a], { cwd, encoding: "utf8" }).trim();
-  const id = "req_0123456789abcdef01234567";
-  const cfg = { ...config("gpt"), repos: path.join(root, "repos"), workDir: path.join(root, "work") };
-  const env = { ...process.env };
-  Object.assign(process.env, { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" });
-  try {
-    const opened = [];
-    for (const repo of ["o/a", "o/b", "o/c"]) {
-      const src = path.join(root, "src", repo), clone = path.join(root, "repos", repo);
-      await fs.mkdir(src, { recursive: true });
-      git(src, "init", "-q", "-b", "main");
-      await fs.writeFile(path.join(src, "f"), "1\n");
-      git(src, "add", "-A"); git(src, "commit", "-qm", "1");
-      await fs.mkdir(path.dirname(clone), { recursive: true });
-      git(root, "clone", "-q", src, clone);
-      opened.push({ repo, place: await prepare(cfg, { requestId: id, title: "t", body: "b", receivedAt: "", repo }) });
-    }
-    for (const i of [0, 1]) await fs.writeFile(path.join(opened[i]!.place.dir, "f"), "2\n");
-    const task: Task = { requestId: id, title: "直す", body: "b", receivedAt: "" };
-    const r = await record(task, { requestId: id, result: "done", summary: "終わり", finishedAt: "" }, opened);
-    assert.equal(r.result, "done");
-    assert.equal(r.commits, 2);
-    assert.equal(r.repo, undefined);
-    assert.match(r.summary, /^\[受け手の記録\] o\/a gpt\/01234567: 1 コミット.*\n\[受け手の記録\] o\/b gpt\/01234567: 1 コミット.*\n終わり$/);
-    const branch = (repo: string) => git(path.join(root, "repos", repo), "branch", "--list", "gpt/*").replace(/^[+* ]+/, "");
-    assert.deepEqual(["o/a", "o/b", "o/c"].map(branch), ["gpt/01234567", "gpt/01234567", ""]);
-    assert.equal(git(path.join(root, "repos/o/a"), "log", "-1", "--format=%s", "gpt/01234567"), "直す");
-    assert.equal(git(path.join(root, "src/o/a"), "branch", "--list", "gpt/*"), ""); // push しない
-  } finally {
+const sh = (cwd: string, ...a: string[]) => execFileSync("git", a, { cwd, encoding: "utf8" }).trim();
+/** GitHub と手元の clone の代わりになる 2 つ組を作る。 */
+async function repos(...names: string[]) {
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "gpt-work-"))), env = { ...process.env };
+  for (const who of ["AUTHOR", "COMMITTER"]) Object.assign(process.env, { [`GIT_${who}_NAME`]: "t", [`GIT_${who}_EMAIL`]: "t@example.com" });
+  for (const repo of names) {
+    const src = path.join(root, "src", repo), clone = path.join(root, "repos", repo);
+    await fs.mkdir(src, { recursive: true });
+    sh(src, "init", "-q", "-b", "main");
+    await fs.writeFile(path.join(src, "f"), "1\n");
+    sh(src, "add", "-A"); sh(src, "commit", "-qm", "1");
+    await fs.mkdir(path.dirname(clone), { recursive: true });
+    sh(root, "clone", "-q", src, clone);
+  }
+  const cfg = { ...config("gpt"), repos: path.join(root, "repos"), workDir: path.join(root, "work"), stateDir: path.join(root, "state") };
+  cleanups.push(async () => {
     for (const k of Object.keys(process.env)) if (!(k in env)) delete process.env[k];
     Object.assign(process.env, env);
     await fs.rm(root, { recursive: true, force: true });
-  }
+  });
+  return { root, cfg };
+}
+/** 道具を使うモデルの代わり。 */
+const fake = (cfg: ReturnType<typeof config>, act: (open: (repo: string) => Promise<string>, save: (n: object) => Promise<unknown>) => Promise<{ text?: string; error?: string }>): Model => async ({ task, run }) => {
+  const { opener, saver } = await import("./tools.ts");
+  return act(opener(cfg, task, run), saver(task, run));
+};
+const never = new AbortController().signal;
+
+test("every opened repository gets its own branch; untouched ones are cleaned up; nothing is pushed", async () => {
+  const x = await repos("o/a", "o/b", "o/c");
+  const r = await work(x.cfg, task({ title: "直す" }), fake(x.cfg, async (open) => {
+    for (const repo of ["o/a", "o/b", "o/c"]) { const dir = await open(repo); if (repo !== "o/c") await fs.writeFile(path.join(dir, "f"), "2\n"); }
+    return { text: "終わり" };
+  }), never);
+  assert.equal(r.result, "done");
+  assert.equal(r.commits, 2);
+  assert.match(r.summary, /^\[受け手の記録\] o\/a gpt\/01234567: 1 コミット.*\n\[受け手の記録\] o\/b gpt\/01234567: 1 コミット.*\n終わり$/);
+  assert.deepEqual(r.artifacts?.map((a) => [a.repo, a.branch, a.commit]), ["o/a", "o/b"].map((repo) => [repo, "gpt/01234567", sh(path.join(x.cfg.repos, repo), "rev-parse", "gpt/01234567")]));
+  assert.equal(sh(path.join(x.cfg.repos, "o/c"), "branch", "--list", "gpt/*"), "");
+  assert.equal(sh(path.join(x.cfg.repos, "o/a"), "log", "-1", "--format=%s", "gpt/01234567"), "直す");
+  assert.equal(sh(path.join(x.root, "src/o/a"), "branch", "--list", "gpt/*"), "");
+  await assert.rejects(fs.stat(folderOf(x.cfg, task())));
+});
+
+test("a stopped attempt keeps its edits and notes, and the next one continues from them", async () => {
+  const x = await repos("o/a");
+  const t = task({ checks: [{ id: "tests", text: "通る" }, { id: "docs", text: "書いた" }] });
+  // 変更と記録を残したところで受け手が落ちる。
+  const run = new Run(x.cfg.stateDir, RID), { opener, saver } = await import("./tools.ts");
+  await fs.writeFile(path.join(await opener(x.cfg, t, run)("o/a"), "half"), "途中\n");
+  await saver(t, run)({ checks: [{ id: "tests", ok: true, evidence: "npm test 10 pass" }], ruledOut: ["設定の書き換えでは直らない"], next: "README を書く" });
+  const stopped = await report(x.cfg, t, run, { interrupted: true });
+  assert.deepEqual([stopped.result, stopped.reason, stopped.next, stopped.ruledOut], ["failed", "interrupted", "README を書く", ["設定の書き換えでは直らない"]]);
+  assert.equal(stopped.artifacts?.length, 1);
+
+  const again = { ...t, requestId: rid("b"), progress: { artifacts: stopped.artifacts!, next: stopped.next } };
+  const r = await work(x.cfg, again, fake(x.cfg, async (open, save) => {
+    const dir = await open("o/a");
+    assert.equal(await fs.readFile(path.join(dir, "half"), "utf8"), "途中\n");
+    await fs.writeFile(path.join(dir, "README"), "x\n");
+    assert.deepEqual(await save({ checks: [{ id: "docs", ok: true, evidence: "README" }] }), { saved: true, remaining: ["tests"] });
+    await assert.rejects(save({ checks: [{ id: "other", ok: true, evidence: "x" }] }), /無い条件/);
+    return { text: "ok" };
+  }), never);
+  assert.equal(r.commits, 2);
+  assert.match(brief(again), /README を書く/);
+
+  // 別の受け手は枝を持たないので、記録にあるコミットから自分の枝を切る。
+  const glm = { ...x.cfg, target: "glm" as const, workDir: path.join(x.root, "glm") };
+  const place = await prepare(glm, { ...again, progress: { artifacts: r.artifacts! } }, "o/a");
+  assert.deepEqual([place.branch, sh(place.dir, "rev-parse", "HEAD")], ["glm/01234567", r.artifacts![0]!.commit]);
+});
+
+test("a verifier sees the finished commit and cannot change it", async () => {
+  const x = await repos("o/a");
+  const made = await work(x.cfg, task(), fake(x.cfg, async (open) => { await fs.writeFile(path.join(await open("o/a"), "f"), "2\n"); return { text: "ok" }; }), never);
+  const t = task({ stage: "verify", requestId: rid("b"), checks: [{ id: "c", text: "f は 3" }], progress: { artifacts: made.artifacts! } });
+  const r = await work(x.cfg, t, fake(x.cfg, async (open, save) => {
+    const dir = await open("o/a");
+    assert.equal(await fs.readFile(path.join(dir, "f"), "utf8"), "2\n");
+    await fs.writeFile(path.join(dir, "f"), "3\n"); // 直してしまっても残らない
+    await save({ checks: [{ id: "c", ok: false, evidence: "f は 2 だった" }] });
+    return { text: "違う" };
+  }), never);
+  assert.deepEqual(r.checks, [{ id: "c", ok: false, evidence: "f は 2 だった" }]);
+  assert.equal(r.artifacts, undefined);
+  assert.equal(sh(path.join(x.cfg.repos, "o/a"), "rev-parse", "gpt/01234567"), made.artifacts![0]!.commit);
+  assert.equal(sh(path.join(x.cfg.repos, "o/a"), "worktree", "list").split("\n").length, 1);
+});
+
+test("how the model ended decides the outcome", async () => {
+  const x = await repos();
+  const end = async (act: Parameters<typeof fake>[1], signal = never) => { const r = await work(x.cfg, task({ requestId: rid("0123456789abcdef"[n++]!) }), fake(x.cfg, act), signal); return [r.result, r.reason]; };
+  let n = 0;
+  assert.deepEqual(await end(async () => ({ error: "Usage limit reached" })), ["failed", "limit"]);
+  assert.deepEqual(await end(async () => ({ error: "connection reset" })), ["failed", "error"]);
+  assert.deepEqual(await end(async () => { throw new Error("起動できない"); }), ["failed", "error"]);
+  assert.deepEqual(await end(async (_, save) => { await save({ question: "A と B のどちらか" }); return { text: "聞く" }; }), ["needs_input", undefined]);
+  assert.deepEqual(await end(async () => ({ error: "aborted" }), AbortSignal.abort()), ["failed", "interrupted"]);
+});
+
+test("notes stay within what the hub accepts", async () => {
+  const many = Array.from({ length: 15 }, (_, i) => `決めたこと ${i}`);
+  assert.deepEqual(forHub({ decisions: many, ruledOut: [], question: "x" }), { decisions: many.slice(-10) });
 });
 
 test("GPT cannot read logins, even ones added later", async () => {
@@ -309,9 +377,8 @@ test("GPT cannot read logins, even ones added later", async () => {
 });
 
 test("週次の対象スキルだけを検査後に main へ反映する", async () => {
-  const { record } = await import("./gpt.ts");
-  const { config } = await import("../../cloudflare/event-hub/src/config.ts");
-  const watch = config.schedules!.find(s => s.id === "mcp-code-mode")!.task;
+  const { config: hub } = await import("../../cloudflare/event-hub/src/config.ts");
+  const watch = hub.schedules!.find(s => s.id === "mcp-code-mode")!.task;
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "watch-"));
   const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
   try {
@@ -326,16 +393,16 @@ test("週次の対象スキルだけを検査後に main へ反映する", async
     git("remote", "add", "origin", "https://github.com/gw31415/dotfiles.git");
     git("remote", "set-url", "--push", "origin", path.join(root, "target.git"));
     git("update-ref", "refs/remotes/origin/main", "HEAD");
+    git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
     for (const [i, name] of ["other", file, file].entries()) {
       const branch = "gpt/test" + i, dir = path.join(root, String(i));
       git("worktree", "add", "-q", "-b", branch, dir);
       await fs.writeFile(path.join(dir, name), i === 1 ? "invalid\n" : "new\n");
-      const requestId = "req_0123456789abcdef01234567";
-      const r = await record({ ...watch, requestId, receivedAt: "" },
-        { requestId, result: "done", summary: "ok", finishedAt: "" },
-        [{ repo: "gw31415/dotfiles", place: { branch, dir, repoDir: root } }]);
+      const t = task({ ...watch, requestId: rid(String(i)) }), run = new Run(path.join(root, "state"), t.requestId);
+      await run.addPlace({ repo: "gw31415/dotfiles", branch, dir, repoDir: root });
+      const r = await report({ ...config("gpt"), workDir: path.join(root, "work") }, t, run, { text: "ok" });
       assert.equal(r.result, i === 2 ? "done" : "failed", r.summary);
-      assert.equal(git("--git-dir=target.git", "rev-parse", "main"), git("rev-parse", i === 2 ? branch : "main"));
+      assert.equal(git("--git-dir=target.git", "rev-parse", "main"), i === 2 ? r.artifacts![0]!.commit : git("rev-parse", "main"));
     }
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });

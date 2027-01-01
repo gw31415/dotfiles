@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { handleMessage } from "../hub/mcp.ts";
-import { makeHub, subParams } from "./helpers.ts";
+import { Hub } from "../hub/core.ts";
+import { clock, drain, fakeReceiver, makeHub, memorySql, subParams, testConfig } from "./helpers.ts";
 
 const call = (hub: Parameters<typeof handleMessage>[0], p: string, method: string, params: unknown = {}, headers: Record<string, string> = {}) =>
   handleMessage(hub, p, { jsonrpc: "2.0", id: 1, method, params: params as Record<string, unknown> }, new Headers(headers)) as Promise<Record<string, any>>;
@@ -46,7 +47,8 @@ test("events/subscribe through JSON-RPC, with Mcp-Name checks", async () => {
 test("tools: publish only where allowed, recent where readable, status for everyone", async () => {
   const { hub } = makeHub();
   const pubTools = await call(hub, "pub", "tools/list");
-  assert.deepEqual(pubTools.result.tools.map((t: { name: string }) => t.name), ["events_publish", "events_recent", "events_status"]);
+  assert.deepEqual(pubTools.result.tools.map((t: { name: string }) => t.name), ["events_publish", "events_recent", "events_status",
+    "tasks_submit", "tasks_status", "tasks_cancel", "tasks_verdict", "tasks_answer", "tasks_claim", "tasks_renew", "tasks_finish", "tasks_operation"]);
   assert.deepEqual(pubTools.result.tools[0].inputSchema.properties.to.enum, ["reader"]);
   const done = await call(hub, "pub", "tools/call", { name: "events_publish", arguments: { name: "doc.updated", data: { doc: "a", rev: 1 } } });
   assert.ok(done.result.structuredContent.eventId);
@@ -91,4 +93,79 @@ test("calls are counted per entry, and the last refused call is kept for events_
   assert.equal(s.calls.reader.today["events/subscribe"], 1);
   assert.equal(s.calls.reader.lastError?.method, "events/subscribe");
   assert.deepEqual(Object.keys(s.calls), ["reader"]);
+});
+
+const tool = (hub: Parameters<typeof handleMessage>[0]) => async (p: string, name: string, args: Record<string, unknown>) =>
+  (await call(hub, p, "tools/call", { name: "tasks_" + name, arguments: args })).result;
+
+test("a worker takes an unaddressed task through MCP; arguments are checked against the schema", async () => {
+  const { hub } = makeHub(), t = tool(hub);
+  const list = (await call(hub, "reader", "tools/list")).result.tools.map((x: { name: string }) => x.name).filter((n: string) => n.startsWith("tasks_"));
+  assert.deepEqual(list, ["tasks_claim", "tasks_renew", "tasks_finish", "tasks_operation"]);
+  assert.equal((await t("reader", "submit", { key: "x", title: "x", body: "x" })).isError, true);
+  const input = { key: "fixture", title: "fixture", body: "body", checks: [{ id: "ok", text: "t" }] };
+  for (const bad of [{ checks: [{ id: "Bad id", text: "t" }] }, { maxRepairs: 9 }, { minutes: 0 }, { verify: "self" }, { reviewOf: "x" }])
+    assert.equal((await t("pub", "submit", { ...input, ...bad })).isError, true, JSON.stringify(bad));
+  const { taskId } = (await t("pub", "submit", input)).structuredContent;
+  const { task } = (await t("reader", "claim", {})).structuredContent;
+  assert.equal(task.taskId, taskId);
+  assert.equal((await t("pub", "claim", {})).structuredContent.task, null);
+  assert.ok((await t("reader", "renew", { requestId: task.requestId, next: "確かめる" })).structuredContent.renewed);
+  assert.equal((await t("reader", "operation", { taskId, key: "x", state: "begin" })).isError, true); // 取った人は受付番号で記録する
+  assert.ok((await t("pub", "operation", { taskId, key: "x", state: "begin" })).structuredContent.proceed);
+  const checks = [{ id: "ok", ok: true, evidence: "e" }];
+  assert.ok((await t("reader", "finish", { requestId: task.requestId, result: "done", summary: "ok", checks })).structuredContent.accepted);
+  assert.equal((await t("pub", "status", { taskId })).structuredContent.state, "review");
+  assert.equal((await t("pub", "verdict", { taskId, checks })).structuredContent.state, "done");
+});
+
+test("waitSeconds returns as soon as the state or the stage changes, and not later than asked", async () => {
+  const { hub } = makeHub(), t = tool(hub);
+  const { taskId } = (await t("pub", "submit", { key: "k", title: "t", body: "b" })).structuredContent;
+  const started = Date.now(), waiting = t("pub", "status", { taskId, waitSeconds: 5 });
+  setTimeout(() => void t("reader", "claim", {}), 50);
+  assert.equal((await waiting).structuredContent.state, "working");
+  assert.ok(Date.now() - started < 2000);
+  const t0 = Date.now();
+  assert.equal((await t("pub", "status", { taskId, waitSeconds: 1 })).structuredContent.state, "working");
+  assert.ok(Date.now() - t0 >= 900);
+  assert.equal((await t("pub", "status", { taskId, waitSeconds: 99 })).isError, true);
+});
+
+function noticeHub() {
+  const cfg = testConfig(), str = { type: "string" as const, maxLength: 80 };
+  cfg.eventTypes.push({ name: "tasks.available", description: "fixture", inputSchema: { type: "object", additionalProperties: false, properties: {} },
+    payloadSchema: { type: "object", additionalProperties: false, properties: { capability: str } } });
+  cfg.principals.find((x) => x.name === "reader")!.canRead.push("tasks.available");
+  const c = clock(), sql = memorySql();
+  return { c, sql, hub: new Hub(sql, cfg, { transport: fakeReceiver().transport, now: c.now }) };
+}
+
+test("delivery and empty or accepted claims have separate cursors and private traces", async () => {
+  const { hub, c } = noticeHub(), t = tool(hub);
+  await hub.subscribe("reader", subParams({ name: "tasks.available" }));
+  hub.board.submit("pub", { key: "a", title: "private", body: "private" });
+  await drain(hub, c);
+  const cursor = hub.status("reader", false).taskDeliveries[0]!.cursor;
+  const runId = "12345678-1234-1234-1234-123456789abc";
+  const { task, claimId } = (await t("reader", "claim", { triggerCursor: cursor, runId })).structuredContent;
+  assert.ok((await t("reader", "finish", { requestId: task.requestId, result: "done", summary: "secret" })).structuredContent.accepted);
+  const trace = hub.status("reader", false).taskTrace;
+  assert.equal(trace.length, 2);
+  for (const row of trace) assert.deepEqual([row.claimId, row.triggerDelivered, row.taskCursor, row.runId], [claimId, true, cursor, runId]);
+  assert.ok(!JSON.stringify(trace).includes("secret"));
+  await t("reader", "claim", { triggerCursor: "99999999" });
+  assert.equal(hub.status("reader", false).taskTrace[0]!.triggerDelivered, false);
+  assert.deepEqual(hub.status("pub", false).taskTrace, []);
+});
+
+test("a later delivery cannot confirm an earlier claim", () => {
+  const { hub, c, sql } = noticeHub();
+  hub.board.submit("pub", { key: "test", title: "title", body: "body" });
+  const { task } = hub.board.claimWithTrace("reader", ["general"], undefined, "1", undefined);
+  c.add(1);
+  sql.exec("INSERT INTO task_delivery VALUES(?,?,?)", "reader", 1, c.now());
+  c.add(1);
+  hub.board.finish("reader", { requestId: task!.requestId, result: "done", summary: "ok" });
+  assert.deepEqual(hub.status("reader", false).taskTrace.map((r) => r.triggerDelivered), [false, false]);
 });

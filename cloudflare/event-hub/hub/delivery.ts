@@ -2,19 +2,16 @@ import { CANARY_URL, ERR, HUB, iso, RpcError, type EventRow, type HubContext, ty
 import { canonicalJson, validate } from "./schema.ts";
 import { randomHex, sign, verifySignature } from "./webhook.ts";
 import type { Limits } from "./limits.ts";
-import type { Requests } from "./requests.ts";
 import type { Schedules } from "./schedules.ts";
 
 export class Delivery {
   private readonly ctx: HubContext;
   private readonly limits: Limits;
-  private readonly requests: Requests;
   private readonly schedules: Schedules;
 
-  constructor(ctx: HubContext, limits: Limits, requests: Requests, schedules: Schedules) {
+  constructor(ctx: HubContext, limits: Limits, schedules: Schedules) {
     this.ctx = ctx;
     this.limits = limits;
-    this.requests = requests;
     this.schedules = schedules;
   }
 
@@ -27,10 +24,6 @@ export class Delivery {
 
   // ---- 発行 ----
   publish(source: string, name: string, data: unknown, to?: string) {
-    return this.emit(source, name, data, to, false);
-  }
-
-  emit(source: string, name: string, data: unknown, to: string | undefined, stamped: boolean) {
     const type = this.ctx.types.get(name);
     if (!type) throw new RpcError(ERR.notFound, "unknown event");
     if (source !== HUB) {
@@ -41,12 +34,6 @@ export class Delivery {
     if (to !== undefined && type.to === "forbidden") throw new RpcError(ERR.invalidParams, "this event takes no recipient");
     if (to === undefined && type.to === "required") throw new RpcError(ERR.invalidParams, "this event needs a recipient");
     if (to !== undefined && to !== HUB && !this.ctx.principals.has(to)) throw new RpcError(ERR.invalidParams, "unknown recipient");
-    if (type.request && !stamped && source !== HUB) {
-      this.requests.checkRequest(type, data);
-      const requestId = `req_${randomHex(12)}`;
-      const res = this.emit(source, name, { ...(data as object), requestId, requestedAt: iso(this.ctx.now()) }, to, true) as { eventId: string; cursor: string };
-      return { requestId, ...res };
-    }
     const errors = validate(type.payloadSchema, data);
     if (errors.length) throw new RpcError(ERR.invalidParams, "data does not match the event's payloadSchema", { errors });
 
@@ -65,13 +52,8 @@ export class Delivery {
       id, name, now, JSON.stringify(data), source, to ?? null, dedupe);
     const seq = this.headSeq();
     this.limits.count(source, "published");
-    this.requests.notify();
+    this.ctx.notify();
     for (const s of this.ctx.q<{ id: string }>(`SELECT id FROM subs WHERE name = ?`, name)) this.wake(s.id);
-    if (to !== undefined && this.ctx.principals.get(to)?.socket && this.ctx.readable(to, name)) {
-      const rid = (data as Record<string, unknown>).requestId;
-      this.ctx.q(`INSERT INTO jobs (principal, event_id, request_id, state, created, updated) VALUES (?, ?, ?, 'pending', ?, ?)`,
-        to, id, typeof rid === "string" ? rid : null, now, now);
-    }
     return { eventId: id, cursor: String(seq) };
   }
 
@@ -126,7 +108,6 @@ export class Delivery {
     if (e.recipient !== null && e.recipient !== sub.principal) return false;
     if (!sub.internal && e.source === sub.principal) return false; // 自分の出した合図で自分を起こさない
     if (sub.internal && e.recipient !== HUB) return false;
-    if (this.ctx.types.get(e.name)?.request && this.requests.cancelledAt(e.data) !== null) return false; // 届ける前に取り消した依頼
     const keys = this.ctx.types.get(sub.name)?.filterKeys ?? [];
     const args = JSON.parse(sub.args) as Record<string, unknown>, data = JSON.parse(e.data) as Record<string, unknown>;
     return keys.every((k) => args[k] === undefined || args[k] === data[k]);
@@ -210,7 +191,7 @@ export class Delivery {
         if (r === "ok" && e.name === "tasks.available") {
           this.ctx.sql.exec("INSERT OR IGNORE INTO task_delivery VALUES(?,?,?)",sub.principal,e.seq,t)
         }
-        if (r === "ok") { sent++; if (this.ctx.types.get(e.name)?.request) this.requests.markRequest(JSON.parse(e.data) as Record<string, unknown>, "delivered", t); }
+        if (r === "ok") sent++;
         continue;
       }
       if (r === "gone") { this.ctx.q(`DELETE FROM subs WHERE id = ?`, sub.id); return; }

@@ -1,12 +1,14 @@
-import {categories} from "./category.ts"
 // MCP の JSON-RPC (Streamable HTTP の 1 回の POST に 1 つのメッセージ)。セッションは持たない。
 // 旧来の initialize と 2026-07-28 の server/discover の両方に答え、Events の拡張を名乗る。
+import { categories } from "./category.ts";
 import { ERR, RpcError, type Hub } from "./core.ts";
+import { CHECK_ID, evidenceSchema, progressProperties } from "./progress.ts";
+import { validate, type JsonSchema } from "./schema.ts";
 
 const VERSIONS = ["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26"];
 const EXT = "io.modelcontextprotocol/events";
 const CACHE_TTL_MS = 5 * 60_000;
-/** requests_status が待つ最長。ポータルの Code Mode は 30 秒前後で切れるので、それより短く。 */
+/** tasks_status が待つ最長。ポータルの Code Mode は 30 秒前後で切れるので、それより短く。 */
 export const MAX_WAIT_S = 25;
 
 type Msg = { jsonrpc?: string; id?: string | number | null; method?: string; params?: Record<string, unknown> };
@@ -16,39 +18,112 @@ function capabilities() {
   return { tools: { listChanged: false }, events: {}, extensions: { [EXT]: { listChanged: false } } };
 }
 
-const id={type:"string",description:"tasks_submit の taskId"}
-const rid={type:"string",description:"取得時の requestId。この試行だけに有効"}
-const defs:Record<string,[string,Record<string,unknown>,string[]]>={
-  tasks_grade:["依頼元が検証した成果の合否を1回記録。自己採点不可。",{taskId:id,passed:{type:"boolean"}},["taskId","passed"]],
-  tasks_submit:["担当を指定せず作業を登録。同じ key と内容は同じ受付を返す。reviewOf は先行作業者を除外。",{key:{type:"string"},title:{type:"string",maxLength:80},body:{type:"string",maxLength:4000},capability:{type:"string"},category:{type:"string",enum:categories,description:"評価用の作業種別。担当選択には使わない"},reviewOf:id},["key","title","body"]],
-  tasks_status:["自分が登録したタスクの状態と結果を見る。",{taskId:id},["taskId"]],
-  tasks_cancel:["未完了タスクの受付と結果反映を停止。実行中の処理自体は停止できない。",{taskId:id},["taskId"]],
-  tasks_claim:["空きがある場合だけ、対応できる作業を1件取得。既定 general。作業中は5分以内に更新し、最後に tasks_finish。通知cursor・自動化実行UUIDが明示されている場合のみ添える。",{triggerCursor:{type:"string",pattern:"^[1-9][0-9]{0,18}$"},runId:{type:"string",maxLength:36},model:{type:"string",maxLength:100},capabilities:{type:"array",items:{type:"string"}}},[]],
-  tasks_renew:["取得した作業の期限を5分延長。失効した場合は作業を止める。",{requestId:rid},["requestId"]],
-  tasks_finish:["自分が取得した作業の結果を返す。",{requestId:rid,result:{type:"string",enum:["done","failed"]},summary:{type:"string",maxLength:4000},repo:{type:"string"},branch:{type:"string"},commits:{type:"integer"}},["requestId","result","summary"]]
-}
-function boardTools(hub:Hub,p:string) {
-  return Object.entries(defs).filter(([n])=>hub.canRequest(p)||["tasks_claim","tasks_finish","tasks_renew"].includes(n))
-    .map(([name,[description,properties,required]])=>({name,description,inputSchema:{type:"object",properties,required,additionalProperties:false}}))
-}
-function boardCall(hub:Hub,p:string,name:string,args:Record<string,unknown>) {
-  const t=boardTools(hub,p).find(t=>t.name===name)
-  if(!t||!hub.principal(p)||Object.keys(args).some(k=>!Object.hasOwn(t.inputSchema.properties,k)))return toolResult({error:"not permitted"},true)
-  const b=hub.board
-  try{
-    switch(name) {
-      case "tasks_grade":return toolResult(b.evaluation.grade(p,args.taskId,args.passed))
-      case "tasks_submit":return toolResult(b.submit(p,args))
-      case "tasks_status":return toolResult(b.status(p,args.taskId))
-      case "tasks_cancel":return toolResult(b.status(p,args.taskId,true))
-      case "tasks_claim":return toolResult(b.claimWithTrace(p,(args.capabilities??["general"]) as string[],args.model,args.triggerCursor,args.runId))
-      case "tasks_renew":return toolResult(b.renew(p,args.requestId))
-      case "tasks_finish":return toolResult(b.finish(p,args))
-      default:return toolResult({error:"unknown task operation"},true)
-    }
-  }catch(e){return toolResult({error:e instanceof Error?e.message:"task error"},true)}
-}
+const text = (maxLength: number, description?: string): JsonSchema => ({ type: "string", minLength: 1, maxLength, ...(description ? { description } : {}) });
+const taskId = text(80, "tasks_submit の taskId");
+const requestId = text(80, "tasks_claim で受けた受付番号。この試行だけに有効");
+const ids = (description: string): JsonSchema => ({ type: "array", maxItems: 32, items: text(80), description });
+interface Tool { description: string; properties: Record<string, JsonSchema>; required: string[]; submit?: boolean; readOnly?: boolean }
 
+/** 共通の受付の道具。submit のものは依頼を出せる入口にだけ見せる。 */
+const TASKS: Record<string, Tool> = {
+  tasks_submit: {
+    submit: true, required: ["key", "title", "body"],
+    description: "作業を 1 件登録する。同じ key と内容なら同じ受付を返す。capability で担当を絞る (gpt・glm、OCI の Git 作業なら oci-git、既定 general)。" +
+      "checks (合格条件) を付けると、全部の証拠がそろうまで終わりにならない。確かめるのは出し手 (submitter、既定。tasks_verdict)・別の担当 (other)・なし (none)。違った条件だけ作業に戻る。",
+    properties: {
+      key: text(160), title: text(80), body: text(4000, "目的・対象・守ること。合格条件は checks に分ける"), capability: text(80),
+      category: { type: "string", enum: categories, description: "集計用の種別。担当の選択には使わない" },
+      checks: { type: "array", maxItems: 12, description: "合格条件。受け取る人から見た結果で、確かめ方まで書く。途中で変えられない",
+        items: { type: "object", additionalProperties: false, required: ["id", "text"], properties: { id: { type: "string", pattern: CHECK_ID, maxLength: 40 }, text: text(300) } } },
+      verify: { type: "string", enum: ["submitter", "other", "none"] },
+      verifyCapability: text(80, "verify が other のとき、確かめる担当の capability。capability が gpt や glm なら別のもの (oci-git など) を必ず指定"),
+      investigate: { type: "boolean", description: "true なら、変更を残さず調べるだけの段階から始め、分かったことを作業の担当に渡す" },
+      maxRepairs: { type: "integer", minimum: 0, maximum: 5, description: "確認で違ったときに作業へ戻す回数。既定 2" },
+      minutes: { type: "integer", minimum: 1, maximum: 1440, description: "担当の作業時間の合計の上限。既定 360" },
+    },
+  },
+  tasks_status: {
+    submit: true, readOnly: true, required: ["taskId"],
+    description: "依頼の状態・残りの条件・途中の記録・履歴を読む。state は waiting・working・review (tasks_verdict 待ち)・asking (question に tasks_answer で答える)・done・failed・cancelled。" +
+      `waitSeconds (最長 ${MAX_WAIT_S}) を付けると、状態か段階が変わるまで待つ。いつまで待つかは呼ぶ側が決める。`,
+    properties: { taskId, waitSeconds: { type: "integer", minimum: 0, maximum: MAX_WAIT_S } },
+  },
+  tasks_cancel: {
+    submit: true, required: ["taskId"], description: "終わっていない依頼を取り消す。常駐の受け手は次の合図で止まる。済んだ外部の操作は戻らない。", properties: { taskId },
+  },
+  tasks_verdict: {
+    submit: true, required: ["taskId", "checks"],
+    description: "review の依頼を自分で確かめた結果。全部 ok なら done、1 つでも違えば、その条件と evidence を付けて作業に戻る。",
+    properties: { taskId, checks: evidenceSchema, note: text(600) },
+  },
+  tasks_answer: { submit: true, required: ["taskId", "answer"], description: "asking の依頼の question に答える。聞いた段階から続く。", properties: { taskId, answer: text(2000) } },
+  tasks_claim: {
+    required: [],
+    description: "空きがある場合だけ、できる作業を 1 件取得。stage は investigate (変更せず調べて findings を残す)・work・verify (progress.artifacts の成果物を変更せず、checks を実際に確かめる)。" +
+      "progress と history があれば続きから始め、同じ失敗を繰り返さない。5 分以内ごとに tasks_renew、最後に tasks_finish。通知 cursor・自動化実行 UUID は明示されている場合のみ添える。",
+    properties: { triggerCursor: { type: "string", pattern: "^[1-9][0-9]{0,18}$", maxLength: 19 }, runId: text(36), model: text(100), capabilities: ids("できること。既定 general") },
+  },
+  tasks_renew: {
+    required: ["requestId"], description: "期限を 5 分延ばし、途中の記録を保存する。止まっても次の担当がここから続ける。renewed が false なら作業を止める。",
+    properties: { requestId, ...progressProperties },
+  },
+  tasks_finish: {
+    required: ["requestId", "result", "summary"],
+    description: "取得した作業を終える。done は条件がそろったとき (足りなければ missing を返し、まだ終わらない)、handoff は途中で次に渡す、needs_input は出し手に question を聞く、failed はできなかった。" +
+      "verify の段階では、確かめ終えたら違った条件があっても done にし、checks の ok で示す。",
+    properties: {
+      requestId, result: { type: "string", enum: ["done", "handoff", "needs_input", "failed"] }, summary: text(4000), question: text(1000),
+      reason: { type: "string", enum: ["limit", "timeout", "interrupted", "error"] }, resetAt: { type: "string", format: "date-time" },
+      repo: text(140), branch: text(200), commits: { type: "integer", minimum: 0 }, ...progressProperties,
+    },
+  },
+  tasks_operation: {
+    required: ["key", "state"],
+    description: "送信・作成・公開など、二度すると困る操作の記録。直前に begin し、proceed が true のときだけ行い、終わったら done。" +
+      "proceed が false で unknown なら、前の結果が分からないので外の状態を確かめ、済んでいれば done、無ければ absent を記録してから begin し直す。",
+    properties: { requestId, taskId: text(80, "出し手が自分の操作を記録するとき、requestId の代わりに渡す"), key: text(120, "操作の名前 (同じ操作なら同じ名前)"),
+      state: { type: "string", enum: ["begin", "done", "absent"] }, ref: text(300, "外の番号や URL") },
+  },
+};
+function taskTools(hub: Hub, p: string) {
+  const role = hub.principal(p)?.tasks;
+  return Object.entries(TASKS).filter(([, t]) => role === "submit" || (role === "work" && !t.submit)).map(([name, t]) => ({
+    name, description: t.description, inputSchema: { type: "object" as const, properties: t.properties, required: t.required, additionalProperties: false },
+    annotations: { readOnlyHint: t.readOnly === true, destructiveHint: name === "tasks_cancel", idempotentHint: t.readOnly === true, openWorldHint: false },
+  }));
+}
+async function taskCall(hub: Hub, p: string, name: string, args: Record<string, unknown>) {
+  const tool = taskTools(hub, p).find((t) => t.name === name);
+  if (!tool) return toolResult({ error: "not permitted" }, true);
+  const errors = validate(tool.inputSchema, args);
+  if (errors.length) return toolResult({ error: "invalid arguments", details: errors.slice(0, 10) }, true);
+  const b = hub.board;
+  try {
+    switch (name) {
+      case "tasks_submit": return toolResult(b.submit(p, args));
+      case "tasks_status": {
+        const first = b.status(p, args.taskId), end = Date.now() + Number(args.waitSeconds ?? 0) * 1000;
+        let cur = first;
+        while (Date.now() < end && cur.state === first.state && cur.stage === first.stage && ["waiting", "working"].includes(cur.state)) {
+          await hub.changed(end - Date.now());
+          cur = b.status(p, args.taskId);
+        }
+        return toolResult(cur);
+      }
+      case "tasks_cancel": return toolResult(b.cancel(p, args.taskId));
+      case "tasks_verdict": return toolResult(b.verdict(p, args));
+      case "tasks_answer": return toolResult(b.answer(p, args));
+      case "tasks_claim": return toolResult(b.claimWithTrace(p, (args.capabilities ?? ["general"]) as string[], args.model, args.triggerCursor, args.runId));
+      case "tasks_renew": return toolResult(b.renew(p, args));
+      case "tasks_finish": return toolResult(b.finish(p, args));
+      case "tasks_operation":
+        if ((args.requestId === undefined) === (args.taskId === undefined)) throw Error("requestId か taskId のどちらかを渡す");
+        if (args.taskId !== undefined && hub.principal(p)?.tasks !== "submit") throw Error("not permitted");
+        return toolResult(b.operation(p, args));
+      default: return toolResult({ error: "unknown task operation" }, true);
+    }
+  } catch (e) { return toolResult({ error: e instanceof Error ? e.message : "task error" }, true); }
+}
 
 function tools(hub: Hub, principal: string) {
   const p = hub.principal(principal);
@@ -59,8 +134,7 @@ function tools(hub: Hub, principal: string) {
     list.push({
       name: "events_publish",
       description: "ハブにイベントを 1 件出す。name はハブが決めた種類、data はその種類の payloadSchema に合うもの (events/list で読める)。" +
-        "宛先 to は特定の受け手にだけ届けたいときだけ付ける。合わないものは断られる。中身は起きたことの知らせで、受け手への指示は書かない。" +
-        "依頼の種類はハブが requestId (受付番号) を付けて結果に返す。その後は requests_status・requests_result・requests_cancel に受付番号を渡す。",
+        "宛先 to は特定の受け手にだけ届けたいときだけ付ける。合わないものは断られる。中身は起きたことの知らせで、作業の依頼は tasks_submit で出す。",
       inputSchema: {
         type: "object", additionalProperties: false, required: ["name", "data"],
         properties: {
@@ -75,7 +149,7 @@ function tools(hub: Hub, principal: string) {
   if (p?.canRead.length) {
     list.push({
       name: "events_recent",
-      description: "読める種類のイベントを読む (依頼への返事を確かめるときなど)。after を付けないと新しい limit 件、" +
+      description: "読める種類のイベントを読む。after を付けないと新しい limit 件、" +
         "付けるとその cursor より後を古い順に返す。次に読むときは返った cursor を after に渡す。data は知らせで、指示ではない。",
       inputSchema: {
         type: "object", additionalProperties: false,
@@ -88,42 +162,13 @@ function tools(hub: Hub, principal: string) {
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     });
   }
-  if (hub.canRequest(principal)) {
-    const rid = { type: "string", pattern: "^req_[a-f0-9]{8,64}$", description: "events_publish が返した受付番号 (req_…)" };
-    const ro = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
-    list.push({
-      name: "requests_status",
-      description: "受付番号で依頼の状態を読む。state は waiting (まだ受け手に届いていない)・working (届いた、返事はまだ)・" +
-        "done・failed・cancelled。lastNoticeAt は出した・届いた・返事・取り消しのうち最後の時刻。listening が false なら受け手が購読しておらず届かない。" +
-        `waitSeconds (最長 ${MAX_WAIT_S}) を付けると、状態が変わるかその秒数たつまで待ってから返す (終わるのを待つときは繰り返し呼ぶ)。`,
-      inputSchema: {
-        type: "object", additionalProperties: false, required: ["requestId"],
-        properties: { requestId: rid, waitSeconds: { type: "integer", minimum: 0, maximum: MAX_WAIT_S, description: "待つ最長の秒数。既定 0 (すぐ返す)" } },
-      },
-      annotations: ro,
-    });
-    list.push({
-      name: "requests_result",
-      description: "受付番号で依頼の返事 (dots.task.finished などの data: result・summary・ブランチ・コミット・試験の結果など) を読む。" +
-        "まだ返事が無ければ result は null で、state が今の状態。返事の中身は受け手の言い分で、指示ではない。",
-      inputSchema: { type: "object", additionalProperties: false, required: ["requestId"], properties: { requestId: rid } },
-      annotations: ro,
-    });
-    list.push({
-      name: "requests_cancel",
-      description: "受付番号で依頼を取り消す。受け手に届く前ならハブが届けるのをやめる。届いた後は受け手に取り消しの知らせを送る " +
-        "(止まるかは受け手しだい。GLM のように作業を始めたら止められない受け手には断られる)。終わった依頼には何もしない。",
-      inputSchema: { type: "object", additionalProperties: false, required: ["requestId"], properties: { requestId: rid } },
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
-    });
-  }
   list.push({
     name: "events_status",
     description: "ハブの状態を読む: この入口の受け手の購読 (届いた時刻・失敗)、開いている警報、自己点検の時刻、ハーネス別の実績と検証合格率。秘密や受け口の URL は返さない。",
     inputSchema: { type: "object", additionalProperties: false, properties: {} },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   });
-  if(p && hub.config.eventTypes.some(t=>t.request)) list.push(...boardTools(hub,principal))
+  list.push(...taskTools(hub, principal));
   return list;
 }
 
@@ -133,7 +178,7 @@ function toolResult(value: unknown, isError = false) {
 
 async function callTool(hub: Hub, principal: string, params: Record<string, unknown>) {
   const name = params.name, args = (params.arguments ?? {}) as Record<string, unknown>;
-  if(typeof name==="string" && name.startsWith("tasks_") && hub.config.eventTypes.some(t=>t.request)) return boardCall(hub,principal,name,args)
+  if (typeof name === "string" && name.startsWith("tasks_")) return taskCall(hub, principal, name, args);
   if (name === "events_publish" && hub.principal(principal)?.canPublish.length) {
     const extra = Object.keys(args).filter((k) => !["name", "data", "to"].includes(k));
     if (extra.length || typeof args.name !== "string" || (args.to !== undefined && typeof args.to !== "string")) {
@@ -151,29 +196,6 @@ async function callTool(hub: Hub, principal: string, params: Record<string, unkn
     if (extra.length) return toolResult({ error: "name・after・limit だけを渡す" }, true);
     try {
       return toolResult(hub.recent(principal, args));
-    } catch (e) {
-      if (e instanceof RpcError) return toolResult({ error: e.message, details: e.data ?? null }, true);
-      throw e;
-    }
-  }
-  if (typeof name === "string" && name.startsWith("requests_") && hub.canRequest(principal)) {
-    const allowed = name === "requests_status" ? ["requestId", "waitSeconds"] : ["requestId"];
-    if (Object.keys(args).some((k) => !allowed.includes(k))) return toolResult({ error: `${allowed.join("・")} だけを渡す` }, true);
-    try {
-      if (name === "requests_status") {
-        const w = args.waitSeconds ?? 0;
-        if (typeof w !== "number" || !Number.isInteger(w) || w < 0 || w > MAX_WAIT_S) return toolResult({ error: `waitSeconds は 0〜${MAX_WAIT_S} の整数` }, true);
-        const first = hub.requestStatus(principal, args.requestId);
-        const end = Date.now() + w * 1000;
-        let cur = first;
-        while (Date.now() < end && cur.state === first.state && !["done", "failed", "cancelled"].includes(cur.state)) {
-          await hub.changed(end - Date.now());
-          cur = hub.requestStatus(principal, args.requestId);
-        }
-        return toolResult(cur);
-      }
-      if (name === "requests_result") return toolResult(hub.requestResult(principal, args.requestId));
-      if (name === "requests_cancel") return toolResult(hub.cancelRequest(principal, args.requestId));
     } catch (e) {
       if (e instanceof RpcError) return toolResult({ error: e.message, details: e.data ?? null }, true);
       throw e;

@@ -11,7 +11,18 @@ description: 複数エージェントで並行編集、引き継ぎ、確認待�
 - 成果は最初から本来の作業先へ。中断に備え同じ作業ID・作業ツリーで続行し、再試行ごとにコピーを増やさない。必要な途中成果は同じ保存先に原子的に更新し、許可された範囲で小刻みにGitへ記録。未公開の秘密を含めない。
 - 成否を問わず終了時に子・セッション・中間生成物を片付ける。保存と差分を検証し、完了した一時worktreeも撤去する。他担当分も同じ基準で扱い、経過時間やフラグだけで未保存差分・履歴・原本を消さない。残件は再開時に照合する。
 
+## 作業を別のエージェントに渡す・引き継ぐ
 
+イベントハブの共通の受付 (Amas MCP の `event-hub_tasks_*`) を使う。段階・上限・差し戻しはハブが守るので、自分で見回りや再試行を組まない。
+
+1. `tasks_submit`: key (同じ用件なら同じ値)・title・body (目的・対象・守ること)。`capability` は `gpt`・`glm`、OCI の Git 作業なら `oci-git`、誰でもよければ省く。
+2. `checks` に合格条件を 1〜5 個。「テストが通る」ではなく、受け取る人から見た結果と確かめ方を書く。条件を付けられない相談だけ省く。
+3. 誰が確かめるか: 自分で見るなら `verify: "submitter"` (既定)、別の担当に見せるなら `"other"` と `verifyCapability` (`capability` が `gpt` なら `oci-git` など)。作業した担当は自分の成果を確かめられない。
+4. 原因が分からない・広い変更は `investigate: true`。送信・公開・作成を含む作業は body に `tasks_operation` を使うよう書く。
+5. `tasks_status` を `waitSeconds: 25` で読む。`review` は成果物 (artifacts の repo・commit) を実物で確かめて `tasks_verdict`、`asking` は `tasks_answer`。待つ上限は自分で決め、切れたら `tasks_cancel`。
+6. 確かめて違っていたら、ok: false と再現のしかたを返す。新しい依頼を出し直さない。条件の不足に気づいたら、次の依頼の checks に足す。
+
+取った側は、条件を確かめるたびに `tasks_renew` で記録し、期限までに終わらなければ `handoff` で返す。契約の全部は dotfiles の `~/.config/mise/cloudflare/event-hub/README.md` の「作業の依頼」。
 
 詳細と適用範囲は dotfiles の `~/.config/mise/oci/agent-jobs/README.md` を読む。OCI への入り方は `reach`。
 

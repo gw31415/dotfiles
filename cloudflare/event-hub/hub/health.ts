@@ -2,21 +2,21 @@ import { safeHost, CANARY_URL, HUB, iso, MIN, type Health, type HubContext, type
 import { randomHex } from "./webhook.ts";
 import type { Subscriptions } from "./subscriptions.ts";
 import type { Delivery } from "./delivery.ts";
-import type { Requests } from "./requests.ts";
+import type { Sockets } from "./sockets.ts";
 import type { Schedules } from "./schedules.ts";
 
 export class HubHealth {
   private readonly ctx: HubContext;
   private readonly subscriptions: Subscriptions;
   private readonly delivery: Delivery;
-  private readonly requests: Requests;
+  private readonly sockets: Sockets;
   private readonly schedules: Schedules;
 
-  constructor(ctx: HubContext, subscriptions: Subscriptions, delivery: Delivery, requests: Requests, schedules: Schedules) {
+  constructor(ctx: HubContext, subscriptions: Subscriptions, delivery: Delivery, sockets: Sockets, schedules: Schedules) {
     this.ctx = ctx;
     this.subscriptions = subscriptions;
     this.delivery = delivery;
-    this.requests = requests;
+    this.sockets = sockets;
     this.schedules = schedules;
   }
 
@@ -39,7 +39,6 @@ export class HubHealth {
     this.ctx.board.prune(now-this.ctx.config.retentionDays*24*60*MIN)
     this.ctx.q(`DELETE FROM events WHERE ts < ? AND seq < (SELECT MAX(seq) FROM events)`, now - this.ctx.config.retentionDays * 24 * 60 * MIN);
     this.ctx.q(`DELETE FROM verified WHERE at < ?`, now - this.ctx.config.verificationTtlMs);
-    this.ctx.q(`DELETE FROM request_marks WHERE COALESCE(cancelled, delivered, 0) < ?`, now - this.ctx.config.retentionDays * 24 * 60 * MIN);
     this.ctx.q(`DELETE FROM stats WHERE day < ?`, this.ctx.day(now - 30 * 24 * 60 * MIN));
 
     const problems: Problem[] = [];
@@ -69,9 +68,8 @@ export class HubHealth {
       }
     }
 
-    // socket の受け手: 終わらない依頼は 1 日で捨て、依頼があるのに 10 分以上つながらなければ異常。
-    this.ctx.q(`DELETE FROM jobs WHERE (state = 'finished' AND updated < ?) OR created < ?`, now - 24 * 60 * MIN, now - 24 * 60 * MIN);
-    for (const p of this.requests.socketWanted()) {
+    // socket の受け手: 渡す作業があるのに 10 分以上つながらなければ異常。
+    for (const p of this.sockets.wanted()) {
       const down = Number(this.ctx.meta(`socket_down:${p}`) ?? 0);
       if (down && now - down > 10 * MIN) add(`socket.down:${p}`, "依頼があるのに受け手に 10 分以上つながらない", down);
     }
@@ -148,7 +146,7 @@ export class HubHealth {
       calls: this.callStats(p, all),
       sockets: this.ctx.config.principals.filter((x) => x.socket && (all || x.name === p)).map((x) => ({
         principal: x.name,
-        openJobs: this.ctx.board.activeCount(x.name) + this.ctx.q<{ n: number }>(`SELECT COUNT(*) AS n FROM jobs WHERE principal = ? AND state != 'finished'`, x.name)[0]!.n,
+        openJobs: this.ctx.board.activeCount(x.name),
         lastUp: this.ctx.meta(`socket_up:${x.name}`) ? iso(Number(this.ctx.meta(`socket_up:${x.name}`))) : null,
         downSince: this.ctx.meta(`socket_down:${x.name}`) ? iso(Number(this.ctx.meta(`socket_down:${x.name}`))) : null,
         lastError: this.ctx.meta(`socket_error:${x.name}`) ? JSON.parse(this.ctx.meta(`socket_error:${x.name}`)!) as unknown : null,

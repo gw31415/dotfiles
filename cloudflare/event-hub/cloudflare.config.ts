@@ -4,7 +4,7 @@ import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 // MCP Events のハブ。events.amas.dev の /mcp (ポータル用) と /chatgpt/mcp (ChatGPT 用) は
 // それぞれ Cloudflare Access の self-hosted アプリ (managed OAuth) で守る (README)。
 // secret: ACCESS_OWNER_EMAIL・ACCESS_AUD_PORTAL・ACCESS_AUD_CHATGPT (cf で入れ、ここには書かない)。
-// OCI_TUNNEL: OCI の Tunnel tailnet-relay への Workers VPC の束縛。GLM の受け手 (127.0.0.1:8830) へハブからつなぐ。
+// OCI_TUNNEL: OCI の Tunnel tailnet-relay への Workers VPC の束縛。受け手 (GLM 127.0.0.1:8830、GPT 127.0.0.1:8831) へハブからつなぐ。
 // Tunnel の id は鍵ではない (動かすには別の token が要る)。
 export default defineConfig({
   worker: {

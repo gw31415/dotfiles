@@ -66,10 +66,10 @@ export function testConfig(over: Partial<HubConfig> = {}): HubConfig {
       { name: "hub.alert.closed", description: "a", inputSchema: obj({}), payloadSchema: obj({ alert: { type: "string", maxLength: 120 }, since: { type: "string", format: "date-time" } }), alert: true, to: "forbidden" },
     ],
     principals: [
-      { name: "pub", path: "/mcp", audienceEnv: "AUD_PUB", profile: "spec", admin: true, canRead: ["doc.updated", "run.finished"],
+      { name: "pub", path: "/mcp", audienceEnv: "AUD_PUB", profile: "spec", admin: true, tasks: "submit", canRead: ["doc.updated", "run.finished"],
         canPublish: [{ name: "doc.updated" }, { name: "run.finished" }, { name: "hub.canary", to: ["reader"] }] },
       { name: "reader", path: "/r/mcp", audienceEnv: "AUD_R", profile: "openai",
-        canRead: ["doc.updated", "run.finished", "hub.canary", "hub.alert.opened", "hub.alert.closed"], canPublish: [{ name: "doc.updated" }],
+        canRead: ["doc.updated", "run.finished", "hub.canary", "hub.alert.opened", "hub.alert.closed"], canPublish: [{ name: "doc.updated" }], tasks: "work",
         limits: { burst: 3, refillPerMinute: 1, perDay: 5, alertsPerDay: 2 } },
     ],
     deadlines: [],

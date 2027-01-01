@@ -18,8 +18,7 @@ Mac と OCI の常駐・定期の処理と、エージェントの作業の検�
 | `simlock-guard` | Mac の Claude Code・Codex (PreToolUse)、[tailnet-relay](../config/tailnet-relay/README.md) (`--check`) | simlock を通さずに iOS シミュレーターを動かすコマンド (呼ばれるスクリプトの中も) のときだけ承認を求める。Codex の hook は承認を出せないので `--codex` では止め、[規則](../config/codex/simlock.rules) が承認を出す書き方を案内する。届かない道は `macos:ios-simulator` スキル |
 | `claude-settings` | bootstrap の post-tools | `~/.claude/settings.json` に上の hook と mekiki・サンドボックスの設定、simlock の許可を足す (ほかの設定はそのまま)。Mac では `~/.codex/hooks.json` に `simlock-guard --codex` も足す (Codex の `/hooks` で信頼するまで動かない) |
 | `skills` | `mise run skills:check` | スキル目録・repo・同期済みプラグインのずれを見る |
-| `research-dispatch`・`continuation-check`・`rex-observe`・`agent-worktree` | エージェント ([restore/agents.md](../restore/agents.md)・[oci/agent-jobs](../oci/agent-jobs/README.md)) | 着手前の記録、引き継ぎ宣言の検査、Rex の稼働の観察、並行編集の隔離 |
-| `outcome-check` | エージェント | 段階ごとの証拠を照合し、次の工程や完了を判定 |
+| `rex-observe`・`agent-worktree` | エージェント ([oci/agent-jobs](../oci/agent-jobs/README.md)) | Rex の稼働の観察、並行編集の隔離 |
 | `home-audit` | OCI の監査 | [ホームに残す根拠](../oci/disk-tidy/home-audit.md) を読み取り専用で照合 |
 | `adhoc-index` | `oci/scorian-adhoc/publish-app.sh` | 配布ページの生成 |
 | `version` | — | ビルドしたコミット |

@@ -66,7 +66,7 @@ export class Schedules {
       if (prev?.state !== "working") {
         // 受け付けてから済みの印を付ける。途中で落ちても、同じ key なのでやり直しは 1 件にまとまる。
         const { taskId } = this.ctx.board.submit(s.source, { ...s.task, key: `schedule:${s.id}:${run.day}` });
-        if (prev?.state === "waiting" && prev.taskId !== taskId) this.ctx.board.status(s.source, prev.taskId, true);
+        if (prev?.state === "waiting" && prev.taskId !== taskId) this.ctx.board.cancel(s.source, prev.taskId);
         this.ctx.setMeta(`schedule_task:${s.id}`, taskId);
       }
       this.ctx.setMeta(`schedule_day:${s.id}`, run.day);

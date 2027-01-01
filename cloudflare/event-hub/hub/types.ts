@@ -17,18 +17,6 @@ export interface EventType {
   alert?: boolean;
   /** 宛先 (to) の扱い。既定は optional。 */
   to?: "forbidden" | "optional" | "required";
-  /**
-   * 依頼の種類。届ける data にハブが requestId と requestedAt を足す (payloadSchema に書いておく。出し手は渡さない)。
-   * 出した結果にも requestId が返るので、出し手は返事 (別の種類) をその id で探せる。
-   */
-  request?: boolean;
-  /** 依頼の種類の返事の種類 (同じ requestId を持つ)。依頼の状態と結果の道具がこれで返事を探す。 */
-  reply?: string;
-  /**
-   * 届けた後に取り消すときにハブが出す種類 (data は requestId と cancelledAt)。無ければ、届けた後の取り消しは断る。
-   * 届ける前の取り消しはハブが届けるのをやめるだけなので、どの依頼の種類でもできる。
-   */
-  cancel?: string;
 }
 
 /** 受け手ごとの送る量の上限 (トークンバケツと 1 日の上限)。 */
@@ -54,12 +42,13 @@ export interface Principal {
   canPublish: { name: string; to?: string[] }[];
   /** events_status で全受け手の購読を読めるか (持ち主の管理用の入口)。 */
   admin?: boolean;
+  /** 共通の受付 (tasks_*) でできること。submit は依頼を出す (取ることもできる)、work は取るだけ。無ければ道具を出さない。 */
+  tasks?: "submit" | "work";
   /** webhook で届けるときの上限。無ければ上限なし。 */
   limits?: Limits;
   /**
-   * 入口を持たず、ハブのほうから TCP でつなぎに行く受け手。宛先がこの受け手のイベント (依頼) を、同じ requestId の返事が
-   * 来るまでその接続で送り、返事もその接続で受けて、この受け手を出し手として出す。
-   * binding は Workers VPC (vpc_networks) の束縛の名前、address は "host:port"。
+   * 入口を持たず、ハブのほうから TCP でつなぎに行く受け手。共通の受付の作業を、取れるものがあるあいだだけ接続して渡し、
+   * 途中の記録と結果も同じ接続で受ける (socket.ts)。binding は Workers VPC (vpc_networks) の束縛の名前、address は "host:port"。
    */
   socket?: { binding: string; address: string };
 }
@@ -90,7 +79,8 @@ export interface Schedule {
   /** 出す最初の日と最後の日 (YYYY-MM-DD、同じ時刻帯)。 */
   activeFrom?: string;
   activeUntil?: string;
-  task: { title: string; body: string; capability?: string; category?: string };
+  task: { title: string; body: string; capability?: string; category?: string;
+    checks?: { id: string; text: string }[]; verify?: "none" | "other"; verifyCapability?: string; maxRepairs?: number; minutes?: number };
 }
 
 export interface HubConfig {

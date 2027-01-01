@@ -77,7 +77,23 @@ export class HubContext {
     for (const t of config.eventTypes) { assertSchema(t.inputSchema, `${t.name}.input`); assertSchema(t.payloadSchema, `${t.name}.payload`); }
     validateSchedules(config, this.principals);
     this.init();
-    this.board = new Board(sql, this.now, notice);
+    this.board = new Board(sql, this.now, notice, () => this.notify());
+  }
+
+  /** 何かが変わるのを待っている呼び出し (tasks_status の waitSeconds)。 */
+  private readonly waiters = new Set<() => void>();
+  notify() {
+    const ws = [...this.waiters];
+    this.waiters.clear();
+    for (const w of ws) w();
+  }
+  changed(ms: number): Promise<void> {
+    return new Promise((resolve) => {
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const done = () => { if (timer !== null) clearTimeout(timer); this.waiters.delete(done); resolve(); };
+      timer = setTimeout(done, Math.max(0, ms));
+      this.waiters.add(done);
+    });
   }
 
   offer(p: string) {
@@ -108,13 +124,8 @@ export class HubContext {
     this.q(`CREATE TABLE IF NOT EXISTS seen (principal TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (principal, name))`);
     this.q(`CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
     this.q(`DROP TABLE IF EXISTS held`); // 12/16 にやめた承認待ちの表
-    // socket の受け手に渡す依頼。state は pending (まだ受け手が持っていない)・accepted (受け手が預かった)・finished。
-    this.q(`CREATE TABLE IF NOT EXISTS jobs (principal TEXT NOT NULL, event_id TEXT NOT NULL, request_id TEXT, state TEXT NOT NULL,
-      created INTEGER NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY (principal, event_id))`);
     this.q(`CREATE TABLE IF NOT EXISTS stats (day TEXT NOT NULL, principal TEXT NOT NULL, counter TEXT NOT NULL, value INTEGER NOT NULL,
       PRIMARY KEY (day, principal, counter))`);
-    // 依頼の届いた時刻と取り消した時刻 (依頼の状態の道具が読む)。依頼そのものと返事は events にある。
-    this.q(`CREATE TABLE IF NOT EXISTS request_marks (request_id TEXT PRIMARY KEY, delivered INTEGER, cancelled INTEGER)`);
   }
 
   // ---- 小物 ----

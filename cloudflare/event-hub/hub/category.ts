@@ -12,11 +12,10 @@ const rules: Record<string,RegExp>={
   writing:/文書|執筆|翻訳|\b(docs|translate)\b/i,
 }
 export const categories=[...Object.keys(rules),"other"]
-export function category(title:string,provided:unknown,review:boolean){
+export function category(title:string,provided:unknown){
   if(provided!==undefined){
     if(typeof provided!=="string"||!categories.includes(provided)) throw Error("invalid category")
     return provided
   }
-  if(review)return "review"
   return Object.entries(rules).find(([,rx])=>rx.test(title))?.[0]??"other"
 }

@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import {Board} from "../hub/board.ts"
 import {clock,memorySql} from "./helpers.ts"
 const input={key:"k",title:"title",body:"body"}
-test("再送・同時取得・再起動・期限切れ・別担当のレビュー",()=>{
+test("再送・同時取得・再起動・期限切れ",()=>{
  const c=clock(),sql=memorySql(),b=new Board(sql,c.now)
  const t=b.submit("user",input)
  assert.deepEqual(b.submit("user",input),t)
@@ -14,7 +14,7 @@ test("再送・同時取得・再起動・期限切れ・別担当のレビュ�
  const restarted=new Board(sql,c.now)
  assert.equal(restarted.claim("next",["general"]),null)
  c.add(240000)
- assert.equal(b.renew("third",a.requestId).renewed,true)
+ assert.equal(b.renew("third",{requestId:a.requestId}).renewed,true)
  c.add(240000)
  assert.equal(b.claim("next",["general"]),null)
  c.add(61000)
@@ -24,12 +24,6 @@ test("再送・同時取得・再起動・期限切れ・別担当のレビュ�
  assert(!b.finish("third",res).accepted)
  assert(b.finish("next",res).accepted)
  assert(!b.finish("next",res).accepted)
- const rev=b.submit("user",{...input,key:"review",reviewOf:t.taskId})
- assert.equal(b.claim("next",["general"]),null)
- const review=b.claim("fourth",["general"])!
- assert.equal(review.taskId,rev.taskId)
- b.status("user",rev.taskId,true)
- assert(!b.finish("fourth",{...res,requestId:review.requestId}).accepted)
 })
 test("失敗を別の担当が取得し上限で終了",()=>{
  const b=new Board(memorySql(),Date.now)
@@ -44,20 +38,19 @@ test("失敗を別の担当が取得し上限で終了",()=>{
 
 test("評価は失敗と再試行を分離し、権限・再送・前週・保管期限を守る",()=>{
  const c=clock(),sql=memorySql(),b=new Board(sql,c.now)
- const {taskId}=b.submit("caller",input)
+ const {taskId}=b.submit("caller",{...input,checks:[{id:"ok",text:"t"}]})
  const first=b.claim("one",["general"],"v1")!
  b.finish("one",{requestId:first.requestId,result:"failed",summary:"error"})
  const next=b.claim("two",["general"],"v2")!
  c.add(3500)
- const result={requestId:next.requestId,result:"done",summary:"ok"}
+ const result={requestId:next.requestId,result:"done",summary:"ok",checks:[{id:"ok",ok:true,evidence:"e"}]}
  assert(b.finish("two",result).accepted)
  assert(!b.finish("two",result).accepted)
  const e=new Board(sql,c.now).evaluation
- assert(!e.grade("two",taskId,true).accepted)
- assert(!e.grade("other",taskId,true).accepted)
- assert(e.grade("caller",taskId,false).accepted)
- assert(e.grade("caller",taskId,false).accepted)
- assert(!e.grade("caller",taskId,true).accepted)
+ const verdict={taskId,checks:[{id:"ok",ok:false,evidence:"違う"}]}
+ assert.throws(()=>b.verdict("two",verdict),/unknown task/)
+ assert(b.verdict("caller",verdict).accepted)
+ assert.throws(()=>b.verdict("caller",verdict),/unhandled transition/)
  const rows=e.report(c.now(),null).rows
  assert.equal(rows.length,2)
  assert.equal(rows[0]!.failed,1)
@@ -74,7 +67,7 @@ test("評価は失敗と再試行を分離し、権限・再送・前週・保�
  assert.equal(e.report(c.now(),null).rows.length,0)
 })
 
-test("失効は1回だけ、取消と実行中は集計対象外、自己採点不可",()=>{
+test("失効は1回だけ、取消と実行中は集計対象外",()=>{
  const c=clock(),sql=memorySql(),b=new Board(sql,c.now)
  const {taskId}=b.submit("caller",input)
  b.claim("one",["general"])
@@ -83,13 +76,9 @@ test("失効は1回だけ、取消と実行中は集計対象外、自己採点�
  assert.equal(b.activeCount("one"),0)
  assert.equal(sql.exec("SELECT state FROM task_board").toArray()[0]!.state,"working")
  b.expire(); b.expire()
- const a=b.claim("caller",["general"])!
- b.finish("caller",{requestId:a.requestId,result:"done",summary:"ok"})
- assert(!b.evaluation.grade("caller",taskId,true).accepted)
- const r=b.submit("caller",{...input,key:"review",reviewOf:taskId})
  b.claim("reviewer",["general"])
  assert.equal(b.evaluation.report(c.now(),"reviewer").rows.length,0)
- b.status("caller",r.taskId,true)
+ b.cancel("caller",taskId)
  assert.equal(b.evaluation.report(c.now(),"reviewer").rows.length,0)
  assert.equal(b.evaluation.report(c.now(),"one").rows[0]!.expired,1)
 })
@@ -139,4 +128,43 @@ test("socket claim and MCP finish share a trace; no invented run id",()=>{
  const task=b.claim("reader",["general"])!
  assert(b.finish("reader",{requestId:task.requestId,summary:"ok",result:"done"}).accepted)
  assert.deepEqual(b.trace("reader").map(x=>[x.outcome,x.requestId,x.runId]),[["done",task.requestId,null],["claimed",task.requestId,null]])
+})
+
+test("自分の成果を自分で確かめても採点しない。確かめ方の指定の誤りは登録で断る",()=>{
+ const b=new Board(memorySql(),clock().now), checks=[{id:"ok",text:"t"}]
+ const {taskId}=b.submit("me",{...input,checks})
+ const t=b.claim("me",["general"])!
+ const done=[{id:"ok",ok:true,evidence:"e"}]
+ b.finish("me",{requestId:t.requestId,result:"done",summary:"ok",checks:done})
+ assert.equal(b.verdict("me",{taskId,checks:done}).state,"done")
+ assert.equal(b.evaluation.report(Date.now(),"me").rows[0]?.graded??0,0)
+ for(const bad of [{verify:"other"},{checks:[...checks,...checks]},{checks:[]},{checks,verifyCapability:"x"}])
+  assert.throws(()=>b.submit("me",{...input,key:"bad",...bad}))
+})
+test("休んでいる担当が取り直せる時刻に起きる",()=>{
+ const c=clock(),b=new Board(memorySql(),c.now)
+ b.submit("u",input)
+ assert.equal(b.due(),null)
+ const t=b.claim("a",["general"])!
+ assert.equal(b.due(),c.t+300000)
+ b.finish("a",{requestId:t.requestId,result:"failed",summary:"x"})
+ assert.equal(b.due(),c.t+30*60000)
+ assert(!b.available("a",null)); assert(b.available("b",null))
+ c.add(30*60000)
+ assert(b.available("a",null)); assert.equal(b.due(),null)
+})
+test("前の形の表で作業中・待ちの依頼を失わずに引き継ぐ",()=>{
+ const c=clock(),sql=memorySql()
+ sql.exec(`CREATE TABLE task_board (
+   id TEXT PRIMARY KEY, source TEXT, idem TEXT, spec TEXT, capability TEXT, avoid TEXT,
+   state TEXT DEFAULT 'waiting', owner TEXT, rid TEXT, until_ms INTEGER DEFAULT 0,
+   attempts INTEGER DEFAULT 0, tried TEXT DEFAULT '[]', result TEXT, created INTEGER, UNIQUE(source,idem))`)
+ const spec=JSON.stringify({title:"t",body:"b",capability:"gpt",reviewOf:null})
+ sql.exec("INSERT INTO task_board VALUES('task_w','u','1',?,'gpt','','working','gpt','req_1',?,1,'[]',NULL,?)",spec,c.t+60000,c.t)
+ sql.exec("INSERT INTO task_board VALUES('task_q','u','2',?,'gpt','','waiting',NULL,NULL,?,1,'[\"gpt\"]','{\"result\":\"failed\"}',?)",spec,c.t+60000,c.t)
+ const b=new Board(sql,c.now)
+ assert.equal(b.active("gpt")[0]!.requestId,"req_1")
+ assert(b.finish("gpt",{requestId:"req_1",result:"done",summary:"ok"}).accepted)
+ assert.equal(b.status("u","task_w").data!.summary,"ok")
+ assert.equal(b.claim("gpt",["gpt"])!.taskId,"task_q")
 })

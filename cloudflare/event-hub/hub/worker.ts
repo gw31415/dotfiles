@@ -54,9 +54,10 @@ export abstract class HubObjectBase extends DurableObject {
     await this.arm();
   }
 
-  /** 渡す依頼のある socket の受け手につなぐ (つながっていれば新しい依頼を送る)。 */
+  /** 渡す作業のある socket の受け手につなぐ (つながっていれば、新しい作業と取り消しを送る)。 */
   private kickSockets() {
-    for (const name of this.h.socketWanted()) {
+    const alive = [...this.links].filter(([, link]) => link.alive).map(([name]) => name);
+    for (const name of new Set([...alive, ...this.h.socketWanted()])) {
       const p = this.h.principal(name);
       if (!p?.socket) continue;
       let link = this.links.get(name);
