@@ -124,6 +124,7 @@ decisions・ruledOut・next を残す。会話や長いログは置かない。�
 | `tasks_submit` | 出し手 | 登録。同じ key と内容なら同じ taskId を返す。内容が違えば断る |
 | `tasks_status` | 出し手 | 段階・残りの条件・記録・履歴。`waitSeconds` (最長 25) で変わるまで待つ。いつまで待つかは呼ぶ側が決める |
 | `tasks_verdict`・`tasks_answer` | 出し手 | review への判定、asking への答え |
+| `tasks_troubles` | 出し手 | 直近 14 日でうまくいかなかった依頼の記録。受付の自動改善が使う |
 | `tasks_cancel` | 出し手 | 取り消し。常駐の受け手には stop を送る。済んだ外部の操作は戻らない |
 | `tasks_claim`・`tasks_renew`・`tasks_finish` | 担当 | 取得、延長と記録、終わり |
 | `tasks_operation` | 両方 | 上の節 |
@@ -167,6 +168,8 @@ TCP をつなぎ、1 行 1 つの JSON でやり取りする (`hub/socket.ts` �
 確かめ漏れや段階の不具合が実際に起きたら、`test/cases.json` にその場面を 1 件足してから直す。場面は「誰が何をしたか」と
 「どこに着くべきか」だけで書き、途中の呼び方は決めない。どんな順でも守ること (確かめずに終わらない、自分で確かめない、
 上限を越えない) は、乱数で動かす `test/invariants.test.ts` が見る。段階・上限を変えるときは、全部の場面で前より良くなるかを見る。
+
+受付の決まりのせいで繰り返す失敗は、週 1 回 `../../oci/harness-release` が自分で直し、確かめてから main に入れる。
 
 ### 取得の追跡
 
