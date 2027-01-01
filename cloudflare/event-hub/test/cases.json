@@ -764,5 +764,43 @@
       { "as": "a", "claim": ["general"], "expect": { "stage": "work" } },
       { "as": "a", "finish": { "result": "done", "checks": [{ "id": "zzz", "ok": true, "evidence": "e" }] }, "throws": "unknown check: zzz \\(known: facts\\)" }
     ]
+  },
+  {
+    "name": "調べた担当は確かめられて、作った担当は確かめられない",
+    "seen": "調べる担当と作る担当が別の場面が無かったので、調べた担当まで確かめから外れても分からなかった",
+    "task": { "template": "investigate", "checks": [{ "id": "ok", "text": "t" }], "verify": "other" },
+    "steps": [
+      { "as": "a", "claim": ["general"], "expect": { "kind": "investigate" } },
+      { "as": "a", "finish": { "result": "done", "findings": "f" }, "expect": { "stage": "work", "state": "waiting" } },
+      { "as": "b", "claim": ["general"], "expect": { "kind": "work" } },
+      { "as": "b", "finish": { "result": "done", "checks": [{ "id": "ok", "ok": true, "evidence": "e" }] }, "expect": { "stage": "verify", "state": "waiting" } },
+      { "as": "b", "claim": ["general"], "expect": null },
+      { "as": "a", "claim": ["general"], "expect": { "kind": "verify" } },
+      { "as": "a", "finish": { "result": "done", "checks": [{ "id": "ok", "ok": true, "evidence": "e" }] }, "expect": { "accepted": true, "state": "done" } }
+    ]
+  },
+  {
+    "name": "capabilities に文字列以外が混ざった取得は、general を含んでいても断られる",
+    "seen": "個数の上限の場面はあったが、文字列以外が混ざった取得は無かったので、中身の確認が外れても分からなかった",
+    "task": {},
+    "steps": [
+      { "as": "a", "claim": ["general", 123], "throws": "invalid capabilities" },
+      { "as": "a", "claim": ["general"], "expect": { "stage": "work" } },
+      { "as": "a", "finish": { "result": "done" }, "expect": { "accepted": true, "state": "done" } }
+    ]
+  },
+  {
+    "name": "利用上限で resetAt が無い失敗は、30 分は同じ担当に渡さない",
+    "seen": "resetAt のある利用上限の場面はあったが、無いときは 30 分休むので、戻る時刻の確認が外れても分からなかった",
+    "task": {},
+    "steps": [
+      { "as": "a", "claim": ["general"], "expect": {} },
+      { "as": "a", "finish": { "result": "failed", "reason": "limit" }, "expect": { "state": "waiting" } },
+      { "wait": 29 },
+      { "as": "a", "claim": ["general"], "expect": null },
+      { "wait": 2 },
+      { "as": "a", "claim": ["general"], "expect": {} },
+      { "as": "a", "finish": { "result": "done" }, "expect": { "accepted": true, "state": "done" } }
+    ]
   }
 ]
