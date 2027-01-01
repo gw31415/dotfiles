@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	manifestFixture = `{"name":"dotfiles","plugins":[{"name":"dev","source":"./claude/plugins/dev"},{"name":"mekiki","source":{"source":"github","repo":"example/mekiki"}}]}`
+	manifestFixture = `{"name":"dotfiles","plugins":[{"name":"dev","source":"./claude/plugins/dev"},{"name":"mekiki","source":{"source":"github","repo":"example/mekiki"}},{"name":"one","source":{"source":"git-subdir","url":"https://github.com/example/many.git","path":"skills/one"}}]}`
 	skillDir        = "claude/plugins/dev/skills/fixture"
 	skillPath       = skillDir + "/SKILL.md"
 	skillFixture    = "---\nname: fixture\ndescription: Reliable fixture\n---\n[reference](reference.md)\n"
@@ -88,7 +88,7 @@ func absent(t *testing.T, path string) {
 
 func TestCatalogueIsOfflineAndProjectionExplicit(t *testing.T) {
 	f := newFixture(t, true)
-	want := "offline: remote versions and client refresh unknown\nexternal mekiki\ndev:fixture " + skillDir + "\nskills:check: 1 local skills\n"
+	want := "offline: remote versions and client refresh unknown\nexternal mekiki\nexternal one\ndev:fixture " + skillDir + "\nskills:check: 1 local skills\n"
 	if got := f.cli(true); got != want {
 		t.Fatalf("catalogue = %q", got)
 	}

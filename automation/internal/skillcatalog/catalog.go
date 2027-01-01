@@ -246,8 +246,16 @@ func (c checkout) catalogue() ([]plugin, []skill, error) {
 		p := plugin{name: entry.Name}
 		var local string
 		if err := json.Unmarshal(entry.Source, &local); err != nil {
-			var ext struct{ Source, Repo string }
-			if err := json.Unmarshal(entry.Source, &ext); err != nil || ext.Source != "github" || !repoName.MatchString(ext.Repo) || strings.HasSuffix(ext.Repo, "/.") || strings.HasSuffix(ext.Repo, "/..") {
+			var ext struct{ Source, Repo, URL, Path string }
+			if err := json.Unmarshal(entry.Source, &ext); err != nil {
+				return nil, nil, fmt.Errorf("invalid external plugin: %s", entry.Name)
+			}
+			repo := ext.Repo
+			if ext.Source == "git-subdir" {
+				repo = strings.TrimSuffix(strings.TrimPrefix(ext.URL, "https://github.com/"), ".git")
+			}
+			known := ext.Source == "github" || ext.Source == "git-subdir" && strings.HasPrefix(ext.URL, "https://github.com/") && ext.Path != "." && filepath.IsLocal(ext.Path)
+			if !known || !repoName.MatchString(repo) || strings.HasSuffix(repo, "/.") || strings.HasSuffix(repo, "/..") {
 				return nil, nil, fmt.Errorf("invalid external plugin: %s", entry.Name)
 			}
 			plugins = append(plugins, p)
