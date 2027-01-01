@@ -737,5 +737,32 @@
       { "as": "a", "claim": ["general", "c01", "c02", "c03", "c04", "c05", "c06", "c07", "c08", "c09", "c10", "c11", "c12", "c13", "c14", "c15", "c16", "c17", "c18", "c19", "c20", "c21", "c22", "c23", "c24", "c25", "c26", "c27", "c28", "c29", "c30", "c31"], "expect": { "stage": "work" } },
       { "as": "a", "finish": { "result": "done" }, "expect": { "accepted": true, "state": "done" } }
     ]
+  },
+  {
+    "name": "依頼の skills が担当に渡る",
+    "seen": "skills を書いた依頼を取る場面が無かった",
+    "task": { "skills": ["graph-work"] },
+    "steps": [
+      { "as": "a", "claim": ["general"], "expect": { "skills": ["graph-work"] } },
+      { "as": "a", "finish": { "result": "done" }, "expect": { "accepted": true, "state": "done" } }
+    ]
+  },
+  {
+    "name": "依頼の tools が担当に渡る",
+    "seen": "tools を書いた依頼を取る場面が無かった",
+    "task": { "tools": ["git"] },
+    "steps": [
+      { "as": "a", "claim": ["general"], "expect": { "tools": ["git"] } },
+      { "as": "a", "finish": { "result": "done" }, "expect": { "accepted": true, "state": "done" } }
+    ]
+  },
+  {
+    "name": "知らない条件 id の誤りに既知の一覧が出る",
+    "seen": "知らない id を送る場面はあったが誤り文の既知の一覧まで見ていなかった",
+    "task": { "checks": [{ "id": "facts", "text": "f" }] },
+    "steps": [
+      { "as": "a", "claim": ["general"], "expect": { "stage": "work" } },
+      { "as": "a", "finish": { "result": "done", "checks": [{ "id": "zzz", "ok": true, "evidence": "e" }] }, "throws": "unknown check: zzz \\(known: facts\\)" }
+    ]
   }
 ]
