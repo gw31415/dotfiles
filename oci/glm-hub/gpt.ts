@@ -11,7 +11,8 @@ import { caches, hidden, permissions } from "./sandbox.ts";
 import { guidance } from "./tools.ts";
 import type { Model } from "./work.ts";
 
-const TOOLS = ["amas_read", "amas_search", "open_repository", "recent_repositories", "mcp_usage_watch", "save_progress"];
+/** Codex に承認なしで使わせる受け手の道具 (tools.ts の全部)。 */
+export const TOOLS = ["amas_read", "amas_search", "open_repository", "recent_repositories", "mcp_usage_watch", "harness_review", "save_progress"];
 const RULES = "作業は専用フォルダ内のみ。秘密を扱わない。ネットワークは、依存をロックファイルのとおりに入れることと、公開の資料を読むことにだけ使う。コードやデータを外へ送らない。結果と未確認事項を簡潔に報告する。";
 
 const TEMP = path.join(tmpdir(), "gpt-hub-");

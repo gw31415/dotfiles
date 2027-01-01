@@ -1,3 +1,5 @@
+import { TOOLS } from "./gpt.ts";
+import { toolsFor } from "./tools.ts";
 import { afterEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -413,4 +415,10 @@ test("週次の対象スキルだけを検査後に main へ反映する", async
       assert.equal(git("--git-dir=target.git", "rev-parse", "main"), i === 2 ? r.artifacts![0]!.commit : git("rev-parse", "main"));
     }
   } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test("GPT に渡す道具は、どれも承認待ちで止まらない", async () => {
+  const any = async () => null;
+  const names = toolsFor({ open: async () => "", save: any, recent: any, watch: any, review: any }).map((t) => t.name);
+  assert.deepEqual([...TOOLS].sort(), names.sort());
 });
