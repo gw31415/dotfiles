@@ -48,6 +48,12 @@ export const progressProperties: Record<string, JsonSchema> = {
 
 const append = (old: string[], add: unknown) => [...new Set([...old, ...((add as string[] | undefined) ?? [])])].slice(-20);
 
+/** 再提出のたびに判定はやり直し、以前の不備は再発を防ぐために残す。 */
+export function resetVerification(p: Progress): Progress {
+  const issues = Object.entries(p.verified).filter(([, e]) => !e.ok).map(([id, e]) => `${id}: ${e.evidence}`.slice(0, 300));
+  return { ...p, verified: {}, ruledOut: append(p.ruledOut, issues) };
+}
+
 /** 形は検査済みの入力を重ねる。依頼に無い条件の id は断る。 */
 export function merge(p: Progress, args: Record<string, unknown>, checks: Check[], side: "claimed" | "verified", by: string, at: number): Progress {
   const given = (args.checks as { id: string; ok: boolean; evidence: string }[] | undefined) ?? [];

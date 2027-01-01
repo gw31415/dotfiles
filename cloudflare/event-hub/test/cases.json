@@ -309,5 +309,20 @@
       { "answer": "それで", "acceptFlow": true, "expect": { "state": "working", "stage": "both", "findings": "候補は 2 つ" } },
       { "as": "a", "claim": ["general"], "expect": { "stage": "x", "progress": { "findings": "候補は 2 つ" } } }
     ]
+  },
+  {
+    "name": "別の条件で再び差し戻された担当に、前に直した不備も伝わる",
+    "seen": "別の箇所を直したときに初回の不備が再発した",
+    "task": { "checks": [{ "id": "title", "text": "表題がある" }, { "id": "count", "text": "件数が合う" }] },
+    "steps": [
+      { "as": "a", "claim": ["general"], "expect": { "stage": "work" } },
+      { "as": "a", "finish": { "result": "done", "ruledOut": ["入力に重複なし"], "checks": [{ "id": "title", "ok": true, "evidence": "通常時に表示" }, { "id": "count", "ok": true, "evidence": "一覧と一致" }] }, "expect": { "state": "review" } },
+      { "verdict": { "checks": [{ "id": "title", "ok": false, "evidence": "空のときに表題が消える" }, { "id": "count", "ok": true, "evidence": "空ならゼロ" }] }, "expect": { "stage": "work" } },
+      { "as": "b", "claim": ["general"], "expect": { "progress": { "verified": { "title": { "ok": false } } } } },
+      { "as": "b", "finish": { "result": "done", "checks": [{ "id": "title", "ok": true, "evidence": "空でも表示" }] }, "expect": { "state": "review" } },
+      { "status": { "state": "review", "remaining": ["title", "count"] } },
+      { "verdict": { "checks": [{ "id": "title", "ok": true, "evidence": "常に表示" }, { "id": "count", "ok": false, "evidence": "表題も数えている" }] }, "expect": { "stage": "work" } },
+      { "as": "c", "claim": ["general"], "expect": { "progress": { "verified": { "count": { "ok": false, "evidence": "表題も数えている" } }, "ruledOut": ["入力に重複なし", "title: 空のときに表題が消える"] } } }
+    ]
   }
 ]

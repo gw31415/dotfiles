@@ -6,7 +6,7 @@ import { Evaluation } from "./evaluation.ts";
 import { DEFAULT_MINUTES, DEFAULT_REPAIRS, LEASE_MS, MAX_ATTEMPTS, MAX_CLAIMS, REST_MS } from "./caps.ts";
 import { check, covers, goesBack, next, parse, RETRY, stageOf, template, type Flow, type Plan, type Stage } from "./flow.ts";
 import { judge } from "./judge.ts";
-import { CHECK_ID, empty, merge, missing, passed, progressProperties, type BranchResult, type Check, type Progress } from "./progress.ts";
+import { CHECK_ID, empty, merge, missing, passed, progressProperties, resetVerification, type BranchResult, type Check, type Progress } from "./progress.ts";
 import { validate } from "./schema.ts";
 import { randomHex } from "./webhook.ts";
 import type { SqlLike } from "./context.ts";
@@ -463,7 +463,7 @@ export class Board {
       progress = { ...progress, claimed };
     }
     const makes = stage.kind === "work" && !retry;
-    if (makes) progress = { ...progress, verified: {} }; // 作り直した物は、もう一度確かめる
+    if (makes) progress = resetVerification(progress);
     const past: Past = {
       stage: row.stage, agent: by.agent, outcome, ...(clip(by.summary, 600) ? { summary: clip(by.summary, 600)! } : {}),
       seconds: by.seconds ?? Math.round(spent / 1000), at: new Date(now).toISOString(),
