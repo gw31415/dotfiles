@@ -19,7 +19,7 @@ const STAGE = {
     "段階: 調査だけ。ファイルを変更しない (変更は捨てられる)。",
     "実物を動かして原因・変える場所・確かめ方を突き止め、save_progress の findings に、次の担当がそれだけで作業を始められるように書く。",
   ],
-  work: ["段階: 作業。変更は受け手が専用の枝にコミットする。git は参照だけにし、commit・push・デプロイはしない。"],
+  work: ["段階: 作業。変更は受け手が専用の枝にコミットする。git は参照だけにし、commit・push・デプロイはしない。一時ファイルは $TMPDIR に置き、作業フォルダに残さない。"],
   verify: [
     "段階: 確認。ほかの担当の成果物を確かめる。ファイルを変更しない (変更は捨てられる)。",
     "作業した担当の証拠 (progress の claimed) を写さず、条件ごとに自分で動かすか開いて確かめ、save_progress の checks に ok と evidence を書く。違ったものは ok: false にし、evidence に再現のしかたと実際の結果を書く。",
@@ -51,7 +51,7 @@ async function settle(t: Task, places: Place[], done: boolean, publish: (p: Plac
   for (const p of places) {
     if (!p.branch) { await discard(p).catch(() => lines.push(`[受け手の記録] ${p.dir} を片付けられなかった`)); continue; }
     try {
-      await commit(p, done ? t.title : `途中: ${t.title}`);
+      await commit(p, t.title, done);
       const sha = done ? await publish(p) : null;
       const m = await measure(p);
       changes.push(sha ? { ...m, commits: m.commits || 1, commit: sha } : m);

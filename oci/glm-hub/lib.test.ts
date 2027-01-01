@@ -315,7 +315,8 @@ test("a stopped attempt keeps its edits and notes, and the next one continues fr
     await assert.rejects(save({ checks: [{ id: "other", ok: true, evidence: "x" }] }), /無い条件/);
     return { text: "ok" };
   }), never);
-  assert.equal(r.commits, 2);
+  assert.equal(r.commits, 1); // 途中のコミットは、終わったら 1 つにまとめる
+  assert.equal(sh(path.join(x.cfg.repos, "o/a"), "log", "-1", "--format=%s", r.branch!), "t");
   assert.match(brief(again), /README を書く/);
 
   // 別の受け手は枝を持たないので、記録にあるコミットから自分の枝を切る。

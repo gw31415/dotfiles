@@ -56,12 +56,21 @@ export async function prepare(cfg: Config, t: Task, repo: string): Promise<Place
   return { repo, dir, repoDir, branch };
 }
 
-/** 残った変更を専用の枝にコミットする。途中のものは題でそう分かるようにする。 */
-export async function commit(p: Place, title: string) {
+const WIP = "途中: ";
+/** 残った変更を専用の枝にコミットする。途中のものは題で分かるようにし、終わったときに 1 つにまとめる (途中で紛れた物を履歴に残さない)。 */
+export async function commit(p: Place, title: string, done: boolean) {
   if (await git(p.dir, "branch", "--show-current") !== p.branch) throw new Error("branch changed");
+  if (done) {
+    let first = "";
+    for (const line of (await git(p.dir, "log", "--first-parent", "--format=%H %s", "origin/HEAD..HEAD")).split("\n")) {
+      if (line.slice(41, 41 + WIP.length) !== WIP) break;
+      first = line.slice(0, 40);
+    }
+    if (first) await git(p.dir, "reset", "--quiet", "--soft", first + "^");
+  }
   if (!await git(p.dir, "status", "--porcelain")) return;
   await git(p.dir, "add", "-A");
-  await git(p.dir, "commit", "-m", title);
+  await git(p.dir, "commit", "--quiet", "-m", (done ? "" : WIP) + title);
 }
 
 /** 実際の変更を数え、作業フォルダを片付ける。数は git から取り、モデルの言い分は使わない。 */
