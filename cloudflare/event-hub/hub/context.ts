@@ -77,7 +77,8 @@ export class HubContext {
     for (const t of config.eventTypes) { assertSchema(t.inputSchema, `${t.name}.input`); assertSchema(t.payloadSchema, `${t.name}.payload`); }
     validateSchedules(config, this.principals);
     this.init();
-    this.board = new Board(sql, this.now, notice, () => this.notify(), new Set(config.principals.filter((p) => p.tasks).map((p) => p.name)));
+    // 受け手 1 つだけが取りに来る capability (socket の受け手の名前)。確認を本人に回す依頼を、登録で断るのに使う。
+    this.board = new Board(sql, this.now, notice, () => this.notify(), new Set(config.principals.filter((p) => p.socket).map((p) => p.name)));
   }
 
   /** 何かが変わるのを待っている呼び出し (tasks_status の waitSeconds)。 */

@@ -59,3 +59,11 @@ test("未担当の合図に作業内容を含めず、同じキーの再送で�
  hub.board.expire()
  assert.equal(notices().length,2)
 })
+
+test("GPT だけ・GLM だけが取る依頼を、同じ担当に確かめさせる形は登録で断る", () => {
+  const { board } = new Hub(memorySql(), config, { transport: fakeReceiver().transport, now: () => Date.UTC(2027, 0, 1) });
+  const ask = (capability: string, verifyCapability?: string) => board.submit("portal", { key: capability + verifyCapability, title: "t", body: "b", capability,
+    checks: [{ id: "ok", text: "t" }], verify: "other", ...(verifyCapability ? { verifyCapability } : {}) });
+  for (const c of ["gpt", "glm"]) assert.throws(() => ask(c), /自分の成果を確かめる形/);
+  for (const [c, v] of [["gpt", "glm"], ["gpt", "oci-git"], ["oci-git", "oci-git"]] as const) assert.equal(ask(c, v).state, "waiting");
+});
