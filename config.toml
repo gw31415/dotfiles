@@ -252,7 +252,7 @@ build() ( # <名前> <ディレクトリ> <CGO_ENABLED> <go build の引数...>
   trap 'rm -rf "$tmp"' EXIT
   # go build の作業場所も $tmp に置く (OCI の /tmp は tmpfs で利用者ごとの容量制限がある)
   (cd "$dir" && GOTMPDIR=$tmp CGO_ENABLED=$cgo go build -trimpath -o "$tmp/$name" "$@") || return 1
-  if [ "$name" = neoskkd ]; then
+  if [ "$name" = neoskkd ] || [ "$name" = skk-feedback ]; then
     with_neoskkd_lock install_service
   else
     install_service
@@ -262,16 +262,18 @@ install_service() {
   if [ -x "$dest/$name" ] && cmp -s "$tmp/$name" "$dest/$name"; then
     echo "$dest/$name は変わらない"
   else
-    if [ "$name" = neoskkd ]; then mark_neoskkd_restart || return 1; fi
+    if [ "$name" = neoskkd ] || [ "$name" = skk-feedback ]; then mark_neoskkd_restart || return 1; fi
     mv -f "$tmp/$name" "$dest/$name" || return 1
     echo "built $dest/$name"
   fi
-  start_service "$name"
+  # 補正は neoskkd の常駐タスクで一緒に起こす。
+  if [ "$name" != skk-feedback ]; then start_service "$name"; fi
 }
 if [ "$platform" = Linux ]; then
   build tailnet-relay config/tailnet-relay 0 . || failed="$failed tailnet-relay"
 fi
 build_neoskkd() (
+  build skk-feedback config/goda-skk 0 ./cmd/skk-feedback || return 1
   case "$platform/$(uname -m)" in
     Darwin/arm64|Linux/aarch64)
       base="$dest/llama-b13005-zenz32"
@@ -419,7 +421,7 @@ get shuntelligence-open-S9.bin 38bb28a57010e73b3f45db02c40fe0527c091139f89f083d0
 [ -x "$bin" ] || { echo "$bin が無い。mise run services:build で作る" >&2; exit 1; }
 # goda.vim は client (neoskkdict) を go.mod の版ですぐ作り直すが、サーバーは services:build でしか変わらない。
 [ go.mod -nt "$bin" ] && echo "warning: config/goda-skk/go.mod が $bin より新しい。mise run services:build で揃える" >&2
-set -- --socket "$state/neoskkd.sock" --state "$state" \
+set -- --state "$state" \
   --model "$models/shuntelligence-open-S9.bin" \
   --dict "$HOME/.skk/SKK-JISYO.myhugejisyo.utf8" \
   --take-user-dict "goda=$handoff/user-jisyo.utf8"
@@ -443,8 +445,14 @@ if [ -n "${NEOSKKD_SYNC_LISTEN:-}" ]; then
   if [ -n "$ip" ]; then set -- "$@" --sync-listen "$ip:1179"; else echo "tailnet の IP が無いので同期を受けない" >&2; fi
 fi
 [ -z "${NEOSKKD_SYNC_PEER:-}" ] || set -- "$@" --sync-peer "$NEOSKKD_SYNC_PEER"
-exec "$bin" "$@"
+feedback="$HOME/.local/libexec/dotfiles/skk-feedback"
+if [ -x "$feedback" ]; then exec "$feedback" run "$bin" "$@"; fi
+exec "$bin" --socket "$state/neoskkd.sock" "$@"
 '''
+
+[tasks.skk-feedback]
+description = "選び直しの集計・一覧・再評価・一時停止・消去"
+run = 'exec "$HOME/.local/libexec/dotfiles/skk-feedback" "$@"'
 
 # Tunnel rex-oci (Cloudflare から tailnet の中へ届くトンネル)。Mac と OCI のどちらのレプリカからでも届く。
 # 今の用途は秘密の控えの取り出し (cloudflare/machine-secrets の Worker)。claude.ai からの入口は tailnet-relay (config.oci.toml)。
