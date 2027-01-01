@@ -135,6 +135,8 @@ MOS_NO_UPDATE_CHECK = "1"
 "brew:gettext" = "latest"
 "brew:gnupg" = "latest"
 "brew:libgpg-error" = "latest"
+# docker のログイン情報をキーチェーンから読む。無いと credsStore を見た docker がイメージを取れない。
+"brew:docker-credential-helper" = "latest"
 "brew:mas" = "latest"
 "brew:pinentry-mac" = "latest"
 # vhs (config.toml) が使う。aqua の ttyd は macOS 版が無い。
@@ -213,6 +215,8 @@ login_shell = "/opt/homebrew/bin/fish"
 run = [
     "mise exec -- mise bootstrap packages apply --manager mas",
     "brew list --cask gw31415/tap/amacskk >/dev/null 2>&1 || brew install --cask gw31415/tap/amacskk",
+    # Dockless は docker がつないだときだけ launchd が起こす。docker の向き先もそこにする。
+    "dockless service install && { docker context inspect dockless >/dev/null 2>&1 || docker context create dockless --docker host=unix://$HOME/.dockless/docker.sock; } && docker context use dockless",
     # HAL ドライバーの所有権設定には brew が必要。導入・更新時に Core Audio が再起動する。
     '''
   old_hal=/Library/Audio/Plug-Ins/HAL/AudioRouter.driver
