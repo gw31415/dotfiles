@@ -424,6 +424,11 @@ description = "Review MCP usage and improvement candidates"
 dir = "{{ env.HOME }}/.config/mise"
 run = "node oci/mcp-usage/usage.mjs review"
 
+[tasks."harness:openai-key"]
+description = "受付の自律ループが使う OpenAI の API キーを置く (手で入れる)"
+raw = true
+run = "python3 {{ env.HOME }}/.config/mise/oci/glm-hub/set-openai-key.py"
+
 [tasks."harness:status"]
 description = "Show what the Event Hub's self-improvement did lately"
 run = "{{ env.HOME }}/.config/mise/oci/harness-release/run status"
