@@ -59,8 +59,9 @@ data は種類ごとの payloadSchema に合うものだけを受け付け、自
 | 用件 | 書き方 |
 | --- | --- |
 | 直す所が分かっている小さな作業、文章 | そのまま: 作る → 確かめる → 完了 |
-| 原因や方法の分からない不具合 | `investigate: true`: 調べる → 作る → 確かめる |
+| 原因や方法の分からない不具合 | `template: "investigate"`: 調べる → 作る → 確かめる |
 | 見方が分かれる調査、比べて選ぶもの | `template: "compare"`: GPT と GLM が別々に調べる → 1 人が突き合わせる → 仕上げる → 確かめる |
+| どんな見方が要るかも分からない難しいもの | `template: "team"`: 要る専門家 2〜4 人をその場で決める → 知らせ合いながら調べる → 突き合わせる (足りなければ呼び足す) → 仕上げる → 確かめる |
 | 感想、1 問 1 答 | checks を付けない: 1 回で完了 |
 
 確かめるのは `verify` で選ぶ: 出し手 (`submitter`、既定)・別の担当 (`other`)・なし (`none`)。
@@ -76,8 +77,11 @@ data は種類ごとの payloadSchema に合うものだけを受け付け、自
 | `review` | 出し手が `tasks_verdict` で確かめる | `passed`・`wrong` |
 | `parallel` | 枝を同時に調べさせる。枝は調べるだけで、互いの結果は見えない | `ready` (必ず `merge` へ) |
 | `merge` | 担当 1 人が、全部の枝の結果を突き合わせる | `ready` |
+| `recruit` | 担当 1 人が、要る専門家 (`experts`: id・role・do) を決める | `ready` (必ず、branches を書かない `parallel` へ) |
 
-- investigate・work・merge には、自分で決めた結果 (`conflict` など) と行き先を足せる。`asking` に行くと出し手に聞く。
+- `recruit` の次の `parallel` では、決めた専門家が枝になる。書いてある枝と違い、仲間の途中の記録 (`team`) が見え、`notes` で知らせ合える。
+  専門家を呼び直すのは「前の段階に戻る」1 回に数える。
+- investigate・work・merge・recruit には、自分で決めた結果 (`conflict` など) と行き先を足せる。`asking` に行くと出し手に聞く。
 - `wrong:<条件>` は、違ったのがその条件だけのときの行き先。`stuck` は、段階の中で回数を使い切ったときの逃げ道 (無ければ failed)。
 - 枝の `optional` は、失敗しても合流を待たせない。要る枝が終われなければ、残りの枝を止める。
 - handoff・failed・timeout・interrupted・limited・expired は書かない。いつも同じ段階の次の担当に渡る。
@@ -128,16 +132,18 @@ decisions・ruledOut・next を残す。会話や長いログは置かない。�
 | `tasks_cancel` | 出し手 | 取り消し。常駐の受け手には stop を送る。済んだ外部の操作は戻らない |
 | `tasks_claim`・`tasks_renew`・`tasks_finish` | 担当 | 取得、延長と記録、終わり |
 | `tasks_operation` | 両方 | 上の節 |
+| `graph_read`・`graph_edit` | 出し手 | 下の「自律グラフ」 |
 
 - 担当の身元は認証された入口の単位。同じ入口を共有する複数のクライアントは同じ担当として扱う。capabilities の申告は権限ではない。
+- `spare` は急がない仕事。受け手の枠が余っているときだけ取られるので、待っている人のいる用件には使わない。
 - `capability` は担当を絞る: `gpt`・`glm` はその受け手だけ、`oci-git` は OCI の Git で作業できるもの、既定は `general`。
   `capability` が `gpt` で `verify` が `other` なら、`verifyCapability` に別の担当が持つもの (`oci-git` など) を必ず書く。
 - dots などの webhook の受け手は `tasks.available` を購読する。取れるものがある合図だけで、本文は載らない。取得は必ず `tasks_claim`。
 - 依頼は 14 日 (`retentionDays`) で消える。
 
-### OCI の受け手 (GPT・GLM)
+### OCI の受け手 (GPT・GLM・OpenAI の API)
 
-`dev.mise.gpt-hub` (codex exec、127.0.0.1:8831) と `dev.mise.glm-hub` (pi と Z.AI、127.0.0.1:8830)。コードは oci/glm-hub。
+`dev.mise.gpt-hub` (codex exec、127.0.0.1:8831)、`dev.mise.glm-hub` (pi と Z.AI、127.0.0.1:8830)、`dev.mise.openai-hub` (pi と OpenAI の API、127.0.0.1:8832)。コードは oci/glm-hub。
 受け手は入口を持たない (Ama、12/16)。ハブが作業のあるあいだだけ、Tunnel `tailnet-relay` への Workers VPC の束縛 `OCI_TUNNEL` で
 TCP をつなぎ、1 行 1 つの JSON でやり取りする (`hub/socket.ts` の先頭)。切れたら 2 秒・10 秒・30 秒・60 秒と間を置いてつなぎ直す。
 作業があるのに 10 分つながらなければ警報 `socket.down:<受け手>`。つながり具合は `events_status` の `sockets`。
@@ -169,7 +175,7 @@ TCP をつなぎ、1 行 1 つの JSON でやり取りする (`hub/socket.ts` �
 「どこに着くべきか」だけで書き、途中の呼び方は決めない。どんな順でも守ること (確かめずに終わらない、自分で確かめない、
 上限を越えない) は、乱数で動かす `test/invariants.test.ts` が見る。段階・上限を変えるときは、全部の場面で前より良くなるかを見る。
 
-受付の決まりのせいで起きる失敗は、新しい失敗があった日に `../../oci/harness-release` が自分で直し、確かめてから main に入れる。
+受付の決まりのせいで起きる失敗は、下の自律グラフが自分で直し、`../../oci/harness-release` が確かめてから main に入れる。
 
 ### 取得の追跡
 
@@ -177,6 +183,43 @@ TCP をつなぎ、1 行 1 つの JSON でやり取りする (`hub/socket.ts` �
 `taskTrace` では空振り (outcome: empty) を同じ主体の最後の 1 件だけ数えて直近 40 件に収める。取りに来て空だったことは、その行の時刻で分かる。
 taskCursor は取得した仕事の通知、triggerCursor は呼び出し元が申告した起動通知で別物。runId は呼び出し元の UUID で、未提供は null。
 triggerDelivered は取得の時点で配信の成功記録があったかだけを示す。最新の通知から取得の成功を推定しない。
+
+## 自律グラフ
+
+頼まれるのを待たず、自分で仕事を決めて進める (Ama、2027-01-02)。元になる記録はグラフ 1 つで、指示文は持たない。Ama はときどき一言を足す。
+
+- **グラフ**は、どの担当を用意し、それぞれが次に何を渡すかを決める。点と線は `hub/graph.ts`、はじめの点と上限は `src/config.ts` の `graph`。
+- **ループ**は、仕事が終わるまで 1 つの担当を動かし続けること。点 1 つと自分に戻る線にあたり、点の中で回る。回すのは受け手のプログラム
+  (`../../oci/glm-hub/work.ts`) で、合格の条件がそろうまで同じ場所と記録で続け、何も進まない回・回数 (`loop.turns`、既定 6)・時間で止める。
+- 前の点への差し戻しは、渡し先が前の点というだけの普通の線。ループとは呼ばない。
+
+点 (`kind`) は、`goal` 続ける目標、`signal` 気づき、`work` 仕事、`lesson` 学び、`steer` Ama の一言。`work` は自分に要るコンテキストだけを持つ:
+
+| 持つもの | 意味 |
+| --- | --- |
+| `skills` | 読むスキルの名前。受け手が動かすときに本文を読む (写しは持たない)。`../../oci/glm-hub/skills` のものと、dotfiles の `<plugin>:<skill>` |
+| `checks` | 合格の条件。点の中のループの終わり |
+| `tools` | ふだんは渡さない道具。設定の点だけ |
+| `loop` | 続け方 (回数・分数)。省ける |
+| `template` | 点の中を段階に分ける形 (上の「流れ」)。省くと、作る → 別の担当が確かめる |
+| `every` | 何度も進める点の間 |
+| `program` | 担当の要らない点。書いた名前のプログラムが進める (`probe` 弱い所探し、`release` 確かめて main に入れる) |
+
+線は 3 つ。`after` は前の点から受け取る物で、`pass` にその形を必ず書く。前の担当には渡す物として、次の担当には受け取った物として本文に入る。
+`for` は何のため。`again` は、変わったらもう一度進める `every` の点 (直したら測り直す、など)。
+
+歩くのは担当ではなくプログラム (`hub/walker.ts`)。進められる点を重い順に選び、線の先から要る物 (前の点の結果、近くの学び、次に渡す物) を集めて依頼にし、
+受付に出し、終わり方を点に返す。受け手は GPT・GLM・OpenAI の API のどれでもよく、同時にいくつでも取れる (取り合いは受付が防ぐ)。
+型どおりの判断はモデルを呼ばずに決める: 合流待ち、同時に進める数と 1 日の数、同じ仕事の重なり、同じ形での出し直し、
+上限で止まった仕事を「調べてから直す」形に 1 度だけ移すこと、何も出ない点の間を倍に空けること。
+
+次に何をするかを決めるのも普通の点 (`think`)。担当は近くを読んで点と線の案を出し、ハブが検査してから入れる。担当が変えられないもの:
+目標と一言、設定の点、上限、合否の判定、受付の直しの条件。数の上限は `parallel`・`perDay`。出す依頼の capability は `spare` で、受け手は枠が余っているときだけ取る。
+
+Ama の一言は `graph_edit` で `steer` の点に足すか、点の重さや線を直す。すぐに考え直しが始まる。Ama が決めるもの (聞いていることと、できあがってまだ取り込んでいない枝) は
+`graph_read` の `forOwner`。全部を止めるのは `graph_edit {paused: true}`。
+
+今も指示文が残るのは、決まった時刻の依頼 (`src/config.ts` の `schedules`) と、人が頼む 1 回の依頼の本文。どちらも用件そのもので、進め方はスキルの側にある。
 
 ## 届け方
 
@@ -198,7 +241,6 @@ Claude の定期タスクや OCI のタイマーは要らない。足す・変�
 - `at` は "HH:MM"、`weekdays` は曜日 (0 が日曜、無ければ毎日)、`activeFrom`・`activeUntil` は出す期間。
 - `task` は tasks_submit と同じ title・body (4000 文字まで)・capability・category。checks なども付けられる。取る受け手は capability で決まる。
 - 1 日 1 回だけ出す。ハブが止まっていて遅れたときは 1 時間以内なら出し、それより遅れた回は飛ばす。
-- `when: "new-troubles"` を付けると、前に出した後に新しい失敗があった日だけ出す。見るのはハブだけで、無い日はモデルを使わない。
 - 前の回がまだ進んでいれば (次の段階の担当待ちも) 今回は出さない。前の回を誰も取っていなければ、取り消して今回の分に替える。
 - 次の時刻と最後に出した taskId は events_status の `schedules` で読み、結果は `source` の入口から tasks_status で読む。
 - この repo は public なので、非公開の repo の名前や Doc の URL は書かず、受け手の側のファイルに置いて場所だけを書く。

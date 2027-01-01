@@ -8,8 +8,8 @@ import { clock, memorySql } from "./helpers.ts";
 const checks = [{ id: "a", text: "a" }, { id: "b", text: "b" }];
 const on = (next: Record<string, string>) => Object.entries(next).map(([k, to]) => ({ on: k, to }));
 const PLANS: Record<string, unknown>[] = [
-  { checks }, { checks, verify: "other" }, { checks, verify: "other", investigate: true, maxRepairs: 0 }, { checks, verify: "other", maxRepairs: 5, minutes: 1440 },
-  { checks, template: "compare", verify: "other", minutes: 60 }, { template: "compare" },
+  { checks }, { checks, verify: "other" }, { checks, verify: "other", template: "investigate", maxRepairs: 0 }, { checks, verify: "other", maxRepairs: 5, minutes: 1440 },
+  { checks, template: "compare", verify: "other", minutes: 60 }, { template: "compare" }, { checks, template: "team", verify: "other" },
   { checks, maxRepairs: 3, flow: { start: "look", stages: [
     { id: "look", kind: "parallel", branches: [{ id: "x" }, { id: "y" }, { id: "z", optional: true }], next: on({ ready: "join" }) },
     { id: "join", kind: "merge", next: on({ ready: "one", conflict: "look" }) },
@@ -33,7 +33,7 @@ function play(seed: number, plan: Record<string, unknown>, honest: number, care:
   const made = new Map<string, string>(); // 作る段階 → 最後に作った担当
   let seen = new Map<string, string>(); // 最後に作ってから、良いと確かめた条件 → 確かめた担当。受付の記録ではなく、渡した証拠から数える
   const saw = (given: { id: string; ok: boolean }[], by: string) => { for (const c of given) if (c.ok) seen.set(c.id, by); else seen.delete(c.id); };
-  let claims = 0, returns = 0;
+  let claims = 0, returns = 0, recruits = 0;
   const evidence = (ids: string[], honest: number) => ids.filter(() => r() < care).map((id) => ({ id, ok: r() < honest, evidence: "e" }));
   const ids = (s?: { id: string }[]) => (s ?? []).map((c) => c.id);
   const grants = new Map<string, string[]>();
@@ -57,10 +57,11 @@ function play(seed: number, plan: Record<string, unknown>, honest: number, care:
       held.delete(who);
       const result = roll < 0.85 ? "done" : pick(["failed", "handoff"]);
       const outcome = result === "done" && h.outcomes && r() < 0.4 ? pick(h.outcomes) : undefined;
-      const out = b.finish(who, { requestId: h.rid, result, summary: "s", findings: "f", checks: given, ...(outcome ? { outcome, question: "q" } : {}) });
+      const out = b.finish(who, { requestId: h.rid, result, summary: "s", findings: "f", checks: given, ...(h.kind === "recruit" ? { experts: ["m", "n", "o"].map((id) => ({ id, role: id, do: id, ...(r() < 0.2 ? { optional: true } : {}) })) } : {}), ...(outcome ? { outcome, question: "q" } : {}) });
       if (h.kind === "verify" && (out.accepted || out.missing)) saw(given, who);
       if (!out.accepted) { if (out.missing) b.finish(who, { requestId: h.rid, result: "handoff", summary: "s" }); continue; }
       if (result !== "done") continue;
+      if (h.kind === "recruit") recruits++;
       if (h.kind === "work") { made.set(h.stage, who); seen = new Map(); }
     }
     const s = b.status("user", taskId);
@@ -75,6 +76,7 @@ function play(seed: number, plan: Record<string, unknown>, honest: number, care:
     assert.ok(returns <= repairs, `戻り ${returns} 回`);
     assert.ok((now.used.minutes! - 1) * MIN <= limit, `作業 ${now.used.minutes} 分`);
     assert.ok((now.running as unknown[] | undefined ?? []).length <= 4, "枝は 4 本まで");
+    assert.ok(recruits <= repairs + 1, `専門家を呼んだのが ${recruits} 回`);
     if (now.state === "done" && plan.checks) for (const c of checks) {
       assert.ok(seen.has(c.id), `条件 ${c.id} を確かめずに done (${JSON.stringify(now.history!.map((x) => [x.stage, x.agent, x.outcome]))})`);
       assert.ok(seen.get(c.id) === "user" || ![...made.values()].includes(seen.get(c.id)!), "作った担当の確認で done");

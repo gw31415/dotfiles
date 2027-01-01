@@ -63,13 +63,11 @@ export class Schedules {
       const run = this.nextRun(s);
       if (!run || run.at > this.ctx.now()) continue;
       const prev = this.scheduleTask(s), going = prev?.state === "working" || (prev?.state === "waiting" && prev.used.claims! > 0);
-      const { troubles } = this.ctx.board, fresh = s.when ? troubles.fresh(`schedule:${s.id}:`) : null;
-      if (!going && fresh?.length !== 0) {
+      if (!going) {
         // 受け付けてから済みの印を付ける。途中で落ちても、同じ key なのでやり直しは 1 件にまとまる。
         const { taskId } = this.ctx.board.submit(s.source, { ...s.task, key: `schedule:${s.id}:${run.day}` });
         if (prev?.state === "waiting" && prev.taskId !== taskId) this.ctx.board.cancel(s.source, prev.taskId);
         this.ctx.setMeta(`schedule_task:${s.id}`, taskId);
-        if (fresh) troubles.see(fresh); // 出した後に見たことにする。飛ばした日の失敗は、次の日に出る
       }
       this.ctx.setMeta(`schedule_day:${s.id}`, run.day);
     }

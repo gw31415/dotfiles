@@ -44,12 +44,12 @@ export class Troubles {
     this.sql.exec("DELETE FROM harness_seen WHERE task NOT IN (SELECT id FROM task_board)");
   }
 
-  list() {
-    return this.rows().slice(0, 30).map(({ row, history }) => {
+  list(ids?: string[]) {
+    return this.rows().filter(({ row }) => !ids || ids.includes(String(row.id))).slice(0, 30).map(({ row, history }) => {
       const spec = JSON.parse(row.spec!) as { checks?: { id: string; text: string }[] }, { stopped } = JSON.parse(row.result ?? "{}") as { stopped?: string };
       const wrong = Object.entries((JSON.parse(row.progress!) as { verified?: Record<string, { ok: boolean; evidence: string }> }).verified ?? {}).filter(([, e]) => !e.ok);
       return {
-        day: new Date(row.created!).toISOString().slice(0, 10), category: row.category, capability: row.capability, state: row.state, ...(row.parent ? { branch: true } : {}),
+        id: String(row.id), day: new Date(row.created!).toISOString().slice(0, 10), category: row.category, capability: row.capability, state: row.state, ...(row.parent ? { branch: true } : {}),
         // 改善に初めて渡した時刻。いちばん新しいものが、今回の新しい失敗。
         ...(row.seen ? { seen: new Date(row.seen).toISOString() } : {}),
         ...(stopped ? { stopped } : {}), claims: row.claims, repairs: row.repairs, minutes: Math.round(row.used_ms! / 60_000),

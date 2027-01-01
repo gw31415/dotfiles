@@ -16,3 +16,5 @@ export const DEFAULT_MINUTES = 360;
 export const MAX_MINUTES = 1440;
 export const MAX_STAGES = 12;
 export const MAX_BRANCHES = 4;
+/** 急がない仕事の capability。受け手は、契約の枠が余っているときだけ取る (oci/glm-hub/budget.ts)。 */
+export const SPARE = "spare";

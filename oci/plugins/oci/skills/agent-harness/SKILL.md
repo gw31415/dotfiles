@@ -20,8 +20,10 @@ Ama は普通の言葉で頼むだけ。流れ・条件・担当は用件を読�
 | 用件 | 出し方 |
 | --- | --- |
 | 直す所が分かっている小さな作業、文章 | そのまま `tasks_submit` |
-| 原因や方法の分からない不具合 | `investigate: true` |
+| 原因や方法の分からない不具合 | `template: "investigate"` |
+| 調べるだけで終わるもの | `template: "look"` |
 | 見方が分かれる調査、比べて選ぶもの | `template: "compare"` (GPT と GLM が別々に調べ、1 人が突き合わせる) |
+| どんな見方が要るかも分からない難しいもの | `template: "team"` (要る専門家がその場で決まり、知らせ合って調べる) |
 | 感想、1 問 1 答 | checks を付けない |
 | 失敗ごとに戻り先や担当を変えたい、枝を増やしたい | `flow` を組む。迷ったらひな形にする |
 
@@ -31,6 +33,8 @@ Ama は普通の言葉で頼むだけ。流れ・条件・担当は用件を読�
 4. 断られたら、返事に書いてある所を直して出し直す。送信・公開・作成を含む作業は body に `tasks_operation` を使うよう書く。
 5. `tasks_status` を `waitSeconds: 25` で読む。`review` は成果物 (artifacts の repo・commit) を実物で確かめて `tasks_verdict`。`asking` は、自分や資料で決められるなら `tasks_answer`、そうでなければ Ama に普通の言葉で聞いてから答える。`proposal` (流れの案) があり、もっともなら `acceptFlow: true`。待つ上限は自分で決め、切れたら `tasks_cancel`。
 6. 確かめて違っていたら、ok: false と再現のしかたを返す。新しい依頼を出し直さない。条件の不足に気づいたら、次の依頼の checks に足す。
+
+頼まれなくても動く自律グラフが同じ受付にある。グラフは、どの担当を用意し次に何を渡すかを決めるもの。ループは、仕事が終わるまで 1 つの担当を動かし続けることで、受け手のプログラムが点の中で回す。Ama が方針・優先・やめたいことを言ったら、その言葉のまま `event-hub_graph_edit` で `kind: "steer"` の点に足す。続く用件を足すなら `work` の点にし、要るやり方は `skills` に名前で付け、前の仕事から受け取る物は `after` の `pass` に書く。「今なにをしている」「何ができた」には `event-hub_graph_read` を読んで普通の言葉で答え、`forOwner` にあるものは Ama に決めてもらい、取り込んだら `used` にする。「止めて」は `paused: true`。
 
 取った側は、条件を確かめるたびに `tasks_renew` で記録し、期限までに終わらなければ `handoff` で返す。契約の全部は dotfiles の `~/.config/mise/cloudflare/event-hub/README.md` の「作業の依頼」。
 

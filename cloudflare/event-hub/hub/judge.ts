@@ -3,7 +3,7 @@ import { covers, type Stage } from "./flow.ts";
 import { missing, type Check, type Progress } from "./progress.ts";
 
 type Args = Record<string, unknown>;
-export type Judged = { outcome: string } | { missing: string[]; need: "findings" | "question" | "checks" };
+export type Judged = { outcome: string } | { missing: string[]; need: "findings" | "question" | "checks" | "experts" };
 
 /** result: done のときの結果。足りなければ何が要るかを返す。 */
 export function judge(stage: Stage, a: Args, progress: Progress, all: Check[]): Judged {
@@ -21,5 +21,6 @@ export function judge(stage: Stage, a: Args, progress: Progress, all: Check[]): 
     const left = outcome === "ready" ? missing(progress.claimed, covers(stage, all)) : [];
     return left.length ? { missing: left, need: "checks" } : { outcome };
   }
+  if (stage.kind === "recruit" && outcome === "ready" && !Array.isArray(a.experts)) return { missing: ["experts"], need: "experts" };
   return progress.findings ? { outcome } : { missing: ["findings"], need: "findings" };
 }

@@ -1,4 +1,4 @@
-// 新しい失敗があった日に GPT が出す受付の直しを、機械で確かめて本番と main に入れる。だめなら前の版に戻す。README.md を見る。
+// 自律グラフが出す受付の直し (グラフの area: harness) を、機械で確かめて本番と main に入れる。だめなら前の版に戻す。README.md を見る。
 //   tick            systemd のタイマーから。新しい案が 1 件あれば扱う
 //   status・pause・resume・undo   mise run harness:<名前> から
 //   review          GPT の受け手の道具 harness_review から。うまくいかなかった依頼と、前の案の結果を返す
@@ -13,11 +13,12 @@ import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {promisify} from 'node:util'
 import {portal} from '../glm-hub/portal.ts'
-import {CASES,HUB,REASON,prove,screen,verifiedByOther} from './gate.mjs'
+import {CASES,HUB,REASON,hardens,prove,screen,verifiedByOther} from './gate.mjs'
+import {survivors} from './scout.mjs'
 import * as probe from './smoke.mjs'
 
 const exec=promisify(execFile)
-const REPO='gw31415/dotfiles', WORKER='event-hub', SCHEDULE='harness-improve'
+const REPO='gw31415/dotfiles', WORKER='event-hub'
 const ACCOUNT='13a55b9dcc294b710f7ce0e6085364a1'
 const TITLE='定期ジョブの失敗: harness-release / 受付の自動改善'
 const PREFIX='harness-improve: '
@@ -80,11 +81,12 @@ export function real() {
       return {files,patch:await at('diff','--cached','--no-renames','--no-ext-diff','-U0'),cases:{before:await show('HEAD'),after:await show('')}}
     },
     privateNames:async()=>(await sh('gh',['api','--paginate','user/repos?visibility=private&per_page=100','--jq','.[].name'])).split('\n').filter(n=>n.length>3),
-    async prove(main,cases,added) {
+    /** only は場面だけの案。入れ替えるコードが無いので、守りが強くなるかだけを見る。 */
+    async prove(main,cases,added,only) {
       const before=STATE+'/main'
       if(existsSync(before)) await git('worktree','remove','--force',before)
       await git('worktree','add','--quiet','--detach',before,main)
-      try {return await prove({before:before+'/'+HUB,after:tree+'/'+HUB,cases,added,modules:MODULES})}
+      try {return only?await hardens({before:before+'/'+HUB,cases,added,found:survivors()}):await prove({before:before+'/'+HUB,after:tree+'/'+HUB,cases,added,modules:MODULES})}
       finally {await git('worktree','remove','--force',before)}
     },
     checkout,
@@ -206,8 +208,8 @@ async function release(io,st,{sha,entry,push=true}) {
 export async function inspect(io,commit) {
   const main=await io.fetch(commit), proposal=await io.propose(commit,main)
   if(!proposal) return {bad:['conflict'],added:[]}
-  const {bad,added}=screen({...proposal,privateNames:await io.privateNames()})
-  return {bad:bad.length?bad:await io.prove(main,proposal.cases.after,added),added}
+  const {bad,added,only}=screen({...proposal,privateNames:await io.privateNames()})
+  return {bad:bad.length?bad:await io.prove(main,proposal.cases.after,added,only),added,only}
 }
 
 async function handle(io,st,id) {
@@ -220,14 +222,16 @@ async function handle(io,st,id) {
     return finish('no-proposal')
   }
   if(!artifact) return finish('nothing-to-fix')
-  const reject=async reasons=>{
-    finish('rejected',reasons)
-    await notify(io,['- GPT の案を入れずに残した。理由:',...reasons.map(r=>'  - '+REASON[r]),`- 案は OCI の ~/ghq/github.com/${REPO} の \`${artifact.commit.slice(0,12)}\`。入れるかは Ama が決める。`])
-    return 'rejected'
-  }
+  const reject=reasons=>finish('rejected',reasons)
   if(!verifiedByOther(task)) return reject(['unverified'])
-  const {bad,added}=await inspect(io,artifact.commit)
+  const {bad,added,only}=await inspect(io,artifact.commit)
   if(bad.length) return reject(bad)
+  if(only) {
+    const sha=await io.push(await io.commit(PREFIX+'受付の試験が気づかなかった壊れ方に、場面を足す',['足した場面:',...added.map(n=>'- '+n),'','自動で確かめて入れた (oci/harness-release)。動くコードは変わらない。']),()=>{})
+    st.set({last:id})
+    st.log({task:id,scenes:added,sha,result:'released'})
+    return 'released'
+  }
   const sha=await io.commit(PREFIX+'受付の失敗を 1 つ直し、再現する場面を足す',['足した場面:',...added.map(n=>'- '+n),'','自動で確かめて入れた (oci/harness-release)。取り消すときは OCI で mise run harness:undo。'])
   return release(io,st,{sha,entry:{task:id,scenes:added}})
 }
@@ -249,12 +253,19 @@ export async function tick(io,st,id) {
   const done=await recover(io,st)
   if(done) return done
   if(st.get().paused) return 'paused'
-  const task=id??(await io.call('events_status',{})).schedules?.find(s=>s.id===SCHEDULE)?.taskId
   // 名指し (try) なら、前に止めた案も見直せる。入れ終わったものは二度入れない。
-  const {last,log}=st.get()
-  if(!task || (!id && task===last) || log.some(e=>e.task===task && e.result==='released')) return 'nothing'
-  return handle(io,st,task)
+  const node=id?null:(await io.call('graph_read',{area:'harness',state:'done'})).nodes[0], task=id??node?.taskId
+  if(!task) return 'nothing'
+  const past=()=>st.get().log.find(e=>e.task===task)
+  const result=past()?.result==='released'?'nothing':!id && past()?past().result:await handle(io,st,task)
+  // 結果をグラフに返す。次に考えるとき、何が通り、何がなぜ止まったかを見る。
+  if(node && result!=='not-yet') await io.call('graph_edit',{by:'program',set:[{key:node.key,...settled(past())}]})
+  return result
 }
+const settled=({result,reasons=[]}={})=>result==='released'?{state:'used',note:'確かめて main に入った'}
+  :result==='rejected' && reasons.includes('range')?{state:'ask',note:'自動で入れられる範囲の外を変えた案。入れるかは持ち主が決める'}
+  :result==='rejected'?{state:'dropped',note:'入れなかった: '+reasons.map(r=>REASON[r]).join('、')}
+  :result==='rolled-back'?{state:'dropped',note:REASON.smoke}:{state:'used',note:'変えるものは無かった'}
 
 /** 最後の自動改善を取り消して入れ直す。 */
 export async function undo(io,st) {
@@ -275,8 +286,9 @@ if(process.argv[1]===fileURLToPath(import.meta.url)) {
   const [,,command='status',arg]=process.argv, io=real(), st=store()
   const show=()=>{const {log,...s}=st.get();return JSON.stringify({...s,log:log.slice(0,8)},null,2)}
   const commands={
-    tick:()=>tick(io,st), status:show, undo:()=>undo(io,st),
-    pause:()=>{st.set({paused:true});return show()}, resume:()=>{st.set({paused:false,rollbacks:0});return show()},
+    tick:()=>tick(io,st), status:async()=>{const g=await io.call('graph_read',{}).catch(()=>null);return JSON.stringify({自律グラフ:g?.graph,進行中:g?.running.map(n=>n.title),Amaが決めるもの:g?.forOwner.map(n=>n.title),直しの記録:JSON.parse(show())},null,2)}, undo:()=>undo(io,st),
+    // グラフごと止める。受付が答えなくても、本番に入れるほうは先に止まる。
+    pause:async()=>{st.set({paused:true});await io.call('graph_edit',{paused:true});return show()}, resume:async()=>{st.set({paused:false,rollbacks:0});await io.call('graph_edit',{paused:false});return show()},
     try:()=>{if(!/^task_[0-9a-f]{32}$/.test(arg??'')) throw Error('taskId');return tick(io,st,arg)},
     check:async()=>{if(!/^[0-9a-f]{40}$/.test(arg??'')) throw Error('sha');const {bad,added}=await inspect(io,arg);return bad.length?bad.map(b=>'止める: '+REASON[b]).join('\n'):'通る: '+added.join('、')},
     rehearse:()=>{if(!/^[0-9a-f]{40}$/.test(arg??'')) throw Error('sha');return rehearse(io,st,arg)},

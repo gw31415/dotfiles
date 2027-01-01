@@ -2,7 +2,8 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {mkdtempSync,readFileSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
-import {CASES,HUB,outcomes,prove,screen,verifiedByOther,withTree} from './gate.mjs'
+import {CASES,HUB,hardens,outcomes,prove,screen,verifiedByOther,withTree} from './gate.mjs'
+import {again,apply,mutants,noticed,signal} from './scout.mjs'
 import {store,tick,undo,rehearse} from './release.mjs'
 
 const hub=new URL('../../'+HUB,import.meta.url).pathname, old=readFileSync(hub+'test/cases.json','utf8')
@@ -12,7 +13,8 @@ const good={files:[{status:'M',path:CASES},{status:'M',path:HUB+'hub/board.ts'}]
 const bad=o=>screen({...good,...o}).bad
 
 test('範囲の中の小さな直しと、足した場面だけを通す',()=>{
-  assert.deepEqual(screen(good),{bad:[],added:['足した場面']})
+  assert.deepEqual(screen(good),{bad:[],added:['足した場面'],only:false})
+  assert.deepEqual(screen({...good,files:good.files.slice(0,1)}),{bad:[],added:['足した場面'],only:true})
 })
 test('範囲の外・場面の弱体化・守りの行・外への行・公開できないものを止める',()=>{
   for(const path of ['hub/judge.ts','hub/caps.ts','hub/flow.ts','hub/mcp.ts','src/config.ts','test/invariants.test.ts','test/cases.test.ts'])
@@ -25,7 +27,6 @@ test('範囲の外・場面の弱体化・守りの行・外への行・公開�
   assert.deepEqual(bad({cases:{before:old,after:JSON.stringify([...weak,scene])}}),['scenes'])
   assert.deepEqual(bad({cases:{before:old,after:plus({...scene,name:list[0].name})}}),['scenes'])
   assert.deepEqual(bad({cases:{before:old,after:old}}),['no-scene'])
-  assert.deepEqual(bad({files:good.files.slice(0,1)}),['no-fix'])
   assert.deepEqual(bad({patch:'+x\n'.repeat(121)}),['size'])
   for(const l of ['-      else if (root.claims >= MAX_CLAIMS) stop = "claims";','+    if (x) return judge(stage, a, p, c);','-    const row = this.own(p, id);','+    avoid = "[]";','-    if (makes) progress = { ...progress, verified: {} };','+ x = { ...progress, verified: { a: y } };','+ progress.verified[id] = x;','+ progress.verified[id].ok = true;','-  const x = covers(stage, all);']) assert.deepEqual(bad({patch:l}),['guard'],l)
   for(const l of ['+import { x } from "./worker.ts";','+import { x } from "./progress.ts";\n-import { y } from "./board.ts";','+  fetch("//x")','+import x from "y"','+  globalThis.x = 1','+  new Function("x")()','+  const Token = 1']) assert.deepEqual(bad({patch:l}),['reach'],l)
@@ -76,10 +77,10 @@ test('今の版で落ちて案で通る場面だけを認め、案のコード�
 
 // ---- 入れる・戻す ----
 function world(o={}) {
-  const dir=mkdtempSync(tmpdir()+'/harness-test-'), st=store(dir), seen=[], w={live:'v1',main:'m0',n:1,...o}
+  const dir=mkdtempSync(tmpdir()+'/harness-test-'), st=store(dir), seen=[], w={live:'v1',main:'m0',n:1,node:{key:'fix',state:'done',taskId:'task_1'},...o}
   const task={state:'done',history:[{stage:'work',agent:'gpt'}],checks:[{id:'a',verified:{ok:true,by:'glm'}}],remaining:[],artifacts:[{repo:'gw31415/dotfiles',commit:'c'.repeat(40)}],...o.task}
   const io={
-    call:async(name)=>{seen.push(name);return name==='events_status'?{version:o.old?'v1':w.live,schedules:[{id:'harness-improve',taskId:'task_1'}]}:task},
+    call:async(name,args)=>{seen.push(name);if(name==='graph_edit') {Object.assign(w.node,args.set[0]);return {}};return name==='events_status'?{version:o.old?'v1':w.live}:name==='graph_read'?{nodes:w.node.state==='done'?[w.node]:[]}:task},
     version:async()=>w.live, fetch:async()=>w.main, propose:async()=>o.proposal===undefined?good:o.proposal, privateNames:async()=>[], prove:async()=>o.failed??[],
     checkout:async()=>{}, commit:async s=>{seen.push(s);return 'new'}, revert:async()=>o.none?null:'abc',
     deploy:async()=>{if(o.crash) throw Error('crash');w.live='v'+(++w.n)}, restore:async id=>{if(w.stuck) throw Error('api');seen.push('restore');w.live=id},
@@ -93,7 +94,7 @@ const play=async(o,fn)=>{const x=world(o);try {await fn(x)} finally {x.end()}}
 
 test('通った案は本番に入れて試してから main に入れ、同じ依頼を二度扱わない',()=>play({},async({io,st,w})=>{
   assert.equal(await tick(io,st),'released')
-  assert.deepEqual([w.live,w.main,st.get().deploy,w.issue],['v2','new',null,undefined])
+  assert.deepEqual([w.live,w.main,st.get().deploy,w.issue,w.node.state],['v2','new',null,undefined,'used'])
   assert.equal(await tick(io,st),'nothing')
   assert.equal(await tick(io,st,'task_1'),'nothing')
 }))
@@ -128,14 +129,15 @@ test('前から壊れているときは何も入れず、次の回に回す',()=
   assert.deepEqual([w.live,st.get().last,st.get().deploy],['v1',null,null])
 }))
 test('止めた案・直すものの無い日・確かめの済んでいない案では、本番に触れない',async()=>{
-  for(const [o,want,reasons] of [
-    [{proposal:{...good,files:[...good.files,{status:'M',path:HUB+'hub/judge.ts'}]}},'rejected',['range']],
-    [{proposal:null},'rejected',['conflict']], [{failed:['invariant']},'rejected',['invariant']],
+  for(const [o,want,reasons,node] of [
+    [{proposal:{...good,files:[...good.files,{status:'M',path:HUB+'hub/judge.ts'}]}},'rejected',['range'],'ask'],
+    [{proposal:null},'rejected',['conflict'],'dropped'], [{failed:['invariant']},'rejected',['invariant']],
     [{task:{checks:[{id:'a',verified:{ok:true,by:'gpt'}}]}},'rejected',['unverified']],
     [{task:{artifacts:[]}},'nothing-to-fix'], [{task:{state:'failed'}},'no-proposal'],
   ]) await play(o,async({io,st,w,seen})=>{
     assert.equal(await tick(io,st),want)
-    assert.deepEqual([w.live,w.main,st.get().last,st.get().log[0].reasons,!!w.issue],['v1','m0','task_1',reasons,want==='rejected'])
+    if(node) assert.equal(w.node.state,node)
+    assert.deepEqual([w.live,w.main,st.get().last,st.get().log[0].reasons,!!w.issue],['v1','m0','task_1',reasons,false])
   })
   await play({task:{state:'working'}},async({io,st})=>{assert.equal(await tick(io,st),'not-yet');assert.equal(st.get().last,null)})
 })
@@ -163,4 +165,32 @@ test('戻る側の確かめは、通っても落ちても前の版に戻り、ma
     assert.equal(await rehearse(io,st,'x'),want)
     assert.deepEqual([w.live,w.main,st.get().rollbacks,w.issue],['v1','m0',0,undefined])
   })
+})
+test('場面だけの案は、守りが強くなるなら main にだけ入り、本番は入れ替えない',()=>play({proposal:{...good,files:good.files.slice(0,1)}},async({io,st,w})=>{
+  const only=[];io.prove=async(...a)=>{only.push(a[3]);return []}
+  assert.equal(await tick(io,st),'released')
+  assert.deepEqual([w.live,w.main,only,w.node.state],['v1','new',[true],'used'])
+}))
+test('入れた直後に落ちてグラフに返せなくても、次の回は入れ直さずグラフだけ直す',()=>play({},async({io,st,w})=>{
+  const call=io.call;io.call=async(n,a)=>{if(n==='graph_edit') throw Error('down');return call(n,a)}
+  await assert.rejects(tick(io,st),/down/)
+  io.call=call
+  assert.equal(await tick(io,st),'nothing')
+  assert.deepEqual([w.live,w.node.state],['v2','used'])
+}))
+
+// ---- 探す係 ----
+test('壊し方は行の中身で決まり、上に行が増えても同じものだと分かる',()=>{
+  const src='// x === y\nimport a from "b";\nif (a === b && !ok) go();\nthis.q("x");\n', list=mutants('f.ts',src)
+  assert.deepEqual(list.map(m=>m.now),['if (a !== b && !ok) go();','if (a === b || !ok) go();',''])
+  const moved='// 増えた行\n'+src
+  assert.equal(apply(moved,again(moved,list[0])).split('\n')[3],'if (a !== b && !ok) go();')
+  assert.equal(again(src.replace('!ok','ok'),list[0]),undefined)
+  assert.ok(signal(list).body.includes('(行を消す)'))
+})
+test('試験が気づく壊れ方と気づかない壊れ方を分け、気づけるようにする場面だけを認める',{skip:!permitted&&'Node 24 以降で見る'},async()=>{
+  const board=readFileSync(hub+'hub/board.ts','utf8'), list=mutants('hub/board.ts',board)
+  const caught=list.find(m=>m.was.startsWith('if (ENDED.includes') || m.was.includes('root.claims >= MAX_CLAIMS'))
+  assert.equal(await withTree(hub,async tree=>{const {writeFileSync}=await import('node:fs');writeFileSync(tree+'/hub/board.ts',apply(board,caught));return noticed(tree)}),true)
+  assert.deepEqual(await hardens({before:hub,cases:plus(scene),added:[scene.name],found:[]}),['no-catch'])
 })

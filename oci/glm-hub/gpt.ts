@@ -8,12 +8,12 @@ import { fileURLToPath } from "node:url";
 import type { Config } from "./lib.ts";
 import { wipe } from "./place.ts";
 import { caches, hidden, permissions } from "./sandbox.ts";
-import { guidance } from "./tools.ts";
 import type { Model } from "./work.ts";
 
 /** Codex に承認なしで使わせる受け手の道具 (tools.ts の全部)。 */
-export const TOOLS = ["amas_read", "amas_search", "open_repository", "recent_repositories", "mcp_usage_watch", "harness_review", "save_progress"];
-const RULES = "作業は専用フォルダ内のみ。秘密を扱わない。ネットワークは、依存をロックファイルのとおりに入れることと、公開の資料を読むことにだけ使う。コードやデータを外へ送らない。結果と未確認事項を簡潔に報告する。";
+export const TOOLS = ["amas_read", "amas_search", "open_repository", "recent_repositories", "mcp_usage_watch", "harness_review", "graph_read", "graph_edit", "skill_read", "save_progress"];
+// この受け手の制限。スキルではなく、動かす場所の決まりなのでここに置く。
+const RULES = "作業は専用フォルダ内のみ。ネットワークは、依存をロックファイルのとおりに入れることと、公開の資料を読むことにだけ使う。コードやデータを外へ送らない。";
 
 const TEMP = path.join(tmpdir(), "gpt-hub-");
 
@@ -27,8 +27,8 @@ const codex = async (cfg: Config, { task, dir, prompt, signal, timeoutMs }: Para
   const temp = await mkdtemp(TEMP), answer = temp + "/answer";
   const timeout = AbortSignal.timeout(timeoutMs);
   // 道具のプロセスに要る分だけを渡す (本文は渡さない)。
-  const { taskId, requestId, stage, kind, checks, outcomes, progress } = task;
-  const options = JSON.stringify({ cfg, task: { taskId, requestId, stage, kind, checks, outcomes, progress: { artifacts: progress?.artifacts } } });
+  const { taskId, requestId, stage, kind, checks, outcomes, capabilities, tools, progress } = task;
+  const options = JSON.stringify({ cfg, task: { taskId, requestId, stage, kind, checks, outcomes, capabilities, tools, progress: { artifacts: progress?.artifacts } } });
   try {
     const limits = permissions(await hidden(homedir()));
     let error: string | undefined;
@@ -53,7 +53,7 @@ const codex = async (cfg: Config, { task, dir, prompt, signal, timeoutMs }: Para
           else if (e.type === "turn.completed") error = undefined;
         } catch { /* JSON でない行 */ }
       });
-      child.stdin.end(`${guidance} ${RULES}\n\n${prompt}`);
+      child.stdin.end(`${RULES}\n\n${prompt}`);
     });
     const text = (await readFile(answer, "utf8").catch(() => "")).trim();
     if (timeout.aborted) return { text, timedOut: true };

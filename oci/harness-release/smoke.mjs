@@ -28,13 +28,14 @@ export async function end(call,{taskId,cap,requestId}) {
   assert.deepEqual([done.state,done.used.repairs],['done',1])
   await assert.rejects(call('tasks_submit',{...base,key:cap+'-bad',checks,flow:{start:'w',stages:[{id:'w',kind:'work',next:[{on:'ready',to:'done'}]}]}}),/invalid flow/)
 }
-/** GPT と GLM の受け手まで届いて返ること。ほかの作業中で順番が来ないだけなら、after の後につながっていればよい。 */
-export async function workers(call,{after=0,names=['gpt','glm'],limit=4*60_000,wait=25}={}) {
+/** OCI の受け手まで届いて返ること (受け手はどれも同じコードなので 1 つで見る)。ほかの作業中で順番が来ないだけなら、after の後につながっていればよい。 */
+export async function workers(call,{after=0,names=['glm'],limit=4*60_000,wait=25}={}) {
   const since=Date.now(), key='smoke-'+randomUUID().slice(0,8)
   await Promise.all(names.map(async name=>{
     let t=await call('tasks_submit',{...base,key:key+name,capability:name,body:'「OK」とだけ返す。ファイルも道具も使わない。'})
-    while(['waiting','working'].includes(t.state) && Date.now()-since<limit) t=await call('tasks_status',{taskId:t.taskId,waitSeconds:wait})
+    while(['waiting','working'].includes(t.state) && !t.history?.some(h=>h.outcome==='limited') && Date.now()-since<limit) t=await call('tasks_status',{taskId:t.taskId,waitSeconds:wait})
     if(t.state==='done') return
+    if(t.history?.some(h=>h.outcome==='limited')) return void await call('tasks_cancel',{taskId:t.taskId}).catch(()=>{}) // 枠が尽きていても、届いて返っている
     await call('tasks_cancel',{taskId:t.taskId}).catch(()=>{})
     const s=(await call('events_status',{})).sockets?.find(s=>s.principal===name)
     assert.ok(t.state==='waiting' && s?.openJobs>0 && !s.downSince && Date.parse(s.lastUp)>=after,name+': '+t.state)

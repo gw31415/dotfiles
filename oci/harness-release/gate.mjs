@@ -1,7 +1,7 @@
 // 受付の自動改善の案を、機械で通すか止めるか決める。モデルの説明は読まず、差分と試験の結果だけを見る。
 // ここと release.mjs、試験、judge.ts・flow.ts・caps.ts は自動では変わらない (ALLOWED に無い)。
 import {execFile} from 'node:child_process'
-import {cpSync,mkdirSync,mkdtempSync,readdirSync,rmSync,symlinkSync,writeFileSync} from 'node:fs'
+import {cpSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,rmSync,symlinkSync,writeFileSync} from 'node:fs'
 import {isDeepStrictEqual,promisify} from 'node:util'
 import {randomInt} from 'node:crypto'
 import {tmpdir} from 'node:os'
@@ -42,7 +42,6 @@ export function screen({files,patch,cases,privateNames=[]}) {
   if(files.some(f=>!ALLOWED.has(f.path) || f.status!=='M')) bad.add('range')
   let added=[]
   try {added=addedCases(cases.before,cases.after)} catch(e) {bad.add(e.message)}
-  if(!files.some(f=>f.path!==CASES)) bad.add('no-fix')
   const lines=patch.split('\n').filter(l=>/^[+-]/.test(l) && !/^(\+\+\+|---) /.test(l))
   if(lines.length>MAX_LINES) bad.add('size')
   const clears=sign=>lines.filter(l=>l[0]===sign && CLEARS.test(l)).length
@@ -57,7 +56,8 @@ export function screen({files,patch,cases,privateNames=[]}) {
   }
   const text=lines.filter(l=>l[0]==='+').join('\n')+JSON.stringify(added)
   if(PRIVATE.test(text) || privateNames.some(n=>new RegExp('(^|[^\\w-])'+n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'($|[^\\w-])','i').test(text))) bad.add('private')
-  return {bad:[...bad],added:added.map(c=>c.name)}
+  // 直しの無い、場面だけの案は、守りを強くするもの (hardens で確かめる)。
+  return {bad:[...bad],added:added.map(c=>c.name),only:!files.some(f=>f.path!==CASES)}
 }
 
 /** 確かめた担当が、作った担当と違うこと。受付の記録から見る。 */
@@ -114,9 +114,29 @@ export async function prove({before,after,cases,added,modules}) {
   })
 }
 
+/** 場面だけの案: 今の版で全部通り、探す係が見つけた気づけない壊れ方を、足した場面のどれかが見つけること。 */
+export async function hardens({before,cases,added,found}) {
+  const {again,apply}=await import('./scout.mjs')
+  return withTree(before,async tree=>{
+    const run=async()=>(await runTest(tree,'cases.test.ts')).names
+    writeFileSync(path.join(tree,'test/cases.json'),cases)
+    const now=await run()
+    if(!now.size || [...now.values()].includes(false)) return ['tests']
+    for(const m of found) {
+      const file=path.join(tree,m.file), source=readFileSync(file,'utf8'), broken=again(source,m)
+      if(!broken) continue
+      writeFileSync(file,apply(source,broken))
+      const names=await run()
+      writeFileSync(file,source)
+      if(added.some(n=>names.get(n)===false)) return []
+    }
+    return ['no-catch']
+  })
+}
+
 export const REASON={
   range:'自動で変えてよい範囲の外のファイルを変えている', guard:'上限・合否・確かめる担当を分ける守りの行に触れている',
-  scenes:'前からある場面を変えたか消した、または形が違う', 'no-scene':'失敗を再現する場面を足していない (1〜3 個)', 'no-fix':'場面だけで、直しが無い',
+  scenes:'前からある場面を変えたか消した、または形が違う', 'no-scene':'失敗を再現する場面を足していない (1〜3 個)', 'no-catch':'場面だけの案だが、見つかっているどの壊れ方にも気づけない',
   size:'変更が大きすぎる', reach:'外とのやりとりや動く環境に触れる行を足している', table:'保存する表の形や行の削除に触れる行を足している',
   private:'公開してはいけない名前や番号が入っている', 'not-reproduced':'足した場面が、今の版でも通る (失敗を再現していない)', 'base-broken':'今の版で前からの場面が落ちる',
   tests:'試験が通らない', invariant:'どんな順でも守ることの試験が通らない', types:'型の検査が通らない',

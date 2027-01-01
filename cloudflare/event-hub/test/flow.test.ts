@@ -15,8 +15,8 @@ const errors = (stages: object[], checks = ["c"], start?: string) => {
 
 test("ひな形は、どの組み合わせも検査を通る", () => {
   assertSchema(flowSchema);
-  for (const t of TEMPLATES) for (const investigate of [true, false]) for (const verify of ["none", "submitter", "other"] as const) for (const checks of [undefined, [{}]])
-    assert.deepEqual(check(template({ template: t, investigate, verify, checks }), { checks: checks ? ["c"] : [], capability: "general", trusted: verify === "none" }), []);
+  for (const t of TEMPLATES) for (const verify of ["none", "submitter", "other"] as const) for (const checks of [undefined, [{}]])
+    assert.deepEqual(check(template({ template: t, verify, checks }), { checks: checks && t !== "look" ? ["c"] : [], capability: "general", trusted: verify === "none" }), []);
 });
 
 test("悪い流れは、どこが悪いかを添えて断る", () => {
@@ -38,6 +38,9 @@ test("悪い流れは、どこが悪いかを添えて断る", () => {
     ["1 本だけの枝", [look({ ready: "join" }, [{ id: "a" }]), S("join", "merge", { ready: "done" })], /枝は 2 本以上/, []],
     ["全部が無くてもよい枝", [look({ ready: "join" }, [{ id: "a", optional: true }, { id: "b", optional: true }]), S("join", "merge", { ready: "done" })], /全部の枝が optional/, []],
     ["増えすぎた枝", [look({ ready: "join" }), S("join", "merge", { ready: "again" }), { ...look({ ready: "j2" }, [{ id: "c" }, { id: "d" }, { id: "e" }]), id: "again" }, S("j2", "merge", { ready: "done" })], /枝は全部で 4 本まで/, []],
+    ["決める段階を通らない専門家", [S("s", "investigate", { ready: "team" }), S("team", "parallel", { ready: "join" }), S("join", "merge", { ready: "done" })], /^team: branches を省けるのは、recruit の ready/, []],
+    ["専門家を決めただけで終わる", [S("who", "recruit", { ready: "done" }), work, ok], /^who: ready の次は、branches を書かない parallel/],
+    ["専門家が枝にならない", [S("who", "recruit", { ready: "look" }), look({ ready: "join" }), S("join", "merge", { ready: "done" })], /^who: ready の次は、branches を書かない parallel/, []],
     ["戻る逃げ道", [work, S("check", "review", { passed: "done", wrong: "work", stuck: "work" })], /^check: stuck は前の段階に戻せない/],
     ["同じ id", [work, ok, work], /^work: 同じ id が 2 つある$/],
     ["枝が編集する", [{ ...work, branches: [{ id: "a" }, { id: "b" }] }, ok], /^work: branches は parallel だけ/],

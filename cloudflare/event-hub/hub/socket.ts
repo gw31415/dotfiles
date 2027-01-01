@@ -4,6 +4,7 @@
 //                  {"type":"task","data":…}          取得した作業 (つなぐたびに、終わっていないものを送り直す)
 //                  {"type":"stop","requestId":…}     期限切れか取り消し。作業を止める (取り消しはその場で送る)
 //                  {"type":"ack","requestId":…}      結果を受け取った
+//                  {"type":"team","requestId":…,"team":[…]}  仲間の専門家の途中の記録 (変わったときだけ)
 //   受け手 → ハブ: {"type":"pull","model":…,"capabilities":[…]}  空きがあれば取る (空なら今は取らない)
 //                  {"type":"progress","data":{requestId,…}}       途中の記録を保存する
 //                  {"type":"result","data":{requestId,…}}         結果 (ack が来るまで、つなぐたびに送り直す)
@@ -30,6 +31,7 @@ export class SocketLink {
   private writer: WritableStreamDefaultWriter<Uint8Array> | null = null;
   private offered = false;
   private sent = new Set<string>();
+  private told = "";
   private running: Promise<boolean> | null = null;
   private stop: (() => void) | null = null;
 
@@ -141,7 +143,10 @@ export class SocketLink {
 
   private async renew(args: Record<string, unknown>) {
     try {
-      if (!this.hub.board.renew(this.principal, args).renewed) await this.stopOne(args.requestId);
+      const { renewed, team } = this.hub.board.renew(this.principal, args);
+      if (!renewed) return await this.stopOne(args.requestId);
+      const told = JSON.stringify([args.requestId, team]);
+      if (team && told !== this.told) { this.told = told; await this.write({ type: "team", requestId: args.requestId, team }); }
     } catch (err) {
       this.hub.noteSocketError(this.principal, `bad progress: ${String(err instanceof Error ? err.message : err).slice(0, 150)}`);
     }

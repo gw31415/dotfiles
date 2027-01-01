@@ -3,8 +3,8 @@
 // DO 内の同期 SQL のみ。取得から担当確定までネットワークを待たない。
 import { category } from "./category.ts";
 import { Evaluation } from "./evaluation.ts";
-import { DEFAULT_MINUTES, DEFAULT_REPAIRS, LEASE_MS, MAX_ATTEMPTS, MAX_CLAIMS, REST_MS } from "./caps.ts";
-import { check, covers, goesBack, next, parse, RETRY, stageOf, template, type Flow, type Plan, type Stage } from "./flow.ts";
+import { DEFAULT_MINUTES, DEFAULT_REPAIRS, LEASE_MS, MAX_ATTEMPTS, MAX_CLAIMS, REST_MS, SPARE } from "./caps.ts";
+import { check, checkExperts, covers, expertsSchema, goesBack, next, parse, RETRY, stageOf, template, type Branch, type Expert, type Flow, type Plan, type Stage } from "./flow.ts";
 import { judge } from "./judge.ts";
 import { CHECK_ID, empty, merge, missing, passed, progressProperties, resetVerification, type BranchResult, type Check, type Progress } from "./progress.ts";
 import { validate } from "./schema.ts";
@@ -13,7 +13,7 @@ import type { SqlLike } from "./context.ts";
 import { Troubles } from "./trouble.ts";
 
 type Args = Record<string, unknown>;
-interface Spec extends Plan { title: string; body: string; capability: string; category?: unknown; checks?: Check[]; flow?: Flow; maxRepairs?: number; minutes?: number }
+interface Spec extends Plan { title: string; body: string; capability: string; category?: unknown; checks?: Check[]; flow?: Flow; maxRepairs?: number; minutes?: number; turns?: number; role?: string; skills?: string[]; tools?: string[] }
 interface Row {
   id: string; source: string; spec: string; capability: string; avoid: string; state: string; owner: string | null; rid: string | null;
   until_ms: number; attempts: number; tried: string; result: string | null; created: number;
@@ -51,6 +51,8 @@ const flowOf = (row: Row): Flow => {
   const spec = specOf(row);
   return spec.flow ?? template(spec);
 };
+/** parallel の枝。流れに書いていなければ、recruit の担当が決めた専門家。 */
+const crew = (row: Row): (Branch & { role?: string })[] => at(row).branches ?? progressOf(row).experts ?? [];
 const at = (row: Row): Stage => stageOf(flowOf(row), row.stage)!;
 /** 途中の記録のうち、この段階の担当が書く側。 */
 const sideOf = (stage: Stage) => stage.kind === "verify" || stage.kind === "review" ? "verified" : "claimed";
@@ -95,6 +97,8 @@ export class Board {
     this.q("UPDATE task_board SET stage='review' WHERE state='review' AND stage='work'");
     this.q("UPDATE task_board SET makers=json_object('work',worker) WHERE makers='{}' AND worker IS NOT NULL AND stage IN ('verify','review')");
     this.q("UPDATE task_board SET avoid=CASE WHEN avoid='' THEN '[]' ELSE json_array(avoid) END WHERE avoid NOT LIKE '[%'");
+    // 前の形: 調べてから作る印を、template と別に持っていた。
+    this.q("UPDATE task_board SET spec=json_set(json_remove(spec,'$.investigate'),'$.template','investigate') WHERE json_extract(spec,'$.investigate') AND state NOT IN ('done','failed','cancelled')");
     this.sql.exec("CREATE TABLE IF NOT EXISTS task_operations(task TEXT, key TEXT, state TEXT NOT NULL, ref TEXT, agent TEXT, at INTEGER, PRIMARY KEY(task,key))");
     this.sql.exec("CREATE TABLE IF NOT EXISTS task_delivery(agent TEXT, seq INTEGER, ts INTEGER, PRIMARY KEY(agent,seq))");
     this.sql.exec("CREATE TABLE IF NOT EXISTS task_notice(task TEXT PRIMARY KEY, cursor TEXT NOT NULL)");
@@ -110,6 +114,7 @@ export class Board {
 
   private q(s: string, ...args: unknown[]) { return this.sql.exec(s, ...args).toArray() as unknown as Row[]; }
   private notice(id: string, capability: string) {
+    if (capability === SPARE) return; // 急がない仕事で、購読している担当を起こさない
     const cursor = this.sendNotice(capability);
     if (typeof cursor === "string") this.sql.exec("INSERT OR REPLACE INTO task_notice VALUES(?,?)", id, cursor);
   }
@@ -124,18 +129,19 @@ export class Board {
     const verify = a.verify as Plan["verify"];
     if (verify && verify !== "none" && !checks) throw Error("verify needs checks: 確かめる合格条件を checks に書く");
     if (a.verifyCapability !== undefined && verify !== "other") throw Error("verifyCapability needs verify: other (別の担当に確かめさせるなら verify も書く)");
-    const clash = a.flow === undefined ? [] : ["verify", "verifyCapability", "investigate", "template"].filter((k) => a[k] !== undefined);
+    if (a.template === "look" && checks) throw Error("look は調べるだけで、確かめる段階が無い。checks を省くか、ほかの template にする");
+    const clash = a.flow === undefined ? [] : ["verify", "verifyCapability", "template"].filter((k) => a[k] !== undefined);
     if (clash.length) throw Error(`flow を書くときは ${clash.join("・")} を省く (確かめ方や調べ方は flow の段階で書く)`);
     const kind = category(title, a.category);
     const spec: Spec = {
       title, body, capability, category: a.category,
       ...(checks ? { checks, verify: verify ?? "submitter" } : {}),
       ...(a.verifyCapability !== undefined ? { verifyCapability: str(a.verifyCapability, 80) } : {}),
-      ...(a.investigate ? { investigate: true } : {}),
+      ...(a.skills !== undefined ? { skills: a.skills as string[] } : {}), ...(a.tools !== undefined ? { tools: a.tools as string[] } : {}),
       ...(a.template !== undefined && a.template !== "standard" ? { template: a.template as Plan["template"] } : {}),
       ...(a.flow !== undefined ? { flow: parse(a.flow) } : {}),
       ...(a.maxRepairs !== undefined ? { maxRepairs: a.maxRepairs as number } : {}),
-      ...(a.minutes !== undefined ? { minutes: a.minutes as number } : {}),
+      ...(a.minutes !== undefined ? { minutes: a.minutes as number } : {}), ...(a.turns !== undefined ? { turns: a.turns as number } : {}),
     };
     const json = JSON.stringify(spec);
     const prior = this.q("SELECT * FROM task_board WHERE source=? AND idem=?", p, key)[0];
@@ -181,11 +187,11 @@ export class Board {
       waits ? "waiting" : stage.kind, to, capability, stage.kind === "verify" ? JSON.stringify(Object.values(JSON.parse(row.makers) as Record<string, string>)) : "[]", row.id);
     if (waits) this.notice(row.id, capability);
     if (stage.kind !== "parallel") return;
-    const { branches: _, ...progress } = progressOf(row);
-    for (const b of stage.branches!) {
+    const { branches: _, experts: __, ...progress } = progressOf(row);
+    for (const b of crew(this.get(row.id))) {
       const id = "task_" + randomHex(16), cap = b.capability ?? spec.capability;
       const flow: Flow = { start: b.id, stages: [{ id: b.id, kind: "investigate", ...(b.do ? { do: b.do } : stage.do ? { do: stage.do } : {}), next: { ready: "done" } }] };
-      const child: Spec = { title: spec.title, body: spec.body, capability: cap, flow, minutes: spec.minutes, ...(spec.checks ? { checks: spec.checks, verify: "none" } : {}) };
+      const child: Spec = { title: spec.title, body: spec.body, capability: cap, flow, minutes: spec.minutes, ...(spec.turns ? { turns: spec.turns } : {}), ...(b.role ? { role: b.role } : {}), skills: [...(spec.skills ?? []), ...(stage.skills ?? []), ...(b.skills ?? [])], ...(spec.checks ? { checks: spec.checks, verify: "none" } : {}) };
       this.q("INSERT INTO task_board(id,source,idem,spec,capability,avoid,created,stage,progress,parent) VALUES (?,?,?,?,?,'[]',?,?,?,?)",
         id, row.source, id, JSON.stringify(child), cap, row.created, b.id, JSON.stringify(progress), row.id);
       this.evaluation.classify(id, category(spec.title, spec.category));
@@ -196,14 +202,14 @@ export class Board {
   private join(id: string) {
     const row = this.get(id);
     if (row.state !== "parallel") return;
-    const stage = at(row), rows = this.branches(row);
-    const lost = rows.find((r) => ["failed", "cancelled"].includes(r.state) && !stage.branches!.find((b) => b.id === r.stage)?.optional);
+    const rows = this.branches(row);
+    const lost = rows.find((r) => ["failed", "cancelled"].includes(r.state) && !crew(row).find((b) => b.id === r.stage)?.optional);
     if (!lost && rows.some((r) => !ENDED.includes(r.state))) return;
     for (const r of rows) this.drop(r);
     this.q("UPDATE task_board SET live=0 WHERE parent=?", row.id);
     const branches = Object.fromEntries(rows.map((r): [string, BranchResult] => {
-      const p = progressOf(r);
-      return [r.stage, { agent: r.worker, ...(p.findings ? { findings: p.findings } : {}), ...(p.artifacts.length ? { artifacts: p.artifacts } : {}),
+      const p = progressOf(r), { role } = specOf(r);
+      return [r.stage, { agent: r.worker, ...(role ? { role } : {}), ...(p.notes.length ? { notes: p.notes } : {}), ...(p.findings ? { findings: p.findings } : {}), ...(p.artifacts.length ? { artifacts: p.artifacts } : {}),
         ...(r.state === "done" ? {} : { failed: this.stopped(r) ?? r.state }) }];
     }));
     const progress = { ...progressOf(row), branches };
@@ -334,8 +340,8 @@ export class Board {
   }
   /** 担当に渡すもの。依頼の本文、この段階ですること、前の担当までの記録。 */
   private grant(row: Row) {
-    const { title, body, checks } = specOf(row), stage = at(row);
-    const { claimed, verified, proposal: _, ...progress } = progressOf(row);
+    const { title, body, checks, role, tools, turns, skills = [] } = specOf(row), stage = at(row), team = this.team(row);
+    const { claimed, verified, proposal: _, experts: __, ...progress } = progressOf(row);
     const side = (s: typeof claimed) => Object.fromEntries(Object.entries(s).map(([id, e]) => [id, { ok: e.ok, evidence: e.evidence }]));
     const notes = Object.fromEntries(Object.entries({ ...progress, claimed: side(claimed), verified: side(verified) })
       .filter(([, v]) => typeof v === "object" ? Object.keys(v).length : v));
@@ -346,6 +352,8 @@ export class Board {
     const mine = covers(stage, checks ?? []);
     return {
       taskId: row.id, requestId: row.rid!, title, body, leaseUntil: row.until_ms, stage: row.stage, kind: stage.kind,
+      // この点のコンテキスト: 読むスキル、使ってよい道具、役、仲間、前の点から受け取る記録。
+      skills: [...new Set([...skills, ...(stage.skills ?? [])])], ...(tools ? { tools } : {}), ...(turns ? { turns } : {}), ...(role ? { role } : {}), ...(team ? { team } : {}), ...(stage.kind === "recruit" ? { capabilities: this.known(specOf(row)) } : {}),
       ...(stage.do ? { do: stage.do } : {}), ...(own.length > 1 ? { outcomes: own } : {}),
       minutesLeft: Math.max(0, Math.floor(this.left(row) / MIN)),
       // checks は自分が証拠を出す条件、goals は依頼全体の目標 (この段階では証拠を求めない)。
@@ -355,6 +363,16 @@ export class Board {
       ...(operations.length ? { operations } : {}),
     };
   }
+  /** 専門家に見せる、同じ回の仲間の途中の記録。はじめから書いてある枝どうしは、見方が混ざらないように見せない。 */
+  private team(row: Row) {
+    if (!specOf(row).role || !row.parent) return null;
+    return this.q("SELECT * FROM task_board WHERE parent=? AND live=1 AND id!=? ORDER BY rowid", row.parent, row.id).map((r) => {
+      const p = progressOf(r);
+      return { id: r.stage, role: specOf(r).role, state: r.state, ...(p.findings ? { findings: p.findings } : {}),
+        ...(p.decisions.length ? { decisions: p.decisions } : {}), ...(p.ruledOut.length ? { ruledOut: p.ruledOut } : {}), ...(p.notes.length ? { notes: p.notes } : {}) };
+    });
+  }
+  private known(spec: Spec) { return spec.capability === SPARE ? [SPARE] : [...new Set(["general", "oci-git", ...this.solo, spec.capability])]; }
   activeCount(p: string) {
     return this.q("SELECT owner FROM task_board WHERE state='working' AND owner=? AND until_ms>?", p, this.now()).length;
   }
@@ -377,14 +395,14 @@ export class Board {
   }
 
   /** 途中の記録を保存し、期限を延ばす。作業時間の上限より先へは延びない。 */
-  renew(p: string, a: Args) {
+  renew(p: string, a: Args): { renewed: boolean; leaseUntil?: number; minutesLeft?: number; team?: unknown[]; note?: string } {
     const row = this.held(p, a.requestId);
     if (!row) return { renewed: false, note: "期限切れか取り消し。作業を止める" };
     this.save(row, a);
-    const left = this.left(row);
+    const left = this.left(row), team = this.team(row);
     const until = this.now() + Math.min(LEASE_MS, left);
     this.q("UPDATE task_board SET until_ms=? WHERE id=?", until, row.id);
-    return { renewed: true, leaseUntil: until, minutesLeft: Math.max(0, Math.floor(left / MIN)) };
+    return { renewed: true, leaseUntil: until, minutesLeft: Math.max(0, Math.floor(left / MIN)), ...(team ? { team } : {}) };
   }
 
   finish(p: string, a: Args) {
@@ -411,6 +429,11 @@ export class Board {
       this.inspect(parse(a.flow), specOf(row));
       proposal = { flow: parse(a.flow), reason: str(a.question, 1000) };
     }
+    if (a.experts !== undefined && a.result === "done") {
+      if (stage.kind !== "recruit") throw Error("experts は recruit の段階だけで出す");
+      const bad = [...validate(expertsSchema, a.experts), ...(Array.isArray(a.experts) ? checkExperts(a.experts as Expert[], this.known(specOf(row))) : [])];
+      if (bad.length) return { accepted: false, missing: ["experts"], note: `まだ担当のまま。experts を直して tasks_finish をもう一度呼ぶ: ${bad.slice(0, 5).join(" / ")}` };
+    }
     let progress = this.save(row, a), outcome: string;
     if (a.result === "needs_input") outcome = "missing_input";
     else if (a.result === "handoff") outcome = "handoff";
@@ -418,11 +441,12 @@ export class Board {
     else {
       const judged = judge(stage, a, progress, all);
       if ("missing" in judged) {
-        const what = { findings: "findings に分かったこと", question: "question に出し手へ聞くこと", checks: "checks に、missing の id ごとの ok と evidence " }[judged.need];
+        const what = { findings: "findings に分かったこと", question: "question に出し手へ聞くこと", checks: "checks に、missing の id ごとの ok と evidence ", experts: "experts に、要る専門家 (id・role・do) " }[judged.need];
         return { accepted: false, missing: judged.missing, note: `まだ担当のまま。${what}を付けて tasks_finish をもう一度呼ぶ。送れない (道具の一覧が古い) なら handoff で返す` };
       }
       outcome = judged.outcome;
     }
+    if (stage.kind === "recruit" && outcome === "ready") progress = { ...progress, experts: a.experts as Expert[] };
     if (outcome === "missing_input" || stage.next[outcome] === "asking") progress = { ...progress, question: str(a.question, 1000), ...(proposal ? { proposal } : {}) };
     if (sideOf(stage) === "claimed") {
       // 途中の記録は progress にあるので、結果には担当の報告だけを置く。
@@ -482,7 +506,7 @@ export class Board {
     // 確かめる段階は、作った担当には渡さない。作る段階の無い流れでは、調べた担当に渡さない。
     const producing = stage.kind === "work" || (!flow.stages.some((s) => s.kind === "work") && side === "claimed");
     const makers = { ...JSON.parse(row.makers) as Record<string, string>, ...(producing && by.agent && !retry ? { [row.stage]: by.agent } : {}),
-      ...(producing && stage.kind === "parallel" ? Object.fromEntries(Object.entries(progress.branches).flatMap(([id, b]) => b.agent ? [[id, b.agent]] : [])) : {}) };
+      ...(producing && stage.kind === "parallel" ? Object.fromEntries(Object.entries(progress.branches).flatMap(([id, b]) => b.agent ? [[`${row.stage}/${id}`, b.agent]] : [])) : {}) };
     if (stop && !stageOf(flow, to)) this.q("UPDATE task_board SET result=json_set(coalesce(result,'{}'),'$.stopped',?) WHERE id=?", stop, row.id);
     this.q("UPDATE task_board SET used_ms=used_ms+? WHERE id=?", spent, root.id);
     this.q(`UPDATE task_board SET owner=NULL,rid=NULL,until_ms=0,attempts=?,repairs=repairs+?,progress=?,history=?,tried=?,makers=? WHERE id=?`,
@@ -569,7 +593,7 @@ export class Board {
         remaining: missing(spec.verify === "none" ? p.claimed : p.verified, checks),
       } : {}),
       ...notes,
-      ...(branches.length ? { running: branches.map((r) => ({ branch: r.stage, state: r.state, agent: r.owner ?? r.worker, attempts: r.attempts, ...(progressOf(r).next ? { next: progressOf(r).next } : {}) })) } : {}),
+      ...(branches.length ? { running: branches.map((r) => ({ branch: r.stage, ...(specOf(r).role ? { role: specOf(r).role } : {}), state: r.state, agent: r.owner ?? r.worker, attempts: r.attempts, ...(progressOf(r).next ? { next: progressOf(r).next } : {}) })) } : {}),
       ...(asking ? { question: `${asking.stage}: ${progressOf(asking).question ?? ""}` } : {}),
       used: { minutes: Math.round(root.used_ms / MIN), ofMinutes: limitOf(specOf(root)) / MIN, repairs: root.repairs, ofRepairs: specOf(root).maxRepairs ?? DEFAULT_REPAIRS, claims: root.claims, ofClaims: MAX_CLAIMS },
       ...(history.length ? { history } : {}),

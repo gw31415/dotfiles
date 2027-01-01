@@ -311,6 +311,16 @@ working_directory = "{{ env.HOME }}"
 restart = "always"
 restart_sec = "10"
 
+# OpenAI の API (従量) を pi で動かす受け手。自律グラフの急がない仕事だけを取る。使える額は OpenAI の側の上限に任せる (Ama、2027-01-02)。
+# ★ 鍵は mise run harness:openai-key で手で置く (再起動は要らない)。鍵が無い間と上限に当たった間は、何も取らない。
+[bootstrap.linux.systemd.units.openai-hub]
+description = "Take spare-time tasks from the MCP Events hub with the OpenAI API"
+exec_start = "{{ env.HOME }}/.config/mise/oci/glm-hub/run"
+environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:{{ env.HOME }}/.local/bin:/usr/local/bin:/usr/bin:/bin", OPENAI_HUB = "1", GLM_HUB_LISTEN = "127.0.0.1:8832", GLM_HUB_MODEL = "openai/gpt-6.1-terra", OPENAI_HUB_LIGHT_MODEL = "gpt-6-luna", GLM_HUB_REPOS = "{{ env.HOME }}/ghq/github.com" }
+working_directory = "{{ env.HOME }}"
+restart = "always"
+restart_sec = "10"
+
 # MCP サーバーポータル (mcp.amas.dev) の呼び出しログを 1 時間ごとに差分だけ読み、Claude の行を
 # ~/.local/state/mcp-usage/rows.json に溜める (oci/mcp-usage/usage.mjs の先頭)。週 1 回の見張り
 # (イベントハブの定期実行 mcp-code-mode、cloudflare/event-hub/src/config.ts) が usage.mjs の watch で判定する。
@@ -328,10 +338,10 @@ description = "Every hour: the MCP portal's call logs"
 on_calendar = "*-*-* *:17:00"
 unit = "mcp-usage"
 
-# 共通の受付 (cloudflare/event-hub) の自動改善。新しい失敗があった日に GPT が出す案を機械で確かめ、本番に入れて試し、通れば main に入れる。
-# だめなら前の版に戻す (oci/harness-release/README.md)。案を出す側は cloudflare/event-hub/src/config.ts の harness-improve。
+# 共通の受付 (cloudflare/event-hub) の自動改善。自律グラフが出す案を機械で確かめ、本番に入れて試し、通れば main に入れる。
+# だめなら前の版に戻す (oci/harness-release/README.md)。案を出す側は cloudflare/event-hub/src/config.ts の graph。
 [bootstrap.linux.systemd.units.harness-release]
-description = "Check and release the weekly Event Hub improvement"
+description = "Check and release the Event Hub's own improvements"
 exec_start = "{{ env.HOME }}/.config/mise/oci/harness-release/run tick"
 environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
 working_directory = "{{ env.HOME }}"
@@ -339,9 +349,18 @@ start = false
 wanted_by = []
 
 [bootstrap.linux.systemd.units.harness-release-timer]
-description = "Every 30 minutes: the Event Hub improvement"
-on_calendar = "*-*-* *:08,38:00"
+description = "Every 10 minutes: the Event Hub's own improvements"
+on_calendar = "*-*-* *:08/10:00"
 unit = "harness-release"
+
+# 受付の弱い所を、モデルを使わずに 24 時間探し続ける (oci/harness-release/scout.mjs)。ほかの仕事を遅くしないよう、空いた CPU だけを使う。
+[bootstrap.linux.systemd.units.harness-scout]
+description = "Look for weak spots in the Event Hub around the clock"
+exec_start = "/usr/bin/nice -n 19 {{ env.HOME }}/.local/share/mise/shims/node {{ env.HOME }}/.config/mise/oci/harness-release/scout.mjs"
+environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
+working_directory = "{{ env.HOME }}"
+restart = "always"
+restart_sec = "300"
 
 [bootstrap.linux.systemd.units.openusage]
 description = "Collect OpenUsage balances"
@@ -425,20 +444,20 @@ dir = "{{ env.HOME }}/.config/mise"
 run = "node oci/mcp-usage/usage.mjs review"
 
 [tasks."harness:openai-key"]
-description = "受付の自律ループが使う OpenAI の API キーを置く (手で入れる)"
+description = "受付の自律グラフが使う OpenAI の API キーを置く (手で入れる)"
 raw = true
 run = "python3 {{ env.HOME }}/.config/mise/oci/glm-hub/set-openai-key.py"
 
 [tasks."harness:status"]
-description = "Show what the Event Hub's self-improvement did lately"
+description = "Show what the autonomous graph is doing"
 run = "{{ env.HOME }}/.config/mise/oci/harness-release/run status"
 
 [tasks."harness:pause"]
-description = "Stop the Event Hub's self-improvement"
+description = "Stop the autonomous graph"
 run = "{{ env.HOME }}/.config/mise/oci/harness-release/run pause"
 
 [tasks."harness:resume"]
-description = "Resume the Event Hub's self-improvement"
+description = "Resume the autonomous graph"
 run = "{{ env.HOME }}/.config/mise/oci/harness-release/run resume"
 
 [tasks."harness:undo"]

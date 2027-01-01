@@ -7,6 +7,7 @@ import { Limits } from "./limits.ts";
 import { Sockets } from "./sockets.ts";
 import { Delivery } from "./delivery.ts";
 import { Subscriptions } from "./subscriptions.ts";
+import { Walker } from "./walker.ts";
 import { Schedules } from "./schedules.ts";
 import { HubHealth } from "./health.ts";
 
@@ -16,6 +17,8 @@ export type { Health, Problem, SqlLike, Transport, TransportResponse } from "./c
 export class Hub {
   readonly board: Board;
   readonly config: HubConfig;
+  /** 自律グラフを歩くプログラム。設定に無ければ動かない。 */
+  readonly walker: Walker;
   private readonly ctx: HubContext;
   private readonly limits: Limits;
   private readonly sockets: Sockets;
@@ -29,6 +32,7 @@ export class Hub {
       if (this.ctx.types.has("tasks.available")) return this.publish(HUB, "tasks.available", { capability }).cursor;
     });
     this.board = this.ctx.board;
+    this.walker = new Walker(this.ctx);
     const schedules = new Schedules(this.ctx);
     this.limits = new Limits(this.ctx);
     this.sockets = new Sockets(this.ctx, this.limits);
@@ -109,11 +113,14 @@ export class Hub {
 
   /** 次に alarm を張る時刻 (無ければ null)。 */
   nextDue(): number | null {
-    return this.delivery.nextDue();
+    const all = [this.delivery.nextDue(), this.walker.due()].filter((t): t is number => t !== null);
+    return all.length ? Math.min(...all) : null;
   }
 
   async runDue(): Promise<number | null> {
-    return this.delivery.runDue();
+    await this.delivery.runDue();
+    this.walker.run();
+    return this.nextDue();
   }
 
   async selfCheck(): Promise<Health> {

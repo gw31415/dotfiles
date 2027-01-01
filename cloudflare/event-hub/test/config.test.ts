@@ -24,7 +24,7 @@ test("paths, audiences and names are unique; dots can read what portal publishes
     assert.ok(dots.canRead.includes(r.name), r.name);
   }
   // 依頼はポータルから共通の受付に出す。dots は取るだけ。宛先つきの依頼の種類は無い。
-  assert.deepEqual(config.principals.map((p) => [p.name, p.tasks]), [["portal", "submit"], ["dots", "work"], ["glm", undefined], ["gpt", undefined]]);
+  assert.deepEqual(config.principals.map((p) => [p.name, p.tasks]), [["portal", "submit"], ["dots", "work"], ["glm", undefined], ["gpt", undefined], ["openai", undefined]]);
   assert.ok(!config.eventTypes.some((t) => t.name.includes(".task.")));
   // 12/16 の計測が終わったので、dots は試しの合図を購読できない。
   assert.ok(!dots.canRead.includes("hub.canary"));

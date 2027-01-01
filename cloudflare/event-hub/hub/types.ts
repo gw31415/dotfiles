@@ -1,5 +1,6 @@
 // ハブの設定の型。値 (ドメイン・受け手・上限など) は使う側の設定ファイルが渡し、
 // hub/ の中には個人や環境に依存する値を置かない。
+import type { Add } from "./graph.ts";
 import type { JsonSchema } from "./schema.ts";
 
 export interface EventType {
@@ -79,10 +80,21 @@ export interface Schedule {
   /** 出す最初の日と最後の日 (YYYY-MM-DD、同じ時刻帯)。 */
   activeFrom?: string;
   activeUntil?: string;
-  /** new-troubles なら、前に出した後に新しい失敗 (hub/trouble.ts) があった日だけ出す。見るのはハブで、モデルは使わない。 */
-  when?: "new-troubles";
   task: { title: string; body: string; capability?: string; category?: string;
     checks?: { id: string; text: string }[]; verify?: "none" | "other"; verifyCapability?: string; maxRepairs?: number; minutes?: number };
+}
+
+/** 自律グラフ (walker.ts)。source の入口から、グラフと依頼を読める。 */
+export interface GraphConfig {
+  source: string;
+  /** 同時に進める点と、1 日に出す依頼の上限。グラフの側からは変えられない。 */
+  parallel: number; perDay: number;
+  /** はじめに置く点。fixed は設定のとおりに保ち、担当からは変えられない。 */
+  nodes: Add[];
+  /** 仕事の点が必ず読むスキル。 */
+  skills: string[];
+  /** area の付いた仕事に足すスキルと条件。 */
+  areas: Record<string, { skills: string[]; checks: { id: string; text: string }[] }>;
 }
 
 export interface HubConfig {
@@ -111,6 +123,8 @@ export interface HubConfig {
   deadlines: Deadline[];
   /** 定期実行。無ければ何も出さない。 */
   schedules?: Schedule[];
+  /** 無ければ、頼まれた仕事だけをする。 */
+  graph?: GraphConfig;
   /** 一度できたら、消えたときに異常とする購読 (受け手と name の組)。 */
   expectedSubscriptions: { principal: string; name: string }[];
   /** 自己点検の目安。 */

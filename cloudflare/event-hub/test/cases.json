@@ -30,7 +30,7 @@
   {
     "name": "違った条件だけ作業に戻り、合った条件と調べた結果は残る。戻す回数を使い切ると止まる",
     "seen": "記事の CSV の例。1 つの不具合で調査からやり直さない",
-    "task": { "investigate": true, "verify": "other", "maxRepairs": 1, "checks": [{ "id": "header", "text": "h" }, { "id": "rows", "text": "r" }] },
+    "task": { "template": "investigate", "verify": "other", "maxRepairs": 1, "checks": [{ "id": "header", "text": "h" }, { "id": "rows", "text": "r" }] },
     "steps": [
       { "as": "a", "claim": ["general"], "expect": { "stage": "investigate" } },
       { "as": "a", "finish": { "result": "done" }, "expect": { "accepted": false, "missing": ["findings"] } },
@@ -323,6 +323,376 @@
       { "status": { "state": "review", "remaining": ["title", "count"] } },
       { "verdict": { "checks": [{ "id": "title", "ok": true, "evidence": "常に表示" }, { "id": "count", "ok": false, "evidence": "表題も数えている" }] }, "expect": { "stage": "work" } },
       { "as": "c", "claim": ["general"], "expect": { "progress": { "verified": { "count": { "ok": false, "evidence": "表題も数えている" } }, "ruledOut": ["入力に重複なし", "title: 空のときに表題が消える"] } } }
+    ]
+  },
+  {
+    "name": "要る専門家をその場で決め、互いの記録を見ながら調べ、足りなければ呼び足してから作る",
+    "seen": "どんな見方が要るかは、読んでみないと分からない",
+    "task": {
+      "template": "team",
+      "checks": [
+        {
+          "id": "ok",
+          "text": "t"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "as": "a",
+        "claim": [
+          "general"
+        ],
+        "expect": {
+          "stage": "recruit",
+          "kind": "recruit"
+        }
+      },
+      {
+        "as": "a",
+        "finish": {
+          "result": "done",
+          "findings": "2 つの見方が要る"
+        },
+        "expect": {
+          "accepted": false,
+          "missing": [
+            "experts"
+          ]
+        }
+      },
+      {
+        "as": "a",
+        "finish": {
+          "result": "done",
+          "findings": "2 つの見方が要る",
+          "experts": [
+            {
+              "id": "speed",
+              "role": "speed の専門家",
+              "do": "speed を突き止める"
+            }
+          ]
+        },
+        "expect": {
+          "accepted": false,
+          "missing": [
+            "experts"
+          ]
+        }
+      },
+      {
+        "as": "a",
+        "finish": {
+          "result": "done",
+          "findings": "2 つの見方が要る",
+          "experts": [
+            {
+              "id": "speed",
+              "role": "speed の専門家",
+              "do": "speed を突き止める"
+            },
+            {
+              "id": "safety",
+              "role": "safety の専門家",
+              "do": "safety を突き止める"
+            }
+          ]
+        },
+        "expect": {
+          "accepted": true,
+          "stage": "team"
+        }
+      },
+      {
+        "as": "a",
+        "claim": [
+          "general"
+        ],
+        "expect": {
+          "stage": "speed",
+          "role": "speed の専門家",
+          "do": "speed を突き止める",
+          "team": [
+            {
+              "id": "safety",
+              "state": "waiting"
+            }
+          ]
+        }
+      },
+      {
+        "as": "a",
+        "renew": {
+          "findings": "遅いのは読み込み",
+          "notes": [
+            "safety へ: 控えを消してよいか"
+          ]
+        },
+        "expect": {
+          "renewed": true
+        }
+      },
+      {
+        "as": "b",
+        "claim": [
+          "general"
+        ],
+        "expect": {
+          "stage": "safety",
+          "team": [
+            {
+              "id": "speed",
+              "state": "working",
+              "findings": "遅いのは読み込み",
+              "notes": [
+                "safety へ: 控えを消してよいか"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "as": "b",
+        "finish": {
+          "result": "done",
+          "findings": "消すと戻せない"
+        }
+      },
+      {
+        "as": "a",
+        "renew": {
+          "next": "まとめる"
+        },
+        "expect": {
+          "renewed": true,
+          "team": [
+            {
+              "id": "safety",
+              "state": "done",
+              "findings": "消すと戻せない"
+            }
+          ]
+        }
+      },
+      {
+        "as": "a",
+        "finish": {
+          "result": "done",
+          "findings": "遅いのは読み込み"
+        }
+      },
+      {
+        "as": "b",
+        "claim": [
+          "general"
+        ],
+        "expect": {
+          "stage": "merge",
+          "progress": {
+            "branches": {
+              "speed": {
+                "role": "speed の専門家",
+                "findings": "遅いのは読み込み"
+              },
+              "safety": {
+                "findings": "消すと戻せない"
+              }
+            }
+          }
+        }
+      },
+      {
+        "as": "b",
+        "finish": {
+          "result": "done",
+          "outcome": "more",
+          "findings": "保存の見方が足りない"
+        }
+      },
+      {
+        "as": "a",
+        "claim": [
+          "general"
+        ],
+        "expect": {
+          "stage": "recruit",
+          "progress": {
+            "findings": "保存の見方が足りない"
+          }
+        }
+      },
+      {
+        "as": "a",
+        "finish": {
+          "result": "done",
+          "findings": "保存の専門家を足す",
+          "experts": [
+            {
+              "id": "storage",
+              "role": "storage の専門家",
+              "do": "storage を突き止める"
+            },
+            {
+              "id": "speed",
+              "role": "speed の専門家",
+              "do": "speed を突き止める"
+            }
+          ]
+        }
+      },
+      {
+        "as": "a",
+        "claim": [
+          "general"
+        ],
+        "expect": {
+          "stage": "storage"
+        }
+      },
+      {
+        "as": "a",
+        "finish": {
+          "result": "done",
+          "findings": "写しがある"
+        }
+      },
+      {
+        "as": "a",
+        "claim": [
+          "general"
+        ],
+        "expect": {
+          "stage": "speed"
+        }
+      },
+      {
+        "as": "a",
+        "finish": {
+          "result": "done",
+          "findings": "写しから読めば速い"
+        }
+      },
+      {
+        "as": "b",
+        "claim": [
+          "general"
+        ],
+        "expect": {
+          "stage": "merge"
+        }
+      },
+      {
+        "as": "b",
+        "finish": {
+          "result": "done",
+          "findings": "写しから読む"
+        }
+      },
+      {
+        "as": "a",
+        "claim": [
+          "general"
+        ],
+        "expect": {
+          "stage": "work",
+          "progress": {
+            "findings": "写しから読む"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "決めた専門家を取れる担当がいなければ、決めた担当にその場で直させる",
+    "seen": "存在しない担当を指名した枝が、誰にも取られないまま残る",
+    "task": {
+      "template": "team"
+    },
+    "steps": [
+      {
+        "as": "a",
+        "claim": [
+          "general"
+        ],
+        "expect": {
+          "capabilities": [
+            "general",
+            "oci-git",
+            "gpt",
+            "glm"
+          ]
+        }
+      },
+      {
+        "as": "a",
+        "finish": {
+          "result": "done",
+          "findings": "f",
+          "experts": [
+            {
+              "id": "x",
+              "role": "x の専門家",
+              "do": "x を突き止める",
+              "capability": "wizard"
+            },
+            {
+              "id": "y",
+              "role": "y の専門家",
+              "do": "y を突き止める"
+            }
+          ]
+        },
+        "expect": {
+          "accepted": false,
+          "missing": [
+            "experts"
+          ]
+        }
+      },
+      {
+        "as": "a",
+        "finish": {
+          "result": "done",
+          "findings": "f",
+          "experts": [
+            {
+              "id": "x",
+              "role": "x の専門家",
+              "do": "x を突き止める",
+              "capability": "glm"
+            },
+            {
+              "id": "y",
+              "role": "y の専門家",
+              "do": "y を突き止める"
+            }
+          ]
+        },
+        "expect": {
+          "accepted": true
+        }
+      },
+      {
+        "as": "gpt",
+        "claim": [
+          "general",
+          "gpt"
+        ],
+        "expect": {
+          "stage": "y"
+        }
+      },
+      {
+        "as": "glm",
+        "claim": [
+          "general",
+          "glm"
+        ],
+        "expect": {
+          "stage": "x"
+        }
+      }
     ]
   }
 ]

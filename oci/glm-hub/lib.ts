@@ -26,15 +26,17 @@ const MAX_LINE = 256 << 10;
 const KEEP_DONE_MS = 30 * 24 * 3_600_000;
 
 export interface Config {
-  target: "glm" | "gpt";
+  target: "glm" | "gpt" | "openai";
   host: string; port: number;
   repos: string; // <根>/<owner>/<name>
   provider: string; model: string; // pi の provider と model (zai / glm-5.4)
   stateDir: string; workDir: string; secretsFile: string;
+  /** 専門家 1 人の調べ物に使う安いモデル。 */
+  lightModel?: string;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  const target = env.GPT_HUB === "1" ? "gpt" : "glm";
+  const target = env.GPT_HUB === "1" ? "gpt" : env.OPENAI_HUB === "1" ? "openai" : "glm";
   if (target === "gpt") return {
     target, host: "127.0.0.1", port: 8831, provider: "codex", model: "default",
     stateDir: env.HOME + "/.local/state/gpt-hub",
@@ -51,8 +53,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   return {
     target, host: host!, port: Number(port),
     repos: need("GLM_HUB_REPOS"), provider: provider!, model: rest.join("/"),
-    stateDir: env.GLM_HUB_STATE ?? path.join(home, ".local/state/glm-hub"),
-    workDir: env.GLM_HUB_WORK ?? path.join(home, "work/glm-hub"),
+    stateDir: env.GLM_HUB_STATE ?? path.join(home, `.local/state/${target}-hub`),
+    workDir: env.GLM_HUB_WORK ?? path.join(home, `work/${target}-hub`),
+    ...(env.OPENAI_HUB_LIGHT_MODEL ? { lightModel: env.OPENAI_HUB_LIGHT_MODEL } : {}),
     secretsFile: env.GLM_HUB_SECRETS ?? path.join(home, ".config/glm-hub/secrets.json"),
   };
 }
@@ -66,12 +69,18 @@ export interface Evidence { id: string; ok: boolean; evidence: string }
 export interface Artifact { repo: string; branch?: string; commit: string }
 /** ハブに保存する途中の記録 (cloudflare/event-hub/hub/progress.ts)。 */
 export interface Notes {
-  checks?: Evidence[]; findings?: string; decisions?: string[]; ruledOut?: string[]; next?: string;
+  checks?: Evidence[]; findings?: string; decisions?: string[]; ruledOut?: string[]; notes?: string[]; next?: string;
 }
 export interface Task {
   taskId: string; requestId: string; title: string; body: string;
   /** 流れの中での名前と、することの種類。 */
-  stage: string; kind: "investigate" | "merge" | "work" | "verify";
+  stage: string; kind: "investigate" | "merge" | "work" | "verify" | "recruit";
+  /** 専門家としての役と、仲間の途中の記録。recruit なら、指名できる担当。 */
+  role?: string; team?: unknown[]; capabilities?: string[];
+  /** この点に付いたスキルの名前と、ふだんは渡さない道具。 */
+  skills?: string[]; tools?: string[];
+  /** 条件がそろうまで、同じ担当を続けて動かす回数の上限。 */
+  turns?: number;
   /** この段階ですること、証拠を出す条件、依頼全体の目標、選べる結果。 */
   do?: string; checks?: { id: string; text: string }[]; goals?: { id: string; text: string }[]; outcomes?: string[];
   /** 前の担当までの記録と履歴。 */
@@ -82,7 +91,7 @@ export interface Task {
 }
 export interface Result extends Notes {
   requestId: string; result: "done" | "handoff" | "needs_input" | "failed";
-  reason?: "limit" | "timeout" | "interrupted" | "error"; resetAt?: string; question?: string; outcome?: string; flow?: unknown;
+  reason?: "limit" | "timeout" | "interrupted" | "error"; resetAt?: string; question?: string; outcome?: string; flow?: unknown; experts?: unknown;
   summary: string; repo?: string; branch?: string; commits?: number; diffstat?: string; artifacts?: Artifact[]; finishedAt: string;
 }
 
@@ -98,10 +107,12 @@ export function toTask(data: unknown, now: Date): Task | null {
   if (typeof d.taskId !== "string" || !/^task_[0-9a-f]{32}$/.test(d.taskId)) return null;
   if (typeof d.title !== "string" || !d.title || typeof d.body !== "string" || !d.body) return null;
   if (typeof d.stage !== "string" || !/^[a-z][a-z0-9_-]{0,39}$/.test(d.stage)) return null;
-  if (d.kind !== "investigate" && d.kind !== "merge" && d.kind !== "work" && d.kind !== "verify") return null;
+  if (d.kind !== "investigate" && d.kind !== "merge" && d.kind !== "work" && d.kind !== "verify" && d.kind !== "recruit") return null;
   return {
     taskId: d.taskId, requestId: d.requestId, title: d.title, body: d.body, stage: d.stage, kind: d.kind,
-    ...(typeof d.do === "string" ? { do: d.do } : {}),
+    ...(typeof d.do === "string" ? { do: d.do } : {}), ...(typeof d.role === "string" ? { role: d.role } : {}),
+    ...(Array.isArray(d.team) ? { team: d.team } : {}), ...(Array.isArray(d.capabilities) ? { capabilities: d.capabilities as string[] } : {}),
+    ...(Array.isArray(d.skills) ? { skills: d.skills as string[] } : {}), ...(Array.isArray(d.tools) ? { tools: d.tools as string[] } : {}), ...(typeof d.turns === "number" ? { turns: d.turns } : {}),
     ...(Array.isArray(d.checks) ? { checks: d.checks as Task["checks"] & object } : {}),
     ...(Array.isArray(d.goals) ? { goals: d.goals as Task["goals"] & object } : {}),
     ...(Array.isArray(d.outcomes) ? { outcomes: d.outcomes as string[] } : {}),
@@ -114,7 +125,7 @@ export function toTask(data: unknown, now: Date): Task | null {
 
 /** 上限の文面から戻る時刻を読む。Z.AI の時刻は UTC+8。上限でなければ null、時刻が無ければ { at: undefined }。 */
 export function limitOf(message: string | undefined, now = Date.now()): { at?: Date } | null {
-  if (!message || !/usage limit|limit reached|rate limit|1308|1310/i.test(message)) return null;
+  if (!message || !/usage limit|limit reached|rate limit|1308|1310|insufficient_quota|exceeded your current quota|hard limit/i.test(message)) return null;
   // Codex は「try again in 2 days 3 hours 4 minutes」。
   const wait = /try again in ((?:\d+ (?:day|hour|minute)s?\s*)+)/i.exec(message)?.[1];
   if (wait) {
@@ -181,6 +192,8 @@ export interface Deps {
   salvage: (t: Task) => Promise<Result>;
   /** モデルが残した途中の記録。 */
   notes: (requestId: string) => Promise<Notes | null>;
+  /** 仲間の専門家の途中の記録を、モデルの道具から読める所に置く。 */
+  team: (requestId: string, team: unknown) => Promise<void>;
   now: () => number;
 }
 
@@ -296,7 +309,7 @@ export class Daemon {
 }
 
 /** ハブとの 1 本の接続。1 行 1 つの JSON を読む。 */
-export function serveConnection(sock: Socket, daemon: Daemon, offer: { model: string; capabilities: string[] }) {
+export function serveConnection(sock: Socket, daemon: Daemon, offer: { model: string; capabilities: () => Promise<string[]> }) {
   const write = (m: unknown) => { if (!sock.destroyed) sock.write(JSON.stringify(m) + "\n"); };
   daemon.conns.add(write);
   sock.on("close", () => { daemon.conns.delete(write); });
@@ -316,15 +329,16 @@ export function serveConnection(sock: Socket, daemon: Daemon, offer: { model: st
       buf = buf.slice(nl + 1);
       if (!line) continue;
       chain = chain.then(async () => {
-        let msg: { type?: unknown; data?: unknown; requestId?: unknown };
+        let msg: { type?: unknown; data?: unknown; requestId?: unknown; team?: unknown };
         try { msg = JSON.parse(line) as typeof msg; } catch { return; }
         if (msg.type === "offer") {
           const busy = (await daemon.store.queued()).some((t) => !t.result);
-          write({ type: "pull", model: offer.model, capabilities: busy ? [] : offer.capabilities });
+          write({ type: "pull", model: offer.model, capabilities: busy ? [] : await offer.capabilities() });
         } else if (msg.type === "task") {
           const again = await daemon.take(msg.data);
           if (again) write({ type: "result", data: again });
         } else if (msg.type === "stop") daemon.stop(msg.requestId, "ハブが取り消したか、期限が切れた");
+        else if (msg.type === "team" && typeof msg.requestId === "string") await daemon.deps.team(msg.requestId, msg.team);
         else if (msg.type === "ack") await daemon.ack(msg.requestId);
       }).catch((e) => { console.error(`行を扱えなかった: ${(e as Error).message}`); });
     }

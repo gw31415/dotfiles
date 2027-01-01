@@ -1,5 +1,7 @@
 import { TOOLS } from "./gpt.ts";
-import { toolsFor } from "./tools.ts";
+import { readSkill } from "./skills.ts";
+import { graphFor, toolsFor } from "./tools.ts";
+import { offers, rest, surplus, type Usage } from "./budget.ts";
 import { afterEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -8,7 +10,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { outside, shellBlock } from "./guard.ts";
-import { capabilities, Daemon, LEASE_MS, limitOf, loadConfig, makeResult, modelName, serveConnection, Store, toTask, type Notes, type Result, type Task } from "./lib.ts";
+import { capabilities, Daemon, LEASE_MS, limitOf, loadConfig, makeResult, modelName, serveConnection, Store, toTask, type Config, type Notes, type Result, type Task } from "./lib.ts";
 import { forHub, Run } from "./notes.ts";
 import { branchOf, folderOf, prepare, pushedSince, recentRepos } from "./place.ts";
 import { brief, report, work, type Model } from "./work.ts";
@@ -80,6 +82,7 @@ async function setup(run?: (t: Task, signal: AbortSignal) => Promise<Partial<Res
     work: async (t, signal) => { ran.push(t.requestId); return makeResult({ requestId: t.requestId, result: "done", summary: "ok", ...await run?.(t, signal) }); },
     salvage: async (t) => makeResult({ requestId: t.requestId, result: "failed", reason: "interrupted", summary: "止まった" }),
     notes: async (id) => notes[id] ?? null,
+    team: (id, team) => new Run(dir, id).meet(team),
     now: () => clock.now,
   });
   return { dir, store, d, ran, sent, clock, notes, link: (m: unknown) => { sent.push(m); } };
@@ -149,7 +152,7 @@ test("work stops when the hub says so, and when the hub is gone longer than the 
 test("over TCP: ping on connect, unacked results resent on reconnect", async () => {
   const x = await setup();
   const { d } = x;
-  const server = net.createServer((s) => serveConnection(s, d, { model: "zai/glm-5.4", capabilities: ["general", "oci-git", "glm"] }));
+  const server = net.createServer((s) => serveConnection(s, d, { model: "zai/glm-5.4", capabilities: async () => ["general", "oci-git", "glm"] }));
   await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
   const port = (server.address() as net.AddressInfo).port;
   const client = async () => {
@@ -322,7 +325,7 @@ test("a stopped attempt keeps its edits and notes, and the next one continues fr
   }), never);
   assert.equal(r.commits, 1); // 途中のコミットは、終わったら 1 つにまとめる
   assert.equal(sh(path.join(x.cfg.repos, "o/a"), "log", "-1", "--format=%s", r.branch!), "t");
-  assert.match(brief(again), /README を書く/);
+  assert.match(await brief(again), /README を書く/);
 
   // 別の受け手は枝を持たないので、記録にあるコミットから自分の枝を切る。
   const glm = { ...x.cfg, target: "glm" as const, workDir: path.join(x.root, "glm") };
@@ -419,6 +422,76 @@ test("週次の対象スキルだけを検査後に main へ反映する", async
 
 test("GPT に渡す道具は、どれも承認待ちで止まらない", async () => {
   const any = async () => null;
-  const names = toolsFor({ open: async () => "", save: any, recent: any, watch: any, review: any }).map((t) => t.name);
+  const names = toolsFor({ open: async () => "", save: any, recent: any, watch: any, review: any, graph: { read: any, edit: any } }).map((t) => t.name);
   assert.deepEqual([...TOOLS].sort(), names.sort());
+});
+
+test("急がない仕事は、契約の枠がこのままだと余るときだけ取る", () => {
+  const now = Date.parse("2027-01-02T00:00:00Z"), H = 3_600_000;
+  const u = (provider: string, windowMinutes: number, remainingPct: number, hours: number, age = 0): Usage => ({ asOf: new Date(now - age).toISOString(), plans: [{ provider, windows: [{ windowMinutes, remainingPct, resetAt: new Date(now + hours * H).toISOString() }] }] });
+  const week = (pct: number, hours: number, age = 0) => surplus(u("openai", 10080, pct, hours, age), "openai", now);
+  assert.equal(week(5, 150), false); // 残り少ない
+  assert.equal(week(80, 140), false); // 戻るまで長く、ふつうの速さで使い切る
+  assert.equal(week(40, 24), true); // 明日戻るのに 4 割余っている
+  assert.equal(week(14, 2), false);
+  assert.equal(week(3, -0.1), true); // もう戻った
+  assert.equal(week(40, 24, H), false); // 古い値では決めない
+  const five = (pct: number, hours: number) => surplus(u("zai", 300, pct, hours), "zai", now);
+  assert.deepEqual([five(100, 5), five(45, 4), five(35, 4), five(35, 1)], [true, true, false, true]);
+  assert.equal(surplus(null, "zai", now), false);
+});
+
+test("OpenAI の API は、鍵があるときに急がない仕事だけを取り、上限に当たったら休む", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "openai-hub-"));
+  cleanups.push(() => fs.rm(dir, { recursive: true, force: true }));
+  const cfg = { target: "openai", stateDir: dir } as Config, base = ["general", "oci-git", "openai"];
+  assert.deepEqual(await offers(cfg, base, async () => undefined, NOW), []);
+  assert.deepEqual(await offers(cfg, base, async () => "sk-x", NOW), ["spare"]);
+  assert.deepEqual(limitOf("429 You exceeded your current quota, please check your plan (insufficient_quota)"), {});
+  await rest(cfg, makeResult({ requestId: RID, result: "failed", reason: "limit", summary: "s" }), NOW);
+  assert.deepEqual(await offers(cfg, base, async () => "sk-x", NOW + 30 * 60_000), []);
+  assert.deepEqual(await offers(cfg, base, async () => "sk-x", NOW + 61 * 60_000), ["spare"]);
+});
+
+test("専門家は役と仲間の記録を受け取り、保存するたびに今の仲間の記録が返る", async () => {
+  const x = await setup(), run = new Run(x.dir, RID), t = task({ kind: "investigate", role: "速さの専門家", team: [{ id: "safety", state: "working" }] } as Partial<Task>);
+  assert.match(await brief(t), /あなたの役: 速さの専門家[\s\S]*"safety"/);
+  assert.equal((await run.save({ notes: ["safety へ: 消してよいか"] }, [])).team, undefined);
+  await x.d.deps.team(RID, [{ id: "safety", findings: "消すと戻せない" }]);
+  assert.deepEqual((await run.save({ findings: "遅いのは読み込み" }, [])).team, [{ id: "safety", findings: "消すと戻せない" }]);
+  assert.deepEqual(forHub((await run.notes())!).notes, ["safety へ: 消してよいか"]);
+  // 専門家を決めるのは recruit だけ。取れる担当のいない指名は、その場で断る。
+  const experts = [{ id: "a", role: "r", do: "d" }, { id: "b", role: "r", do: "d", capability: "wizard" }];
+  await assert.rejects(run.save({ experts }, []), /recruit の段階だけ/);
+  await assert.rejects(run.save({ experts }, [], [], ["spare"]), /wizard を取れる担当がいない/);
+});
+
+test("グラフを直せるのは graph_edit を渡された点だけで、書いたのが担当だと必ず伝わる", () => {
+  assert.equal(graphFor(task({ stage: "think" })).edit, undefined);
+  assert.ok(graphFor(task({ kind: "investigate", tools: ["graph_edit"] })).edit);
+});
+
+test("本文は点のコンテキストから組み立て、スキルは名前で引いてその場で読む", async () => {
+  const text = await brief(task({ kind: "investigate", role: "r", skills: ["graph-think", "dev:write-code-with-intent", "no-such"], outcomes: ["moot", "ready"] }));
+  for (const name of ["basics", "investigate", "expert", "graph-think", "dev:write-code-with-intent"]) assert.match(text, new RegExp(`## ${name}\\n\\n[^(]`));
+  assert.match(text, /## no-such\n\n\(このスキルは見つからなかった/);
+  assert.match(text, /選べる結果: moot・ready/);
+  assert.match(JSON.stringify(await readSkill(undefined, "graph-think")), /自律グラフ/);
+  await assert.rejects(readSkill("../secrets"), /無い/);
+});
+
+test("ループ: 条件がそろうまで同じ担当を動かし続け、進みが無ければ止める", async () => {
+  const x = await repos("o/a"), checks = [{ id: "one", text: "1" }, { id: "two", text: "2" }], never = new AbortController().signal;
+  const seen: string[] = [];
+  const step = (acts: object[]) => async ({ prompt, run }: Parameters<Model>[0]) => { seen.push(prompt); const a = acts[seen.length - 1]; if (a) await run.save(a, checks); return { text: `t${seen.length}` }; };
+  const ok = (id: string) => ({ checks: [{ id, ok: true, evidence: "e" }] });
+  const r = await work(x.cfg, task({ checks }), step([ok("one"), ok("two"), {}]), never);
+  assert.deepEqual([seen.length, r.checks?.length], [2, 2]);
+  assert.match(seen[1]!, /"missing":\["two"\]/);
+  seen.length = 0;
+  await work(x.cfg, task({ checks, requestId: rid("c"), taskId: "task_" + "c".repeat(32) }), step([ok("one")]), never);
+  assert.equal(seen.length, 2); // 2 回目で何も増えなかった
+  seen.length = 0;
+  await work(x.cfg, task({ checks, turns: 1, requestId: rid("d"), taskId: "task_" + "d".repeat(32) }), step([ok("one"), ok("two")]), never);
+  assert.equal(seen.length, 1);
 });
