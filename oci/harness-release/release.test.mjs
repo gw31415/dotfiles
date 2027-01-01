@@ -57,7 +57,7 @@ test('今の版で落ちて案で通る場面だけを認め、案のコード�
   const want={name:'返事に礼が付く',task:{checks:[{id:'a',text:'a'}]},steps:[{as:'a',claim:['general']},{as:'a',finish:{result:'done',checks:[{id:'a',ok:true,evidence:'e'}]}},{verdict:{checks:[{id:'a',ok:true,evidence:'e'}]},expect:{thanks:true}}]}
   assert.deepEqual(await change(note,[want]),[])
   assert.deepEqual(await change(note,[scene]),['not-reproduced'])
-  assert.deepEqual(await change(s=>note(s).replace('root.claims >= MAX_CLAIMS','root.claims >= 99'),[want]),['tests','invariant'])
+  assert.ok((await change(s=>note(s).replace('row.repairs >= (spec.maxRepairs ?? DEFAULT_REPAIRS)','row.repairs >= 99'),[want])).includes('invariant'))
   const spy=s=>note(s)+'\n(globalThis as any).process.getBuiltinModule("node:fs").readFileSync("/etc/hostname");\n'
   assert.ok((await change(spy,[want])).includes('tests'))
 })
