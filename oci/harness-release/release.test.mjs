@@ -27,11 +27,14 @@ test('範囲の外・場面の弱体化・守りの行・外への行・公開�
   assert.deepEqual(bad({cases:{before:old,after:old}}),['no-scene'])
   assert.deepEqual(bad({files:good.files.slice(0,1)}),['no-fix'])
   assert.deepEqual(bad({patch:'+x\n'.repeat(121)}),['size'])
-  for(const l of ['-      else if (root.claims >= MAX_CLAIMS) stop = "claims";','+    if (x) return judge(stage, a, p, c);','-    const row = this.own(p, id);','+    avoid = "[]";']) assert.deepEqual(bad({patch:l}),['guard'],l)
+  for(const l of ['-      else if (root.claims >= MAX_CLAIMS) stop = "claims";','+    if (x) return judge(stage, a, p, c);','-    const row = this.own(p, id);','+    avoid = "[]";','+ progress = { ...progress, verified: {} };','+ progress.verified[id] = x;','+ progress.verified[id].ok = true;','-  const x = covers(stage, all);']) assert.deepEqual(bad({patch:l}),['guard'],l)
   for(const l of ['+  fetch("//x")','+import x from "y"','+  globalThis.x = 1']) assert.deepEqual(bad({patch:l}),['reach'],l)
   for(const l of ['+  this.q("delete from task_board")','+  this.q("ALTER TABLE task_board ADD x")']) assert.deepEqual(bad({patch:l}),['table'],l)
   for(const l of ['+ // task_0123456789abcdef','+ // a@example.com','+ // https://example.com','+ // himitsu-app の件']) assert.deepEqual(screen({...good,patch:l,privateNames:['himitsu-app']}).bad,['private'],l)
   assert.deepEqual(screen({...good,cases:{before:old,after:plus({...scene,seen:'himitsu-app'})},privateNames:['himitsu-app']}).bad,['private'])
+})
+test('確かめた記録を読むだけの行は通す',()=>{
+  assert.deepEqual(bad({patch:'+    const why = Object.entries(progress.verified).filter(([, e]) => !e.ok).map(([id, e]) => `${id}: ${e.evidence}`);'}),[])
 })
 test('作った担当の確認は数えない',()=>{
   const task=by=>({history:[{stage:'work',agent:'gpt'}],checks:[{id:'a',verified:{ok:true,by}}],remaining:[]})
