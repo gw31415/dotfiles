@@ -83,7 +83,7 @@ function world(o={}) {
     version:async()=>w.live, fetch:async()=>w.main, propose:async()=>o.proposal===undefined?good:o.proposal, privateNames:async()=>[], prove:async()=>o.failed??[],
     checkout:async()=>{}, commit:async s=>{seen.push(s);return 'new'}, revert:async()=>o.none?null:'abc',
     deploy:async()=>{if(o.crash) throw Error('crash');w.live='v'+(++w.n)}, restore:async id=>{if(w.stuck) throw Error('api');seen.push('restore');w.live=id},
-    push:async sha=>{if(o.moved) throw Error('non-ff');w.main=sha}, pushed:async sha=>w.main===sha, sleep:async()=>{},
+    push:async sha=>{if(o.moved) throw Error('non-ff');return w.main=o.rebased??sha}, pushed:async sha=>w.main===sha, sleep:async()=>{},
     issue:async(...a)=>{seen.push(a.slice(0,2).join(' '));if(a[1]==='create') w.issue=a.at(-1);return a[1]==='list'?JSON.stringify(w.issue?[{number:1,title:'定期ジョブの失敗: harness-release / 受付の自動改善'}]:[]):''},
     probe:{begin:async()=>({}),smoke:async()=>{if(o.broken===true || (o.broken==='new' && w.live!=='v1')) throw Error('smoke')}},
   }
@@ -115,7 +115,11 @@ test('古いコードのまま動いているうちは試さず、始まらな�
   assert.equal(await tick(io,st),'rolled-back')
   assert.deepEqual([w.live,w.main],['v1','m0'])
 }))
-test('main が先に進んでいたら、入れた版を戻す',()=>play({moved:true},async({io,st,w})=>{
+test('main に載せ直したときは、載せ直したコミットを覚える',()=>play({rebased:'again'},async({io,st,w})=>{
+  assert.equal(await tick(io,st),'released')
+  assert.deepEqual([w.main,st.get().log[0].sha],['again','again'])
+}))
+test('main の受付の側が先に進んでいたら、入れた版を戻す',()=>play({moved:true},async({io,st,w})=>{
   assert.equal(await tick(io,st),'rolled-back')
   assert.deepEqual([w.live,w.main],['v1','m0'])
 }))

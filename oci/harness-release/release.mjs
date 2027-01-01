@@ -105,7 +105,19 @@ export function real() {
       await sh('npx',['cf','deploy',...NOW],{cwd,env})
     },
     restore:id=>cf('workers','deployments','create','--worker',WORKER,'--strategy','percentage','--versions',JSON.stringify([{version_id:id,percentage:100}]),...NOW),
-    push:sha=>git('push','--quiet','origin',sha+':refs/heads/main'),
+    /** main に入れ、入ったコミットを返す。確かめているあいだに main が進んでいても、受付に関わらない変更なら載せ直す。 */
+    async push(sha,remember) {
+      for(let left=3;;left--) {
+        remember(sha) // 入れた直後に落ちても、済んだかどうかを見分けられる
+        if(await git('push','--quiet','origin',sha+':refs/heads/main').then(()=>true,e=>{if(!left) throw e;return false})) return sha
+        const base=await git('rev-parse',sha+'^')
+        await git('fetch','--quiet','origin','main')
+        if(await git('diff','--name-only',base,'origin/main','--',HUB,'oci/harness-release','oci/glm-hub')) throw Error('確かめているあいだに、受付の側が変わった')
+        await checkout('origin/main')
+        await at('-c','user.name=gw31415','-c','user.email=24710985+gw31415@users.noreply.github.com','cherry-pick',sha)
+        sha=await at('rev-parse','HEAD')
+      }
+    },
     pushed:async sha=>{await git('fetch','--quiet','origin','main');return git('merge-base','--is-ancestor',sha,'origin/main').then(()=>true,()=>false)},
     issue:(...a)=>sh('gh',a),
     sleep,probe,
@@ -175,7 +187,9 @@ async function release(io,st,{sha,entry,push=true}) {
     if(version===previous) throw Error('新しい版になっていない')
     await running(io,version)
     await io.probe.smoke(io.call,{half,after})
-    if(push) await io.push(sha)
+    if(push) {
+      sha=await io.push(sha,sha=>st.set({deploy:{...st.get().deploy,sha}}))
+    }
   } catch(e) {
     console.error(e.message)
     return rollback(io,st,entry,push)
