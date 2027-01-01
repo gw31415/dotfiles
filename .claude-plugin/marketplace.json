@@ -85,11 +85,12 @@
     {
       "name": "test-audit",
       "source": {
-        "source": "github",
-        "repo": "mblode/agent-skills"
+        "source": "git-subdir",
+        "url": "https://github.com/mblode/agent-skills.git",
+        "path": "skills/test-audit"
       },
       "strict": false,
-      "skills": ["./skills/test-audit"],
+      "skills": ["./"],
       "description": "増えすぎたテストを、契約ごとに残す 1 本を決めて目標値まで削る"
     }
   ]
