@@ -81,6 +81,16 @@
         "repo": "sahenjp/mekiki"
       },
       "description": "OSS の選定と、入れる前のパッケージの実在・安全の確認 (公式のスキル。呼び方は oci:mekiki-gate)"
+    },
+    {
+      "name": "test-audit",
+      "source": {
+        "source": "github",
+        "repo": "mblode/agent-skills"
+      },
+      "strict": false,
+      "skills": ["./skills/test-audit"],
+      "description": "増えすぎたテストを、契約ごとに残す 1 本を決めて目標値まで削る"
     }
   ]
 }
