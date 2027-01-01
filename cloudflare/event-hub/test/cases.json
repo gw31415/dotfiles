@@ -706,5 +706,36 @@
       { "as": "a", "renew": { "artifacts": [{ "repo": "one/app", "branch": "work/one", "commit": "ccccccc" }] }, "expect": { "renewed": true } },
       { "status": { "artifacts": [{ "repo": "two/app", "branch": "work/two", "commit": "bbbbbbb" }, { "repo": "one/app", "branch": "work/one", "commit": "ccccccc" }] } }
     ]
+  },
+  {
+    "name": "通常完了の履歴に経過秒数が残る",
+    "task": {},
+    "steps": [
+      { "as": "a", "claim": ["general"], "expect": { "stage": "work" } },
+      { "wait": 1 },
+      { "as": "a", "finish": { "result": "done" }, "expect": { "accepted": true, "state": "done" } },
+      { "status": { "state": "done", "history": [{ "stage": "work", "agent": "a", "outcome": "ready", "seconds": 60 }] } }
+    ]
+  },
+  {
+    "name": "一部を確認した後の状態に確認済みの証拠が残る",
+    "seen": "部分確認後の状態表示",
+    "task": { "checks": [{ "id": "first", "text": "一つ目" }, { "id": "second", "text": "二つ目" }] },
+    "steps": [
+      { "as": "a", "claim": ["general"], "expect": { "stage": "work" } },
+      { "as": "a", "finish": { "result": "done", "checks": [{ "id": "first", "ok": true, "evidence": "作業の証拠1" }, { "id": "second", "ok": true, "evidence": "作業の証拠2" }] }, "expect": { "accepted": true, "state": "review" } },
+      { "verdict": { "checks": [{ "id": "first", "ok": true, "evidence": "確認の証拠1" }] }, "expect": { "accepted": false, "missing": ["second"] } },
+      { "status": { "state": "review", "checks": [{ "id": "first", "claimed": { "ok": true, "evidence": "作業の証拠1" }, "verified": { "ok": true, "evidence": "確認の証拠1" } }, { "id": "second", "claimed": { "ok": true, "evidence": "作業の証拠2" }, "verified": null }], "remaining": ["second"] } }
+    ]
+  },
+  {
+    "name": "capabilities は 32 個まで。33 個並べた取得は、中身が正しくても断られる",
+    "seen": "どの場面も 33 個以上並べて取っていなかったので、個数の上限が外れても分からなかった",
+    "task": {},
+    "steps": [
+      { "as": "a", "claim": ["general", "c01", "c02", "c03", "c04", "c05", "c06", "c07", "c08", "c09", "c10", "c11", "c12", "c13", "c14", "c15", "c16", "c17", "c18", "c19", "c20", "c21", "c22", "c23", "c24", "c25", "c26", "c27", "c28", "c29", "c30", "c31", "c32"], "throws": "invalid capabilities" },
+      { "as": "a", "claim": ["general", "c01", "c02", "c03", "c04", "c05", "c06", "c07", "c08", "c09", "c10", "c11", "c12", "c13", "c14", "c15", "c16", "c17", "c18", "c19", "c20", "c21", "c22", "c23", "c24", "c25", "c26", "c27", "c28", "c29", "c30", "c31"], "expect": { "stage": "work" } },
+      { "as": "a", "finish": { "result": "done" }, "expect": { "accepted": true, "state": "done" } }
+    ]
   }
 ]
