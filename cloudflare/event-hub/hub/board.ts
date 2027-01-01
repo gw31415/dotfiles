@@ -116,12 +116,12 @@ export class Board {
   submit(p: string, a: Args) {
     const key = str(a.key, 160), title = str(a.title, 80), body = str(a.body, 4000);
     const capability = str(a.capability ?? "general", 80);
-    const checks = a.checks as Check[] | undefined;
-    if (checks && (!checks.length || checks.length > 12 || new Set(checks.map((c) => c.id)).size !== checks.length ||
-      checks.some((c) => !new RegExp(CHECK_ID).test(c.id) || !str(c.text, 300)))) throw Error("invalid checks");
+    const checks = (a.checks as Check[] | undefined)?.length ? a.checks as Check[] : undefined; // 空は、条件なしと同じ
+    if (checks && (checks.length > 12 || new Set(checks.map((c) => c.id)).size !== checks.length ||
+      checks.some((c) => !new RegExp(CHECK_ID).test(c.id) || !str(c.text, 300)))) throw Error("invalid checks: 12 個まで。id は重ならない英小文字の名前、text は 300 文字まで");
     const verify = a.verify as Plan["verify"];
     if (verify && verify !== "none" && !checks) throw Error("verify needs checks: 確かめる合格条件を checks に書く");
-    if (a.verifyCapability !== undefined && verify !== "other") throw Error("verifyCapability needs verify: other");
+    if (a.verifyCapability !== undefined && verify !== "other") throw Error("verifyCapability needs verify: other (別の担当に確かめさせるなら verify も書く)");
     const clash = a.flow === undefined ? [] : ["verify", "verifyCapability", "investigate", "template"].filter((k) => a[k] !== undefined);
     if (clash.length) throw Error(`flow を書くときは ${clash.join("・")} を省く (確かめ方や調べ方は flow の段階で書く)`);
     const kind = category(title, a.category);
@@ -138,7 +138,7 @@ export class Board {
     const json = JSON.stringify(spec);
     const prior = this.q("SELECT * FROM task_board WHERE source=? AND idem=?", p, key)[0];
     if (prior) {
-      if (prior.spec !== json) throw Error("key reused with different task");
+      if (prior.spec !== json) throw Error("key reused with different task: 同じ key で内容の違う依頼が既にある。別の用件なら key を変える");
       return this.view(prior);
     }
     this.inspect(spec.flow ?? template(spec), spec, !spec.flow);

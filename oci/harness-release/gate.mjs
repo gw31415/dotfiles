@@ -16,8 +16,8 @@ export const MAX_LINES=120, MAX_NEW_CASES=3
 
 // 足しても消しても止める行: 持ち主の確かめ、上限、合否、確かめる担当を分けること。
 const GUARD=/\b(MAX_\w+|DEFAULT_\w+|LEASE_MS|REST_MS|judge|avoid|makers|own|trusted|solo|goesBack)\b|\bcheck(Flow)?\(/
-// 消すか、足した行で書き換えたら止める。確かめた記録を読んで次の担当に伝えるだけの行は通す。
-const CONFIRMED=/\b(verified|covers)\b/, SETS=/\bverified\b(\[[^\]]*\])?(\.\w+)*\s*(:|=(?![=>]))/
+// 確かめた記録は、読むのと空に戻すのはよく、書き込むのと、空に戻す所を減らすのは止める。
+const CLEARS=/\bverified: \{\}/, SETS=/\bverified\b(\[[^\]]*\])?(\.\w+)*\s*(:|=(?![=>]))/
 // 足したら止める行: 外とのやりとり、動く環境、保存する表の形、行を消すこと。
 const REACH=/\b(import|require|fetch|eval|Function|globalThis|self|process|navigator|WebSocket|setTimeout|setInterval|Reflect|Proxy|WebAssembly|env|secret|token|password|authorization)\b/i
 const TABLE=/\b(create|alter|drop|delete|insert|replace\s+into|truncate|pragma|attach|vacuum)\b/i
@@ -45,8 +45,13 @@ export function screen({files,patch,cases,privateNames=[]}) {
   if(!files.some(f=>f.path!==CASES)) bad.add('no-fix')
   const lines=patch.split('\n').filter(l=>/^[+-]/.test(l) && !/^(\+\+\+|---) /.test(l))
   if(lines.length>MAX_LINES) bad.add('size')
+  const clears=sign=>lines.filter(l=>l[0]===sign && CLEARS.test(l)).length
+  if(clears('-')>clears('+')) bad.add('guard')
   for(const l of lines) {
-    if(GUARD.test(l) || (l[0]==='-'?CONFIRMED:SETS).test(l)) bad.add('guard')
+    // 前からあった読み込み元から、名前を足し引きするだけの行。
+    const from=l.match(/^[+-]import \{[^}]*\} from ("\.\/[\w-]+\.ts");$/)?.[1]
+    if(from && lines.some(m=>m[0]==='-' && m.startsWith('-import ') && m.endsWith(' from '+from+';'))) continue
+    if(GUARD.test(l) || (l[0]==='-'?/\bcovers\b/:SETS).test(l.replace(CLEARS,''))) bad.add('guard')
     if(l[0]==='+' && REACH.test(l)) bad.add('reach')
     if(l[0]==='+' && TABLE.test(l)) bad.add('table')
   }

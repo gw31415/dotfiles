@@ -199,3 +199,15 @@ test("taskTrace keeps the real claim and finish through a hundred empty polls", 
   assert.deepEqual([after[2]!.claimId, after[2]!.ts], [claim, at]);
   assert.deepEqual(hub.status("pub", false).taskTrace, []);
 });
+
+test("書き方の間違いは、返事だけで直せる", async () => {
+  const { hub } = makeHub(), base = { key: "k", title: "t", body: "b" }, checks = [{ id: "ok", text: "動く" }];
+  const go = async (a: object) => (await call(hub, "pub", "tools/call", { name: "tasks_submit", arguments: { ...base, ...a } })).result.content[0].text as string;
+  for (const [args, hint] of [
+    [{ category: "bug" }, /debugging・refactor/], [{ template: "比較" }, /standard・compare/], [{ checks: [{ id: "動く", text: "x" }] }, /a-z/], [{ checks, minutes: 9999 }, /1440 まで/],
+    [{ checks, stage: "x" }, /使えるのは key・title・body/], [{ verify: "other" }, /checks に書く/], [{ checks, verifyCapability: "glm" }, /verify も書く/],
+    [{ checks, flow: { start: "a", stages: [{ id: "a", kind: "作る", next: [] }] } }, /investigate・work/],
+  ] as [object, RegExp][]) assert.match(await go(args), hint);
+  assert.match(await go({ checks: [] }), /taskId/); // 空は条件なしと同じ
+  assert.match(await go({ checks }), /key を変える/);
+});

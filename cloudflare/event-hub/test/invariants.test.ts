@@ -23,16 +23,18 @@ const AGENTS = ["p", "q", "r", "gpt", "glm"], MIN = 60_000;
 const SEED = Number(process.env.SEED ?? 0);
 const random = (seed: number) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
 
-function play(seed: number, plan: Record<string, unknown>, honest: number) {
+/** honest は、確かめる担当が良いと言う割合、care は証拠を出し忘れない割合。作る担当はたいてい良いと言う。 */
+function play(seed: number, plan: Record<string, unknown>, honest: number, care: number) {
   const r = random(seed), pick = <T>(xs: readonly T[]) => xs[Math.floor(r() * xs.length)]!;
   const time = clock(), sql = memorySql(), limit = Number(plan.minutes ?? 360) * MIN, repairs = Number(plan.maxRepairs ?? 2);
   let b = new Board(sql, time.now);
   const { taskId } = b.submit("user", { key: "k", title: "t", body: "b", ...plan });
   const held = new Map<string, { rid: string; kind: string; stage: string; until: number; outcomes?: string[] }>();
   const made = new Map<string, string>(); // 作る段階 → 最後に作った担当
-  let seen = new Map<string, string>(); // 最後に作ってから、良いと確かめた条件 → 確かめた担当
+  let seen = new Map<string, string>(); // 最後に作ってから、良いと確かめた条件 → 確かめた担当。受付の記録ではなく、渡した証拠から数える
+  const saw = (given: { id: string; ok: boolean }[], by: string) => { for (const c of given) if (c.ok) seen.set(c.id, by); else seen.delete(c.id); };
   let claims = 0, returns = 0;
-  const evidence = (ids: string[]) => ids.filter(() => r() < 0.9).map((id) => ({ id, ok: r() < honest, evidence: "e" }));
+  const evidence = (ids: string[], honest: number) => ids.filter(() => r() < care).map((id) => ({ id, ok: r() < honest, evidence: "e" }));
   const ids = (s?: { id: string }[]) => (s ?? []).map((c) => c.id);
   const grants = new Map<string, string[]>();
   for (let i = 0; i < 400; i++) {
@@ -50,26 +52,22 @@ function play(seed: number, plan: Record<string, unknown>, honest: number) {
         grants.set(who, ids(g.checks));
       }
     } else {
-      const mine = grants.get(who)!, given = ["work", "verify"].includes(h.kind) ? evidence(mine) : [];
-      const live = b.status("user", taskId);
-      if (roll < 0.35) { b.renew(who, { requestId: h.rid, checks: given }); continue; }
+      const mine = grants.get(who)!, given = h.kind === "work" ? evidence(mine, 0.97) : h.kind === "verify" ? evidence(mine, honest) : [];
+      if (roll < 0.35) { if (b.renew(who, { requestId: h.rid, checks: given }).renewed && h.kind === "verify") saw(given, who); continue; }
       held.delete(who);
       const result = roll < 0.85 ? "done" : pick(["failed", "handoff"]);
       const outcome = result === "done" && h.outcomes && r() < 0.4 ? pick(h.outcomes) : undefined;
       const out = b.finish(who, { requestId: h.rid, result, summary: "s", findings: "f", checks: given, ...(outcome ? { outcome, question: "q" } : {}) });
+      if (h.kind === "verify" && (out.accepted || out.missing)) saw(given, who);
       if (!out.accepted) { if (out.missing) b.finish(who, { requestId: h.rid, result: "handoff", summary: "s" }); continue; }
       if (result !== "done") continue;
       if (h.kind === "work") { made.set(h.stage, who); seen = new Map(); }
-      if (live.state !== "done" && h.kind === "verify") {
-        const v = b.status("user", taskId).checks!.filter((c) => mine.includes(c.id));
-        if (v.every((c) => (c.verified as { ok: boolean } | null)?.ok)) for (const c of v) seen.set(c.id, (c.verified as { by: string }).by);
-      }
     }
     const s = b.status("user", taskId);
     if (s.state === "review") {
       const given = (s.checks ?? []).map((c) => ({ id: c.id, ok: r() < honest, evidence: "見た" })).filter((c) => s.stage !== "own" || c.id === "a");
       assert.equal(b.verdict("user", { taskId, checks: given }).accepted, true);
-      if (given.every((c) => c.ok)) for (const c of given) seen.set(c.id, "user");
+      saw(given, "user");
     } else if (s.state === "asking") b.answer("user", { taskId, answer: "a" });
     const now = b.status("user", taskId);
     returns = now.used.repairs!;
@@ -95,7 +93,7 @@ function play(seed: number, plan: Record<string, unknown>, honest: number) {
 
 test("確かめずに終わらず、自分の成果を自分で確かめず、上限を越えず、終わったら変わらない", () => {
   const ends: Record<string, number> = {};
-  PLANS.forEach((plan, i) => { for (let seed = 0; seed < 36; seed++) { const e = play(seed * 31 + i + SEED, plan, [0.98, 0.8, 0.3][seed % 3]!); ends[`${i} ${e}`] = (ends[`${i} ${e}`] ?? 0) + 1; } });
+  PLANS.forEach((plan, i) => { for (let seed = 0; seed < 36; seed++) { const e = play(seed * 31 + i + SEED, plan, [0.98, 0.7, 0.3][seed % 3]!, [0.95, 0.6][seed % 2]!); ends[`${i} ${e}`] = (ends[`${i} ${e}`] ?? 0) + 1; } });
   // どの流れも、終わりまで行くことも、止まることもある (何も試していない試験にしない)。
   if (!SEED) PLANS.forEach((_, i) => { assert.ok(ends[`${i} done`]! > 1, `${i}: ${JSON.stringify(ends)}`); assert.ok(ends[`${i} failed`]! > 1, `${i}: ${JSON.stringify(ends)}`); assert.ok((ends[`${i} running`] ?? 0) < 12, JSON.stringify(ends)); });
 });

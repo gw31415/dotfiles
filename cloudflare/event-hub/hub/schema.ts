@@ -47,7 +47,7 @@ export function validate(schema: JsonSchema, value: unknown, path = "$"): string
   const errors: string[] = [];
   const fail = (msg: string) => errors.push(`${path}: ${msg}`);
   if (schema.const !== undefined && value !== schema.const) fail("値が違う");
-  if (schema.enum && !schema.enum.includes(value as never)) fail("許された値ではない");
+  if (schema.enum && !schema.enum.includes(value as never)) fail(`${schema.enum.join("・")} のどれかにする`);
   switch (schema.type) {
     case undefined:
       break;
@@ -57,7 +57,7 @@ export function validate(schema: JsonSchema, value: unknown, path = "$"): string
       for (const key of schema.required ?? []) if (!(key in obj)) fail(`${key} が無い`);
       for (const [key, v] of Object.entries(obj)) {
         const sub = schema.properties?.[key];
-        if (!sub) { if (schema.additionalProperties === false) fail(`${key} は使えない`); continue; }
+        if (!sub) { if (schema.additionalProperties === false) fail(`${key} は使えない (使えるのは ${Object.keys(schema.properties ?? {}).join("・") || "なし"})`); continue; }
         errors.push(...validate(sub, v, `${path}.${key}`));
       }
       break;
@@ -65,9 +65,9 @@ export function validate(schema: JsonSchema, value: unknown, path = "$"): string
     case "string": {
       if (typeof value !== "string") { fail("文字列ではない"); break; }
       const len = [...value].length;
-      if (schema.minLength !== undefined && len < schema.minLength) fail("短すぎる");
-      if (schema.maxLength !== undefined && len > schema.maxLength) fail("長すぎる");
-      if (schema.pattern && !new RegExp(schema.pattern, "u").test(value)) fail("形が合わない");
+      if (schema.minLength !== undefined && len < schema.minLength) fail(`短すぎる (${schema.minLength} 文字以上)`);
+      if (schema.maxLength !== undefined && len > schema.maxLength) fail(`長すぎる (${schema.maxLength} 文字まで、今 ${len})`);
+      if (schema.pattern && !new RegExp(schema.pattern, "u").test(value)) fail(`形が合わない (${schema.pattern})`);
       if (schema.format === "date-time" && (!DATE_TIME.test(value) || Number.isNaN(Date.parse(value)))) fail("日時の形ではない");
       if (schema.format === "uri") {
         try { if (new URL(value).protocol !== "https:") fail("https の URL ではない"); } catch { fail("URL ではない"); }
@@ -79,8 +79,8 @@ export function validate(schema: JsonSchema, value: unknown, path = "$"): string
       if (typeof value !== "number" || !Number.isFinite(value) || (schema.type === "integer" && !Number.isInteger(value))) {
         fail(`${schema.type} ではない`); break;
       }
-      if (schema.minimum !== undefined && value < schema.minimum) fail("小さすぎる");
-      if (schema.maximum !== undefined && value > schema.maximum) fail("大きすぎる");
+      if (schema.minimum !== undefined && value < schema.minimum) fail(`小さすぎる (${schema.minimum} 以上)`);
+      if (schema.maximum !== undefined && value > schema.maximum) fail(`大きすぎる (${schema.maximum} まで)`);
       break;
     }
     case "boolean":
@@ -91,7 +91,7 @@ export function validate(schema: JsonSchema, value: unknown, path = "$"): string
       break;
     case "array": {
       if (!Array.isArray(value)) { fail("配列ではない"); break; }
-      if (schema.maxItems !== undefined && value.length > schema.maxItems) fail("多すぎる");
+      if (schema.maxItems !== undefined && value.length > schema.maxItems) fail(`多すぎる (${schema.maxItems} 個まで)`);
       if (schema.items) value.forEach((v, i) => errors.push(...validate(schema.items!, v, `${path}[${i}]`)));
       break;
     }

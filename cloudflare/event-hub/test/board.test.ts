@@ -138,7 +138,7 @@ test("自分の成果を自分で確かめても採点しない。確かめ方�
  b.finish("me",{requestId:t.requestId,result:"done",summary:"ok",checks:done})
  assert.equal(b.verdict("me",{taskId,checks:done}).state,"done")
  assert.equal(b.evaluation.report(Date.now(),"me").rows[0]?.graded??0,0)
- for(const bad of [{verify:"other"},{checks:[...checks,...checks]},{checks:[]},{checks,verifyCapability:"x"}])
+ for(const bad of [{verify:"other"},{checks:[...checks,...checks]},{checks:[],verify:"other"},{checks,verifyCapability:"x"}])
   assert.throws(()=>b.submit("me",{...input,key:"bad",...bad}))
 })
 test("休んでいる担当が取り直せる時刻に起きる",()=>{
