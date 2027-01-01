@@ -271,9 +271,10 @@ export class Board {
       this.now(), result.accepted ? a.result : "rejected", p, a.requestId);
     return result;
   }
-  private complete(p: string, a: Args): { accepted: boolean; missing?: string[]; stage?: string; state?: string } {
+  private complete(p: string, a: Args): { accepted: boolean; missing?: string[]; note?: string; stage?: string; state?: string } {
+    const lacking = (ids: string[], what: string) => ({ accepted: false, missing: ids, note: `まだ担当のまま。${what}を付けて tasks_finish をもう一度呼ぶ。送れない (道具の一覧が古い) なら handoff で返す` });
     const row = this.held(p, a.requestId);
-    if (!row) return { accepted: false };
+    if (!row) return { accepted: false, note: "期限切れか取り消し。この受付番号ではもう終われない" };
     if (!["done", "failed", "handoff", "needs_input"].includes(a.result as string)) throw Error(`unhandled transition: ${row.stage}/${String(a.result)}`);
     str(a.summary, 4000);
     if (JSON.stringify(a).length > 24_000) throw Error("result too large");
@@ -287,16 +288,16 @@ export class Board {
     else if (a.result === "failed") {
       outcome = a.reason === "limit" ? "limited" : a.reason === "timeout" || a.reason === "interrupted" ? a.reason : "failed";
     } else if (row.stage === "investigate") {
-      if (!progress.findings) return { accepted: false, missing: ["findings"] };
+      if (!progress.findings) return lacking(["findings"], "findings");
       outcome = "ready";
     } else if (row.stage === "work") {
       const left = missing(progress.claimed, checks);
-      if (left.length) return { accepted: false, missing: left };
+      if (left.length) return lacking(left, "checks に、missing の id ごとの ok と evidence ");
       outcome = ({ other: "candidate", submitter: "submitted", none: "accepted" } as const)[specOf(row).verify ?? "none"];
     } else {
       const wrong = checks.some((c) => progress.verified[c.id]?.ok === false);
       const unseen = missing(progress.verified, checks);
-      if (unseen.length && !wrong) return { accepted: false, missing: unseen };
+      if (unseen.length && !wrong) return lacking(unseen, "checks に、missing の id ごとの ok と evidence ");
       outcome = wrong ? "wrong_output" : "passed";
     }
     if (row.stage === "work") {
@@ -345,9 +346,12 @@ export class Board {
     const history = [...JSON.parse(row.history) as Past[], ...(outcome === "answered" ? [] : [past])].slice(-20);
     const same = to === row.stage && at === row.stage;
     const tried = same ? JSON.parse(row.tried) as Record<string, number> : {};
-    if (same && by.agent && (outcome === "failed" || outcome === "limited")) {
+    // 何も足さずに返した担当にすぐ渡し直しても同じことになるので、先にほかの担当に見せる。
+    const mine = Object.values(row.stage === "verify" ? progress.verified : progress.claimed);
+    const idle = outcome === "handoff" && JSON.stringify(progress) === row.progress && !mine.some((e) => e.at >= row.claimed_ms);
+    if (same && by.agent && (outcome === "failed" || outcome === "limited" || idle)) {
       const reset = typeof by.resetAt === "string" ? Date.parse(by.resetAt) : NaN;
-      tried[by.agent] = outcome === "limited" && reset > now ? Math.min(reset, now + 24 * 60 * MIN) : now + REST_MS;
+      tried[by.agent] = outcome === "limited" && reset > now ? Math.min(reset, now + 24 * 60 * MIN) : now + (idle ? LEASE_MS : REST_MS);
     }
     const isStage = (STAGES as readonly string[]).includes(to);
     const capability = to === "verify" ? spec.verifyCapability ?? spec.capability : spec.capability;

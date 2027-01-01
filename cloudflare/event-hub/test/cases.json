@@ -171,6 +171,21 @@
     ]
   },
   {
+    "name": "証拠を送れない担当が空で返したら、その担当を休ませて別の担当に渡す",
+    "seen": "道具の一覧が古い dots が確認を取り、証拠を送れずに終えた (2027-01-01)",
+    "task": { "checks": [{ "id": "one", "text": "1" }], "verify": "other" },
+    "steps": [
+      { "as": "a", "claim": ["general"], "expect": { "stage": "work" } },
+      { "as": "a", "finish": { "result": "done", "checks": [{ "id": "one", "ok": true, "evidence": "test" }] }, "expect": { "accepted": true, "stage": "verify" } },
+      { "as": "b", "claim": ["general"], "expect": { "stage": "verify" } },
+      { "as": "b", "finish": { "result": "done" }, "expect": { "accepted": false, "missing": ["one"] } },
+      { "as": "b", "finish": { "result": "handoff" }, "expect": { "state": "waiting" } },
+      { "as": "b", "claim": ["general"], "expect": null },
+      { "as": "c", "claim": ["general"], "expect": { "stage": "verify" } },
+      { "as": "c", "finish": { "result": "done", "checks": [{ "id": "one", "ok": true, "evidence": "見た" }] }, "expect": { "accepted": true, "state": "done" } }
+    ]
+  },
+  {
     "name": "取り消すと、担当の更新も結果も受け付けない",
     "seen": "取り消した依頼の作業が続いていた",
     "task": { "checks": [{ "id": "one", "text": "1" }] },

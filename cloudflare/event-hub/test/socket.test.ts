@@ -90,13 +90,13 @@ test("a dropped link resends the open task; a repeated result changes nothing", 
 
 test("a cancelled task is stopped; a done without evidence becomes a handoff; a bad progress keeps the link", async () => {
   const { hub, submit, state } = socketHub();
-  const id = submit("one", { checks: [{ id: "ok", text: "t" }] }), { sock, peer } = pipe();
+  const id = submit("one", { checks: [{ id: "ok", text: "t" }, { id: "more", text: "u" }] }), { sock, peer } = pipe();
   const run = new SocketLink(hub, "worker", () => sock).kick()!;
   await peer.line();
   await peer.send(pull);
   const { requestId } = (await peer.line()).data as Data;
   await peer.send({ type: "progress", data: { requestId, checks: [{ id: "nope", ok: true, evidence: "e" }] } });
-  await peer.send({ type: "result", data: { requestId, result: "done", summary: "全部できた" } });
+  await peer.send({ type: "result", data: { requestId, result: "done", summary: "全部できた", checks: [{ id: "ok", ok: true, evidence: "e" }] } });
   assert.deepEqual(await peer.line(), { type: "ack", requestId });
   assert.equal(await run, true);
   assert.equal(state(id).state, "waiting");
