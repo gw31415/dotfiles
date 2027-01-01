@@ -144,6 +144,7 @@ decisions・ruledOut・next を残す。会話や長いログは置かない。�
 ### OCI の受け手 (GPT・GLM・OpenAI の API)
 
 `dev.mise.gpt-hub` (codex exec、127.0.0.1:8831)、`dev.mise.glm-hub` (pi と Z.AI、127.0.0.1:8830)、`dev.mise.openai-hub` (pi と OpenAI の API、127.0.0.1:8832)。コードは oci/glm-hub。
+OpenAI の API は `spare` だけを取る。月の額 (`OPENAI_HUB_MONTHLY_USD`) は日割りのペースにだけ使い、止める上限は OpenAI の側の設定に任せる。
 受け手は入口を持たない (Ama、12/16)。ハブが作業のあるあいだだけ、Tunnel `tailnet-relay` への Workers VPC の束縛 `OCI_TUNNEL` で
 TCP をつなぎ、1 行 1 つの JSON でやり取りする (`hub/socket.ts` の先頭)。切れたら 2 秒・10 秒・30 秒・60 秒と間を置いてつなぎ直す。
 作業があるのに 10 分つながらなければ警報 `socket.down:<受け手>`。つながり具合は `events_status` の `sockets`。

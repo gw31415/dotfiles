@@ -33,6 +33,8 @@ export interface Config {
   stateDir: string; workDir: string; secretsFile: string;
   /** 専門家 1 人の調べ物に使う安いモデル。 */
   lightModel?: string;
+  /** 月の額。日割りのペースを決めるためだけに使う。 */
+  monthlyUsd?: number;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -55,7 +57,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     repos: need("GLM_HUB_REPOS"), provider: provider!, model: rest.join("/"),
     stateDir: env.GLM_HUB_STATE ?? path.join(home, `.local/state/${target}-hub`),
     workDir: env.GLM_HUB_WORK ?? path.join(home, `work/${target}-hub`),
-    ...(env.OPENAI_HUB_LIGHT_MODEL ? { lightModel: env.OPENAI_HUB_LIGHT_MODEL } : {}),
+    ...(env.OPENAI_HUB_LIGHT_MODEL ? { lightModel: env.OPENAI_HUB_LIGHT_MODEL } : {}), ...(Number(env.OPENAI_HUB_MONTHLY_USD) ? { monthlyUsd: Number(env.OPENAI_HUB_MONTHLY_USD) } : {}),
     secretsFile: env.GLM_HUB_SECRETS ?? path.join(home, ".config/glm-hub/secrets.json"),
   };
 }

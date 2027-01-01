@@ -1,7 +1,7 @@
 import { TOOLS } from "./gpt.ts";
 import { readSkill } from "./skills.ts";
 import { graphFor, toolsFor } from "./tools.ts";
-import { offers, rest, surplus, type Usage } from "./budget.ts";
+import { paced, offers, rest, surplus, type Usage } from "./budget.ts";
 import { afterEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -451,6 +451,11 @@ test("OpenAI の API は、鍵があるときに急がない仕事だけを取�
   await rest(cfg, makeResult({ requestId: RID, result: "failed", reason: "limit", summary: "s" }), NOW);
   assert.deepEqual(await offers(cfg, base, async () => "sk-x", NOW + 30 * 60_000), []);
   assert.deepEqual(await offers(cfg, base, async () => "sk-x", NOW + 61 * 60_000), ["spare"]);
+  // 月の額は日割りで使う。先に進みすぎたら、追いつくまで取らない。
+  const at = (day: number) => Date.UTC(2027, 0, day), monthly = { ...cfg, monthlyUsd: 31 } as Config;
+  await fs.mkdir(path.join(dir, "sessions"));
+  await fs.writeFile(path.join(dir, "sessions/2027-01-02T00-00-00-000Z_a.jsonl"), [2, 3].map((total) => JSON.stringify({ type: "message", message: { usage: { cost: { total } } } })).join("\n") + "\n{");
+  assert.deepEqual([await paced(monthly, at(2)), await paced(monthly, at(4)), await paced(monthly, Date.UTC(2027, 1, 1))], [false, true, true]);
 });
 
 test("専門家は役と仲間の記録を受け取り、保存するたびに今の仲間の記録が返る", async () => {

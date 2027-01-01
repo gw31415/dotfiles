@@ -316,7 +316,7 @@ restart_sec = "10"
 [bootstrap.linux.systemd.units.openai-hub]
 description = "Take spare-time tasks from the MCP Events hub with the OpenAI API"
 exec_start = "{{ env.HOME }}/.config/mise/oci/glm-hub/run"
-environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:{{ env.HOME }}/.local/bin:/usr/local/bin:/usr/bin:/bin", OPENAI_HUB = "1", GLM_HUB_LISTEN = "127.0.0.1:8832", GLM_HUB_MODEL = "openai/gpt-6.1-terra", OPENAI_HUB_LIGHT_MODEL = "gpt-6-luna", GLM_HUB_REPOS = "{{ env.HOME }}/ghq/github.com" }
+environment = { PATH = "{{ env.HOME }}/.local/share/mise/shims:{{ env.HOME }}/.local/bin:/usr/local/bin:/usr/bin:/bin", OPENAI_HUB = "1", GLM_HUB_LISTEN = "127.0.0.1:8832", GLM_HUB_MODEL = "openai/gpt-6.1-terra", OPENAI_HUB_LIGHT_MODEL = "gpt-6-luna", OPENAI_HUB_MONTHLY_USD = "30", GLM_HUB_REPOS = "{{ env.HOME }}/ghq/github.com" }
 working_directory = "{{ env.HOME }}"
 restart = "always"
 restart_sec = "10"
