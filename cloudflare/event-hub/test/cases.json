@@ -694,5 +694,17 @@
         }
       }
     ]
+  },
+  {
+    "name": "一方の repo の成果物を更新しても他方は残る",
+    "seen": "複数の成果物の更新は repo ごとに置き換える",
+    "task": {},
+    "steps": [
+      { "as": "a", "claim": ["general"], "expect": { "stage": "work" } },
+      { "as": "a", "renew": { "artifacts": [{ "repo": "one/app", "branch": "work/one", "commit": "aaaaaaa" }, { "repo": "two/app", "branch": "work/two", "commit": "bbbbbbb" }] }, "expect": { "renewed": true } },
+      { "status": { "artifacts": [{ "repo": "one/app", "branch": "work/one", "commit": "aaaaaaa" }, { "repo": "two/app", "branch": "work/two", "commit": "bbbbbbb" }] } },
+      { "as": "a", "renew": { "artifacts": [{ "repo": "one/app", "branch": "work/one", "commit": "ccccccc" }] }, "expect": { "renewed": true } },
+      { "status": { "artifacts": [{ "repo": "two/app", "branch": "work/two", "commit": "bbbbbbb" }, { "repo": "one/app", "branch": "work/one", "commit": "ccccccc" }] } }
+    ]
   }
 ]
