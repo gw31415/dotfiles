@@ -19,6 +19,7 @@ test("うまくいかなかった依頼だけを、理由と一緒に返す", ()
   const list = troubles(sql, c.now());
   assert.equal(list.length, 1);
   assert.deepEqual([list[0]!.repairs, list[0]!.checks, list[0]!.steps.map((s) => s.outcome)], [1, ["ok: 動く"], ["ready", "wrong"]]);
+  assert.deepEqual(list[0]!.wrong, ["ok: 落ちた"]);
   assert.match(list[0]!.steps[1]!.why!, /まだ落ちる/);
   assert.doesNotMatch(JSON.stringify(list), /秘密の本文/);
   c.add(15 * 24 * 60 * 60_000);
