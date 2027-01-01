@@ -5,7 +5,7 @@ go 1.27.4
 require (
 	github.com/Shougo/goda-skk.vim v0.23.0
 	github.com/Shougo/goda.vim v0.14.2
-	github.com/gw31415/neoskkd v0.0.0-20270101042210-8ce89953d37b
+	github.com/gw31415/neoskkd v0.0.0-20270101043956-1da87b37346a
 	kanarule v0.0.0
 )
 

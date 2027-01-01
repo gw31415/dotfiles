@@ -271,7 +271,18 @@ install_service() {
 if [ "$platform" = Linux ]; then
   build tailnet-relay config/tailnet-relay 0 . || failed="$failed tailnet-relay"
 fi
-build neoskkd config/goda-skk 1 github.com/gw31415/neoskkd/cmd/neoskkd || failed="$failed neoskkd"
+build_neoskkd() (
+  case "$platform/$(uname -m)" in
+    Darwin/arm64|Linux/aarch64)
+      base="$dest/llama-b13005-zenz32"
+      sh ./automation/neoskkd-models.sh "$base" || return 1
+      export CGO_CFLAGS="-I$base/include -I$base/ggml/include" CGO_LDFLAGS="-L$base -Wl,-rpath,$base"
+      set -- -tags llama,llama_shared ;;
+    *) set -- ;;
+  esac
+  build neoskkd config/goda-skk 1 "$@" github.com/gw31415/neoskkd/cmd/neoskkd
+)
+build_neoskkd || failed="$failed neoskkd"
 [ -z "$failed" ] || { echo "services:build: ビルド・配置・起動に失敗:$failed" >&2; exit 1; }
 '''
 
@@ -412,6 +423,13 @@ set -- --socket "$state/neoskkd.sock" --state "$state" \
   --model "$models/shuntelligence-open-S9.bin" \
   --dict "$HOME/.skk/SKK-JISYO.myhugejisyo.utf8" \
   --take-user-dict "goda=$handoff/user-jisyo.utf8"
+# ARM64 の常駐版は S9 の候補を Zenz で再採点。前文だけを使う。
+case "$(uname -s)/$(uname -m)" in
+  Darwin/arm64|Linux/aarch64)
+    export NEOSKKD_GGML_DIR="$HOME/.local/libexec/dotfiles/llama-b13005-zenz32"
+    export OMP_NUM_THREADS=2
+    set -- "$@" --threads 2 --refine "$NEOSKKD_GGML_DIR/zenz-v3.2-small-Q5_K_M.gguf" ;;
+esac
 if [ -n "${NEOSKKD_SYNC_LISTEN:-}" ]; then
   # 起動直後は tailnet がまだ上がっていないことがある (待ち受けの失敗は neoskkd がやり直す)
   ip=
