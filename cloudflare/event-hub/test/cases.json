@@ -871,5 +871,40 @@
       { "wait": 6 },
       { "cancel": true, "expect": { "state": "cancelled", "history": [{ "outcome": "expired", "agent": "a" }], "used": { "minutes": 5 } } }
     ]
+  },
+  {
+    "name": "成果物に書ける欄以外が混ざった途中の記録は、保存せずに断られる",
+    "task": {},
+    "steps": [
+      { "as": "a", "claim": ["general"], "expect": { "stage": "work" } },
+      { "as": "a", "renew": { "artifacts": [{ "repo": "one/app", "commit": "aaaaaaa" }] }, "expect": { "renewed": true } },
+      { "as": "a", "renew": { "artifacts": [{ "repo": "one/app", "commit": "bbbbbbb", "note": "余分" }] }, "throws": "invalid progress: \\$\\.artifacts\\[0\\]: note は使えない" },
+      { "status": { "artifacts": [{ "repo": "one/app", "commit": "aaaaaaa" }] } }
+    ]
+  },
+  {
+    "name": "同じ段階に留まる結果で戻ったときは、前に失敗した担当の休息が消える",
+    "task": { "flow": { "start": "work", "stages": [
+      { "id": "work", "kind": "work", "next": [{ "on": "ready", "to": "done" }, { "on": "again", "to": "work" }] }
+    ] } },
+    "steps": [
+      { "as": "a", "claim": ["general"], "expect": { "stage": "work" } },
+      { "as": "a", "finish": { "result": "failed" }, "expect": { "state": "waiting" } },
+      { "as": "a", "claim": ["general"], "expect": null },
+      { "as": "b", "claim": ["general"], "expect": { "stage": "work" } },
+      { "as": "b", "finish": { "result": "done", "outcome": "again" }, "expect": { "stage": "work", "state": "waiting" } },
+      { "as": "a", "claim": ["general"], "expect": { "stage": "work" } },
+      { "status": { "state": "working", "agent": "a" } }
+    ]
+  },
+  {
+    "name": "終わるまでは、成果を出した受付番号を出さない",
+    "task": { "checks": [{ "id": "ok", "text": "t" }] },
+    "steps": [
+      { "as": "a", "claim": ["general"], "expect": { "stage": "work" } },
+      { "status": { "state": "working", "requestId": null } },
+      { "as": "a", "finish": { "result": "done", "checks": [{ "id": "ok", "ok": true, "evidence": "e" }] }, "expect": { "state": "review" } },
+      { "status": { "state": "review", "requestId": null } }
+    ]
   }
 ]
