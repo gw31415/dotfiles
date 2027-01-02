@@ -802,5 +802,31 @@
       { "as": "a", "claim": ["general"], "expect": {} },
       { "as": "a", "finish": { "result": "done" }, "expect": { "accepted": true, "state": "done" } }
     ]
+  },
+  {
+    "name": "並列の枝が終わっても、親の状態にはその枝の担当が残る",
+    "task": { "template": "compare", "checks": [{ "id": "ok", "text": "t" }] },
+    "steps": [
+      { "as": "gpt", "claim": ["general", "gpt"], "expect": { "stage": "gpt" } },
+      { "as": "gpt", "finish": { "result": "done", "findings": "A" }, "expect": { "accepted": true, "state": "done" } },
+      { "status": { "state": "working", "stage": "look", "running": [{ "branch": "gpt", "state": "done", "agent": "gpt" }, { "branch": "glm", "state": "waiting" }] } }
+    ]
+  },
+  {
+    "name": "依頼の turns が担当に渡る",
+    "task": { "turns": 3 },
+    "steps": [
+      { "as": "a", "claim": ["general"], "expect": { "turns": 3 } },
+      { "as": "a", "finish": { "result": "done" }, "expect": { "accepted": true } }
+    ]
+  },
+  {
+    "name": "空白だけの操作名は受け付けない",
+    "task": {},
+    "steps": [
+      { "as": "a", "claim": ["general"] },
+      { "as": "a", "operation": { "state": "begin", "key": "   " }, "throws": "invalid task field" },
+      { "as": "a", "operation": { "state": "begin", "key": "send" }, "expect": { "proceed": true, "state": "unknown" } }
+    ]
   }
 ]
