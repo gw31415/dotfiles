@@ -4,10 +4,6 @@
 
 [tools]
 "github:gw31415/biro" = { version = "0.1.2", bin = "biro" }
-# Git Credential Manager (.NET tool。git 側の helper=manager が shim を解決し、configure は要らない)。
-# OCI は gh の認証を使う (oci/git/gitconfig が helper を外す) ので Mac だけ。現行 GCM は .NET SDK 10 必須。
-dotnet = "10"
-"dotnet:git-credential-manager" = "latest"
 # Kraken のマイクを Koe に送り、変換後の音を Kraken のヘッドフォンに戻す。
 # wakepi の Mac 側常駐アプリ (WakepiScreenlock.app。下の launchd agent wakepi-screenlock が起動する)。
 # リリースの zip は WakepiScreenlock.app を 1 つだけ含むので、strip_components = 0 で .app の形のまま展開させる。

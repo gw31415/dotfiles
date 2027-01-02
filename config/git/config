@@ -19,13 +19,14 @@
 	driver = mergiraf merge --git %O %A %B -s %S -x %X -y %Y -p %P -l %L
 [diff "ipynb"]
 	binary = true
-[credential]
-	# GCM は mise の dotnet: backend 管理 (`dotnet:git-credential-manager`)。
-	# `git-credential-manager configure` が書く設定と同値のため初回 configure は不要。
-	# `manager` で PATH 解決すると、mise activate の PATH (install dir 直下) だけを
-	# 受け継いだ GUI アプリ等では DOTNET_ROOT が無く起動に失敗するため、shim を直接呼ぶ。
-	# shim は mise exec 経由で DOTNET_ROOT を設定してから GCM を起動する。
-	helper = !~/.local/share/mise/shims/git-credential-manager
+# GitHub は gh の認証を使う (gh auth login 済みの端末)。`gh auth setup-git` は gh の版を含む絶対パスを書き、
+# gh を更新すると push が通らなくなるため、版に依存しない mise の shim を呼ぶ。空の helper は先に読まれた分を外す。
+[credential "https://github.com"]
+	helper =
+	helper = !~/.local/share/mise/shims/gh auth git-credential
+[credential "https://gist.github.com"]
+	helper =
+	helper = !~/.local/share/mise/shims/gh auth git-credential
 [ghq]
 	root = ~/ghq
 [alias]

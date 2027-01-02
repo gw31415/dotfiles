@@ -517,8 +517,8 @@ run = [
     "mise run automation:install",
     "mise run services:build",
     "mise bootstrap packages upgrade",
-    # dotnet (Mac だけ) は GCM の対応する major に、ruby-lsp は stable 系列に留める (--bump は major を上げる)。
-    "mise upgrade --bump --exclude dotnet --exclude gem:ruby-lsp",
+    # ruby-lsp は stable 系列に留める (--bump は major を上げる)。
+    "mise upgrade --bump --exclude gem:ruby-lsp",
     # コミット SHA はバージョン順に比較できないため、main を明示的に再解決する。
     "mise lock --global --bump http:tree-sitter-blood",
     "mise install --locked http:tree-sitter-blood",
