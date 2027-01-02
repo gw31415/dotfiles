@@ -828,5 +828,48 @@
       { "as": "a", "operation": { "state": "begin", "key": "   " }, "throws": "invalid task field" },
       { "as": "a", "operation": { "state": "begin", "key": "send" }, "expect": { "proceed": true, "state": "unknown" } }
     ]
+  },
+  {
+    "name": "作る段階のない流れでは、調べた担当は確かめに回らない",
+    "seen": "作る段階のある流れでは調べた担当が確かめられることを見ていたが、作る段階のない流れは見ていなかった。",
+    "task": { "checks": [{ "id": "ok", "text": "t" }], "flow": { "start": "i", "stages": [
+      { "id": "i", "kind": "investigate", "next": [{ "on": "ready", "to": "v" }] },
+      { "id": "v", "kind": "verify", "next": [{ "on": "passed", "to": "done" }, { "on": "wrong", "to": "i" }] }
+    ] } },
+    "steps": [
+      { "as": "a", "claim": ["general"], "expect": { "kind": "investigate" } },
+      { "as": "a", "finish": { "result": "done", "findings": "f" }, "expect": { "stage": "v", "state": "waiting" } },
+      { "as": "a", "claim": ["general"], "expect": null },
+      { "as": "b", "claim": ["general"], "expect": { "kind": "verify" } }
+    ]
+  },
+  {
+    "name": "枝を束ねた後に作った担当だけが確かめから外れる",
+    "seen": "枝を束ねた後に別の担当が作り、調べた担当が確かめる流れを見ていなかった。",
+    "task": { "template": "team", "checks": [{ "id": "ok", "text": "t" }], "verify": "other" },
+    "steps": [
+      { "as": "a", "claim": ["general"], "expect": { "kind": "recruit" } },
+      { "as": "a", "finish": { "result": "done", "findings": "f", "experts": [{ "id": "x", "role": "x の専門家", "do": "x を調べる" }, { "id": "y", "role": "y の専門家", "do": "y を調べる" }] }, "expect": { "accepted": true, "stage": "team" } },
+      { "as": "a", "claim": ["general"], "expect": { "stage": "x" } },
+      { "as": "a", "finish": { "result": "done", "findings": "fx" } },
+      { "as": "b", "claim": ["general"], "expect": { "stage": "y" } },
+      { "as": "b", "finish": { "result": "done", "findings": "fy" } },
+      { "as": "c", "claim": ["general"], "expect": { "kind": "merge" } },
+      { "as": "c", "finish": { "result": "done", "findings": "f" }, "expect": { "stage": "work" } },
+      { "as": "d", "claim": ["general"], "expect": { "kind": "work" } },
+      { "as": "d", "finish": { "result": "done", "checks": [{ "id": "ok", "ok": true, "evidence": "e" }] }, "expect": { "stage": "verify", "state": "waiting" } },
+      { "as": "d", "claim": ["general"], "expect": null },
+      { "as": "a", "claim": ["general"], "expect": { "kind": "verify" } }
+    ]
+  },
+  {
+    "name": "期限が切れた後に取り消すと、失効の記録と使った時間が残る",
+    "seen": "期限切れ前の取り消しと期限切れ後の再取得は見ていたが、期限切れ後の取り消しは見ていなかった。",
+    "task": {},
+    "steps": [
+      { "as": "a", "claim": ["general"], "expect": {} },
+      { "wait": 6 },
+      { "cancel": true, "expect": { "state": "cancelled", "history": [{ "outcome": "expired", "agent": "a" }], "used": { "minutes": 5 } } }
+    ]
   }
 ]
