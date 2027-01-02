@@ -906,5 +906,27 @@
       { "as": "a", "finish": { "result": "done", "checks": [{ "id": "ok", "ok": true, "evidence": "e" }] }, "expect": { "state": "review" } },
       { "status": { "state": "review", "requestId": null } }
     ]
+  },
+  {
+    "name": "操作名はちょうど 120 字まで受け付ける",
+    "seen": "操作名の長さが上限ちょうどの場合",
+    "task": {},
+    "steps": [
+      { "as": "a", "claim": ["general"], "expect": {} },
+      { "as": "a", "operation": { "state": "begin", "key": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz" }, "expect": { "proceed": true, "state": "unknown" } }
+    ]
+  },
+  {
+    "name": "全体の時間上限は段階の逃げ道より優先して終了する",
+    "seen": "段階に逃げ道があっても全体の時間上限で止まる",
+    "task": { "minutes": 1, "flow": { "start": "build", "stages": [
+      { "id": "build", "kind": "work", "next": [{ "on": "ready", "to": "done" }, { "on": "stuck", "to": "rescue" }] },
+      { "id": "rescue", "kind": "work", "next": [{ "on": "ready", "to": "done" }] }
+    ] } },
+    "steps": [
+      { "as": "a", "claim": ["general"], "expect": {} },
+      { "wait": 2 },
+      { "status": { "state": "failed", "data": { "stopped": "minutes" } } }
+    ]
   }
 ]
