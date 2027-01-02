@@ -190,7 +190,19 @@ test('壊し方は行の中身で決まり、上に行が増えても同じも�
 })
 test('試験が気づく壊れ方と気づかない壊れ方を分け、気づけるようにする場面だけを認める',{skip:!permitted&&'Node 24 以降で見る'},async()=>{
   const board=readFileSync(hub+'hub/board.ts','utf8'), list=mutants('hub/board.ts',board)
-  const caught=list.find(m=>m.was.startsWith('if (ENDED.includes') || m.was.includes('root.claims >= MAX_CLAIMS'))
+  const caught=list.find(m=>m.was==='if (stop === "minutes" || stop === "claims") to = "failed";' && m.now.includes('&&')) // 場面が守っている行
   assert.equal(await withTree(hub,async tree=>{const {writeFileSync}=await import('node:fs');writeFileSync(tree+'/hub/board.ts',apply(board,caught));return noticed(tree)}),true)
   assert.deepEqual(await hardens({before:hub,cases:plus(scene),added:[scene.name],found:[]}),['no-catch'])
+})
+test('足した場面が通っていても、今の版の試験が途中で止まれば、場面だけの案を認めない',{skip:!permitted&&'Node 24 以降で見る'},async()=>{
+  const {writeFileSync}=await import('node:fs'), board=readFileSync(hub+'hub/board.ts','utf8')
+  const m=mutants('hub/board.ts',board)[0]
+  const half=stop=>withTree(hub,async tree=>{
+    // 壊れ方には気づくが、後に続く試験の途中で終わる。
+    writeFileSync(tree+'/test/cases.test.ts',`import {test} from "node:test";import assert from "node:assert/strict";import {readFileSync} from "node:fs"
+test(${JSON.stringify(scene.name)},()=>assert.ok(readFileSync(new URL("../hub/board.ts",import.meta.url),"utf8").includes(${JSON.stringify(m.was)})))
+test("続き",()=>new Promise(r=>setTimeout(()=>${stop?'process.exit(1)':'r()'},50)))\n`)
+    return hardens({before:tree,cases:old,added:[scene.name],found:[m]})
+  })
+  assert.deepEqual([await half(false),await half(true)],[[],['tests']])
 })

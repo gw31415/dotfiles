@@ -118,15 +118,16 @@ export async function prove({before,after,cases,added,modules}) {
 export async function hardens({before,cases,added,found}) {
   const {again,apply}=await import('./scout.mjs')
   return withTree(before,async tree=>{
-    const run=async()=>(await runTest(tree,'cases.test.ts')).names
+    const run=()=>runTest(tree,'cases.test.ts')
     writeFileSync(path.join(tree,'test/cases.json'),cases)
+    // 途中で止まった試験は、そこまでが通っていても、通ったとは見なさない。
     const now=await run()
-    if(!now.size || [...now.values()].includes(false)) return ['tests']
+    if(!now.ok || added.some(n=>now.names.get(n)!==true)) return ['tests']
     for(const m of found) {
       const file=path.join(tree,m.file), source=readFileSync(file,'utf8'), broken=again(source,m)
       if(!broken) continue
       writeFileSync(file,apply(source,broken))
-      const names=await run()
+      const {names}=await run()
       writeFileSync(file,source)
       if(added.some(n=>names.get(n)===false)) return []
     }

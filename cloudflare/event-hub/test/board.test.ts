@@ -131,13 +131,14 @@ test("socket claim and MCP finish share a trace; no invented run id",()=>{
 })
 
 test("自分の成果を自分で確かめても採点しない。確かめ方の指定の誤りは登録で断る",()=>{
- const b=new Board(memorySql(),clock().now), checks=[{id:"ok",text:"t"}]
+ const c=clock(), b=new Board(memorySql(),c.now), checks=[{id:"ok",text:"t"}]
  const {taskId}=b.submit("me",{...input,checks})
  const t=b.claim("me",["general"])!
  const done=[{id:"ok",ok:true,evidence:"e"}]
  b.finish("me",{requestId:t.requestId,result:"done",summary:"ok",checks:done})
  assert.equal(b.verdict("me",{taskId,checks:done}).state,"done")
- assert.equal(b.evaluation.report(Date.now(),"me").rows[0]?.graded??0,0)
+ const [row]=b.evaluation.report(c.t,"me").rows // 偽の時計で読む。実時刻だと行が期間の外に出て、何も確かめない
+ assert.deepEqual([row?.done,row?.graded],[1,0])
  for(const bad of [{verify:"other"},{checks:[...checks,...checks]},{checks:[],verify:"other"},{checks,verifyCapability:"x"}])
   assert.throws(()=>b.submit("me",{...input,key:"bad",...bad}))
 })

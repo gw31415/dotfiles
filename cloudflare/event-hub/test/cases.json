@@ -928,5 +928,22 @@
       { "wait": 2 },
       { "status": { "state": "failed", "data": { "stopped": "minutes" } } }
     ]
-  }
+  },
+{"name":"作業の番号 (runId) は、形の正しいものだけが取得と終了の記録に残る","task":{},"steps":[
+ {"as":"gpt","claim":["general"],"runId":"12345678-1234-1234-1234-123456789abc","expect":{"stage":"work"}},
+ {"as":"gpt","finish":{"result":"handoff"}},
+ {"as":"glm","claim":["general"],"runId":"not-a-run","expect":{"stage":"work"}},
+ {"trace":"gpt","expect":[{"operation":"finish","runId":"12345678-1234-1234-1234-123456789abc","outcome":"handoff"},{"operation":"claim","runId":"12345678-1234-1234-1234-123456789abc","outcome":"claimed"}]},
+ {"trace":"glm","expect":[{"operation":"claim","runId":null,"outcome":"claimed"}]}]},
+{"name":"別の人が確かめた合否は、その成果を出した担当の採点になる","task":{"checks":[{"id":"a","text":"t"}]},"steps":[
+ {"as":"gpt","claim":["general"]},
+ {"as":"gpt","finish":{"result":"done","checks":[{"id":"a","ok":true,"evidence":"e"}]}},
+ {"report":"gpt","expect":[{"done":1,"graded":0,"passed":0}]},
+ {"verdict":{"checks":[{"id":"a","ok":true,"evidence":"e"}]},"expect":{"state":"done"}},
+ {"report":"gpt","expect":[{"done":1,"graded":1,"passed":1}]}]},
+{"name":"確かめで不合格だった成果は、採点に不合格として残る","task":{"checks":[{"id":"a","text":"t"}]},"steps":[
+ {"as":"gpt","claim":["general"]},
+ {"as":"gpt","finish":{"result":"done","checks":[{"id":"a","ok":true,"evidence":"e"}]}},
+ {"verdict":{"checks":[{"id":"a","ok":false,"evidence":"e"}]}},
+ {"report":"gpt","expect":[{"done":1,"graded":1,"passed":0}]}]}
 ]

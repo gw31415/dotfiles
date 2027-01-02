@@ -32,7 +32,9 @@ for (const c of cases) test(c.name, () => {
     if (s.wait) { time.add(s.wait * 60_000); return; }
     const args = { taskId, requestId: held[s.as] };
     const run = () => {
-      if (s.claim) { const t = b.claim(s.as, s.claim); if (t) held[s.as] = t.requestId; return t; }
+      if (s.claim) { const { task: t } = b.claimWithTrace(s.as, s.claim, undefined, undefined, s.runId); if (t) held[s.as] = t.requestId; return t; }
+      if (s.trace) return b.trace(s.trace); // その担当の記録。新しい順
+      if (s.report) return b.evaluation.report(time.now(), s.report).rows; // その担当の採点
       if (s.renew) return b.renew(s.as, { ...s.renew, requestId: args.requestId });
       if (s.finish) return b.finish(s.as, { summary: "ok", ...s.finish, requestId: args.requestId });
       if (s.operation) return b.operation(s.as, { ...s.operation, requestId: args.requestId });
